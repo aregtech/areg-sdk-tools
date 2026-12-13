@@ -420,11 +420,11 @@ void LogObserver::postObserverEvent(LogObserverEventData && data)
     }
 }
 
-void LogObserver::send_notification(unsigned int  /*msgId*/)
+void LogObserver::send_notification(uint32_t /*attrIndex*/)
 {
 }
 
-void LogObserver::error_request(unsigned int /*msgId*/, bool /*msgCancel*/)
+void LogObserver::error_request(areg::CallType /*kind*/, uint32_t /*index*/, bool /*msgCancel*/)
 {
 }
 

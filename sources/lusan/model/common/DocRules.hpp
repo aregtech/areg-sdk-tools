@@ -451,6 +451,15 @@ namespace DocRules
      **/
     constexpr int RULE_PARAM_TWO_TYPES      { 60 };
 
+    /**
+     * \brief   Two entries of one kind of a service interface with the same message ID, or a
+     *          kind with more entries than its message ID table can hold. The message ID of an
+     *          entry is the CRC-32C of its kind and its name, so two requests, two responses,
+     *          two broadcasts or two attributes with one ID cannot be told apart by the
+     *          receiver. Entries of two kinds may share an ID.
+     **/
+    constexpr int RULE_MESSAGE_ID           { 61 };
+
 //////////////////////////////////////////////////////////////////////////
 // Rules that exist only in a band
 //
@@ -979,6 +988,12 @@ namespace DocRules
             "every broadcast, so the two cannot both be carried."
           , "Answers and broadcasts of one interface share their parameter names. Give the two parameters the "
             "same type, or rename one of them." }
+        , { RULE_MESSAGE_ID          , BandError, DocInterface
+          , "Two entries of one kind of a service interface with the same message ID, or a kind with more "
+            "entries than its message ID table can hold. The message ID of an entry is the CRC-32C of its "
+            "kind and its name, so two requests, two responses, two broadcasts or two attributes with one ID "
+            "cannot be told apart by the receiver. Entries of two kinds may share an ID."
+          , "Rename one of the two entries. A kind with too many entries is split into two interfaces." }
     };
 
     /**

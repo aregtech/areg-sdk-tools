@@ -123,7 +123,7 @@ git clone https://github.com/aregtech/areg-sdk-tools.git .
 
 * **Qt 6.x**
 * **QtCreator 15+**
-* **CMake 3.20+**
+* **CMake 3.25+**
 * **Compilers:** MSVC, GCC, Clang, MinGW
 
 ### Build with QtCreator

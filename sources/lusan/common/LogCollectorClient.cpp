@@ -218,3 +218,7 @@ void LogCollectorClient::on_log_configuration_restored(ITEM_ID cookie)
     _closeLogBatch();
     emit signalLogConfigRestored(cookie);
 }
+
+void LogCollectorClient::on_log_configuration_saved(ITEM_ID /*cookie*/)
+{
+}

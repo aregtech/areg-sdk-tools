@@ -119,8 +119,6 @@ function(lusan_add_application target)
 
     target_include_directories(${target} PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY} ${LA_INCLUDES})
     target_compile_definitions(${target} PRIVATE
-        ${COMMON_COMPILE_DEF}
-        IMP_LOGGER_DLL
         LUSAN_EDITION="${LUSAN_EDITION}"
         ${LA_DEFINES}
     )
@@ -129,10 +127,12 @@ function(lusan_add_application target)
         areg::areg
         areg::aregextend
         areg::areglogger
-        aregsqlite3
         ${LUSAN_ADS_TARGET}
         ${LA_LIBRARIES}
     )
+
+    # Copies the Areg runtime libraries and the default 'config/areg.init' beside the executable.
+    aregDeployRuntime(${target})
 
     # copying log and router init files to 'bin/config'
     add_custom_command( TARGET ${target} POST_BUILD
@@ -155,14 +155,14 @@ function(lusan_add_application target)
 
     # The document schemas travel with the Areg SDK. An SDK built before they existed does not carry
     # them, and Lusan must build and run either way, so their absence is a status line and nothing more.
-    if (EXISTS "${AREG_SDK_ROOT}/tools/schema")
-        message(STATUS ">>> Document schemas found at '${AREG_SDK_ROOT}/tools/schema', copying beside the executable")
+    if (EXISTS "${LUSAN_AREG_SCHEMA_DIR}")
+        message(STATUS ">>> Document schemas found at '${LUSAN_AREG_SCHEMA_DIR}', copying beside the executable")
         add_custom_command(TARGET ${target} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_directory "${AREG_SDK_ROOT}/tools/schema" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/schema"
+            COMMAND ${CMAKE_COMMAND} -E copy_directory "${LUSAN_AREG_SCHEMA_DIR}" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/schema"
             COMMENT "Copying document schemas"
             VERBATIM)
     else()
-        message(STATUS ">>> No document schemas at '${AREG_SDK_ROOT}/tools/schema', the built-in format description is used")
+        message(STATUS ">>> No document schemas at '${LUSAN_AREG_SCHEMA_DIR}', the built-in format description is used")
     endif()
 
     # ADS is a shared library (see conf/cmake/setup.cmake); look for it next to the
@@ -239,8 +239,8 @@ function(lusan_add_application target)
         foreach(_license_dir ${LA_LICENSE_DIRS})
             install(DIRECTORY "${_license_dir}" DESTINATION ${CMAKE_INSTALL_BINDIR})
         endforeach()
-        if (EXISTS "${AREG_SDK_ROOT}/tools/schema")
-            install(DIRECTORY "${AREG_SDK_ROOT}/tools/schema" DESTINATION ${CMAKE_INSTALL_BINDIR})
+        if (EXISTS "${LUSAN_AREG_SCHEMA_DIR}")
+            install(DIRECTORY "${LUSAN_AREG_SCHEMA_DIR}" DESTINATION ${CMAKE_INSTALL_BINDIR})
         endif()
         install(FILES "${LUSAN_BASE}/lusan/res/logo/lusan-256.png"
                 DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps" RENAME lusan.png)

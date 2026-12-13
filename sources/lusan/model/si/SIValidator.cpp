@@ -34,6 +34,8 @@
 #include "lusan/data/common/MethodDataSection.hpp"
 #include "lusan/model/common/DocRuleChecks.hpp"
 
+#include "areg/base/MathDefs.hpp"
+
 #include <QCoreApplication>
 #include <QRegularExpression>
 #include <QSet>
@@ -89,6 +91,7 @@ namespace
         void checkDataTypes();
         void checkAttributes();
         void checkMethods();
+        void checkMessageIds();
         void checkConstants();
         void checkIncludes();
         void checkUnreferenced();
@@ -392,6 +395,74 @@ namespace
         }
     }
 
+    void Ctx::checkMessageIds()
+    {
+        // The message ID of an entry is the CRC-32C of its kind and its name, and the receiver tells
+        // two entries of one kind apart only by it. Entries of two kinds may share an ID.
+        struct Entry
+        {
+            uint32_t        id;
+            eDocElementKind elem;
+            QString         word;
+            QString         name;
+            uint32_t        msgId;
+        };
+
+        const auto idOf = [](const QString& hashName) -> uint32_t
+            {
+                const QByteArray bytes{ hashName.toLatin1() };
+                return areg::crc32_calculate(reinterpret_cast<const uint8_t*>(bytes.constData()), static_cast<int32_t>(bytes.size()));
+            };
+
+        const auto checkKind = [this](const QList<Entry>& entries)
+            {
+                for (int i = 0; i < entries.size(); ++ i)
+                {
+                    for (int j = i + 1; j < entries.size(); ++ j)
+                    {
+                        if (entries[i].msgId != entries[j].msgId)
+                            continue;
+
+                        add(entries[j].id, entries[j].elem, eSeverity::Error, DocRules::RULE_MESSAGE_ID
+                           , vtr("%1 '%2' and %1 '%3' have the same message ID 0x%4. Rename one of them")
+                                .arg(entries[j].word, entries[i].name, entries[j].name)
+                                .arg(entries[j].msgId, 8, 16, QLatin1Char('0')));
+                    }
+                }
+            };
+
+        const struct { int type; const char* prefix; } kinds[]
+        {
+              { NEMethod::SiRequest  , "request_"   }
+            , { NEMethod::SiResponse , "response_"  }
+            , { NEMethod::SiBroadcast, "broadcast_" }
+        };
+
+        for (const auto& kind : kinds)
+        {
+            QList<Entry> entries;
+            for (MethodEntry* method : mData.getMethodData().methodsOfKind(kind.type))
+            {
+                if (method == nullptr)
+                    continue;
+
+                const QString name{ method->getName() };
+                entries.append(Entry{ method->getId(), eDocElementKind::Method, methodKindWord(*method), name, idOf(QLatin1String(kind.prefix) + name) });
+            }
+
+            checkKind(entries);
+        }
+
+        QList<Entry> attributes;
+        for (const AttributeEntry& attribute : mData.getAttributeData().getElements())
+        {
+            const QString name{ attribute.getName() };
+            attributes.append(Entry{ attribute.getId(), eDocElementKind::Attribute, vtr("Attribute"), name, idOf(QStringLiteral("attribute_") + name) });
+        }
+
+        checkKind(attributes);
+    }
+
     void Ctx::checkConstants()
     {
         DocNameSet names(mChecks, eDocElementKind::Constant);
@@ -462,6 +533,7 @@ namespace
         checkDataTypes();
         checkAttributes();
         checkMethods();
+        checkMessageIds();
         checkConstants();
         checkIncludes();
 
@@ -522,6 +594,9 @@ eIssueField SIValidator::fieldOfRule(int rule)
     case DocRules::RULE_RESPONSE_LINK:
         return eIssueField::Link;
 
+    case DocRules::RULE_MESSAGE_ID:
+        return eIssueField::Name;
+
     default:
         return eIssueField::None;
     }
@@ -570,6 +645,8 @@ QString SIValidator::explainRule(int rule, DocIssue::eSeverity severity)
         return QCoreApplication::translate("SIValidator", "A caller may only leave out trailing arguments, so every parameter after a defaulted one needs a default too.");
     case DocRules::RULE_PARAM_TWO_TYPES:
         return QCoreApplication::translate("SIValidator", "Responses and broadcasts of one interface share their parameter names. Give the two parameters the same type, or rename one of them.");
+    case DocRules::RULE_MESSAGE_ID:
+        return QCoreApplication::translate("SIValidator", "The receiver tells two entries of one kind apart only by their message ID, the CRC-32C of the kind and the name. Rename one of the two entries.");
     case DocRules::RULE_BROKEN_IMPORT:
         return DocRuleChecks::explainShape(DocRuleChecks::eShape::BrokenImport);
     case DocRules::RULE_UNKNOWN_ELEMENT:

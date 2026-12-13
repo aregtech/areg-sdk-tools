@@ -295,6 +295,12 @@ protected:
      **/
     void on_log_configuration_restored(ITEM_ID cookie) final;
 
+    /**
+     * \brief   Callback triggered when a log source saved its scope priorities in its configuration file.
+     * \param   cookie      The ID of the log source.
+     **/
+    void on_log_configuration_saved(ITEM_ID cookie) final;
+
 //////////////////////////////////////////////////////////////////////////
 // Hidden members
 //////////////////////////////////////////////////////////////////////////

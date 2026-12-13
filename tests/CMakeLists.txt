@@ -110,13 +110,11 @@ qt_add_executable(lusan_sm_tests
 )
 
 target_include_directories(lusan_sm_tests PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY})
-target_compile_definitions(lusan_sm_tests PRIVATE ${COMMON_COMPILE_DEF} IMP_LOGGER_DLL)
 target_link_libraries(lusan_sm_tests PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
 )
 
 # A console test, not a windowed app - keep stdout for the harness.
@@ -128,13 +126,11 @@ qt_add_executable(lusan_sm_reference_tests
     ${LUSAN_ROOT}/tests/sm/SMReferenceTests.cpp
 )
 target_include_directories(lusan_sm_reference_tests PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY})
-target_compile_definitions(lusan_sm_reference_tests PRIVATE ${COMMON_COMPILE_DEF} IMP_LOGGER_DLL)
 target_link_libraries(lusan_sm_reference_tests PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
 )
 set_target_properties(lusan_sm_reference_tests PROPERTIES WIN32_EXECUTABLE OFF)
 
@@ -146,8 +142,6 @@ qt_add_executable(lusan_sm_serialization_tests
 
 target_include_directories(lusan_sm_serialization_tests PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY})
 target_compile_definitions(lusan_sm_serialization_tests PRIVATE
-    ${COMMON_COMPILE_DEF}
-    IMP_LOGGER_DLL
     LUSAN_TEST_DATA_DIR="${LUSAN_ROOT}/tests/data"
 )
 target_link_libraries(lusan_sm_serialization_tests PRIVATE
@@ -155,7 +149,6 @@ target_link_libraries(lusan_sm_serialization_tests PRIVATE
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
 )
 set_target_properties(lusan_sm_serialization_tests PROPERTIES WIN32_EXECUTABLE OFF)
 
@@ -177,8 +170,6 @@ qt_add_executable(lusan_sm_validation_tests
 )
 target_include_directories(lusan_sm_validation_tests PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY})
 target_compile_definitions(lusan_sm_validation_tests PRIVATE
-    ${COMMON_COMPILE_DEF}
-    IMP_LOGGER_DLL
     # The reference-fixture sweep validates the documents that ship next to the spec.
     LUSAN_TEST_DATA_DIR="${LUSAN_ROOT}/tests/data"
 )
@@ -187,7 +178,6 @@ target_link_libraries(lusan_sm_validation_tests PRIVATE
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
 )
 set_target_properties(lusan_sm_validation_tests PROPERTIES WIN32_EXECUTABLE OFF)
 
@@ -240,13 +230,11 @@ qt_add_executable(lusan_sm_command_tests
     ${LUSAN_ROOT}/tests/sm/SMCommandTests.cpp
 )
 target_include_directories(lusan_sm_command_tests PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY})
-target_compile_definitions(lusan_sm_command_tests PRIVATE ${COMMON_COMPILE_DEF} IMP_LOGGER_DLL)
 target_link_libraries(lusan_sm_command_tests PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
 )
 set_target_properties(lusan_sm_command_tests PROPERTIES WIN32_EXECUTABLE OFF)
 
@@ -297,13 +285,11 @@ qt_add_executable(lusan_sm_mapping_tests
     ${LUSAN_ROOT}/tests/sm/SMArgMapTableTests.cpp
 )
 target_include_directories(lusan_sm_mapping_tests PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY})
-target_compile_definitions(lusan_sm_mapping_tests PRIVATE ${COMMON_COMPILE_DEF} IMP_LOGGER_DLL)
 target_link_libraries(lusan_sm_mapping_tests PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
 )
 set_target_properties(lusan_sm_mapping_tests PROPERTIES WIN32_EXECUTABLE OFF)
 
@@ -327,13 +313,11 @@ qt_add_executable(lusan_sm_guard_tests
     ${LUSAN_ROOT}/tests/sm/SMGuardTests.cpp
 )
 target_include_directories(lusan_sm_guard_tests PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY})
-target_compile_definitions(lusan_sm_guard_tests PRIVATE ${COMMON_COMPILE_DEF} IMP_LOGGER_DLL)
 target_link_libraries(lusan_sm_guard_tests PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
 )
 set_target_properties(lusan_sm_guard_tests PROPERTIES WIN32_EXECUTABLE OFF)
 
@@ -360,13 +344,11 @@ qt_add_executable(lusan_sm_guard_ladder_tests
     ${LUSAN_ROOT}/tests/sm/SMGuardLadderTests.cpp
 )
 target_include_directories(lusan_sm_guard_ladder_tests PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY})
-target_compile_definitions(lusan_sm_guard_ladder_tests PRIVATE ${COMMON_COMPILE_DEF} IMP_LOGGER_DLL)
 target_link_libraries(lusan_sm_guard_ladder_tests PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
 )
 set_target_properties(lusan_sm_guard_ladder_tests PROPERTIES WIN32_EXECUTABLE OFF)
 
@@ -380,13 +362,11 @@ qt_add_executable(lusan_sm_symbol_tests
     ${LUSAN_ROOT}/tests/sm/SMSymbolIndexTests.cpp
 )
 target_include_directories(lusan_sm_symbol_tests PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY})
-target_compile_definitions(lusan_sm_symbol_tests PRIVATE ${COMMON_COMPILE_DEF} IMP_LOGGER_DLL)
 target_link_libraries(lusan_sm_symbol_tests PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
 )
 set_target_properties(lusan_sm_symbol_tests PROPERTIES WIN32_EXECUTABLE OFF)
 
@@ -407,13 +387,11 @@ qt_add_executable(lusan_sm_guard_catalog_tests
     ${LUSAN_ROOT}/tests/sm/SMGuardCatalogTests.cpp
 )
 target_include_directories(lusan_sm_guard_catalog_tests PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY})
-target_compile_definitions(lusan_sm_guard_catalog_tests PRIVATE ${COMMON_COMPILE_DEF} IMP_LOGGER_DLL)
 target_link_libraries(lusan_sm_guard_catalog_tests PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
 )
 set_target_properties(lusan_sm_guard_catalog_tests PROPERTIES WIN32_EXECUTABLE OFF)
 
@@ -433,13 +411,11 @@ qt_add_executable(lusan_sm_guard_eval_tests
     ${LUSAN_ROOT}/tests/sm/SMGuardEvalTests.cpp
 )
 target_include_directories(lusan_sm_guard_eval_tests PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY})
-target_compile_definitions(lusan_sm_guard_eval_tests PRIVATE ${COMMON_COMPILE_DEF} IMP_LOGGER_DLL)
 target_link_libraries(lusan_sm_guard_eval_tests PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
 )
 set_target_properties(lusan_sm_guard_eval_tests PROPERTIES WIN32_EXECUTABLE OFF)
 
@@ -556,13 +532,11 @@ qt_add_executable(lusan_sm_canvas_tests
     ${LUSAN}/res/lusan.qrc
 )
 target_include_directories(lusan_sm_canvas_tests PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY})
-target_compile_definitions(lusan_sm_canvas_tests PRIVATE ${COMMON_COMPILE_DEF} IMP_LOGGER_DLL)
 target_link_libraries(lusan_sm_canvas_tests PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
 )
 set_target_properties(lusan_sm_canvas_tests PROPERTIES WIN32_EXECUTABLE OFF)
 
@@ -579,13 +553,11 @@ qt_add_executable(lusan_sm_dirty_mark
     ${LUSAN}/res/lusan.qrc
 )
 target_include_directories(lusan_sm_dirty_mark PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY})
-target_compile_definitions(lusan_sm_dirty_mark PRIVATE ${COMMON_COMPILE_DEF} IMP_LOGGER_DLL)
 target_link_libraries(lusan_sm_dirty_mark PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
 )
 set_target_properties(lusan_sm_dirty_mark PROPERTIES WIN32_EXECUTABLE OFF)
 
@@ -603,13 +575,11 @@ qt_add_executable(lusan_sm_l4_proof
     ${LUSAN}/res/lusan.qrc
 )
 target_include_directories(lusan_sm_l4_proof PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY})
-target_compile_definitions(lusan_sm_l4_proof PRIVATE ${COMMON_COMPILE_DEF} IMP_LOGGER_DLL)
 target_link_libraries(lusan_sm_l4_proof PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
 )
 set_target_properties(lusan_sm_l4_proof PROPERTIES WIN32_EXECUTABLE OFF)
 
@@ -626,13 +596,11 @@ qt_add_executable(lusan_sm_l8_proof
     ${LUSAN}/res/lusan.qrc
 )
 target_include_directories(lusan_sm_l8_proof PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY})
-target_compile_definitions(lusan_sm_l8_proof PRIVATE ${COMMON_COMPILE_DEF} IMP_LOGGER_DLL)
 target_link_libraries(lusan_sm_l8_proof PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
 )
 set_target_properties(lusan_sm_l8_proof PROPERTIES WIN32_EXECUTABLE OFF)
 
@@ -648,13 +616,11 @@ qt_add_executable(lusan_sm_perf
     ${LUSAN}/res/lusan.qrc
 )
 target_include_directories(lusan_sm_perf PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY})
-target_compile_definitions(lusan_sm_perf PRIVATE ${COMMON_COMPILE_DEF} IMP_LOGGER_DLL)
 target_link_libraries(lusan_sm_perf PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
 )
 set_target_properties(lusan_sm_perf PROPERTIES WIN32_EXECUTABLE OFF)
 
@@ -752,13 +718,11 @@ qt_add_executable(lusan_sm_guard_ui_shots
     ${LUSAN}/res/lusan.qrc
 )
 target_include_directories(lusan_sm_guard_ui_shots PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY})
-target_compile_definitions(lusan_sm_guard_ui_shots PRIVATE ${COMMON_COMPILE_DEF} IMP_LOGGER_DLL)
 target_link_libraries(lusan_sm_guard_ui_shots PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
 )
 set_target_properties(lusan_sm_guard_ui_shots PROPERTIES WIN32_EXECUTABLE OFF)
 
@@ -790,13 +754,11 @@ qt_add_executable(lusan_sm_guard_u4_sweep
     ${LUSAN}/res/lusan.qrc
 )
 target_include_directories(lusan_sm_guard_u4_sweep PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY})
-target_compile_definitions(lusan_sm_guard_u4_sweep PRIVATE ${COMMON_COMPILE_DEF} IMP_LOGGER_DLL)
 target_link_libraries(lusan_sm_guard_u4_sweep PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
 )
 set_target_properties(lusan_sm_guard_u4_sweep PROPERTIES WIN32_EXECUTABLE OFF)
 
@@ -867,13 +829,11 @@ qt_add_executable(lusan_design_pages
     ${LUSAN}/res/lusan.qrc
 )
 target_include_directories(lusan_design_pages PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY})
-target_compile_definitions(lusan_design_pages PRIVATE ${COMMON_COMPILE_DEF} IMP_LOGGER_DLL)
 target_link_libraries(lusan_design_pages PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
 )
 set_target_properties(lusan_design_pages PROPERTIES WIN32_EXECUTABLE OFF)
 
@@ -932,13 +892,11 @@ qt_add_executable(lusan_si_command_tests
     ${LUSAN}/res/lusan.qrc
 )
 target_include_directories(lusan_si_command_tests PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY})
-target_compile_definitions(lusan_si_command_tests PRIVATE ${COMMON_COMPILE_DEF} IMP_LOGGER_DLL)
 target_link_libraries(lusan_si_command_tests PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
 )
 set_target_properties(lusan_si_command_tests PROPERTIES WIN32_EXECUTABLE OFF)
 
@@ -959,8 +917,6 @@ qt_add_executable(lusan_dt_document_tests
 )
 target_include_directories(lusan_dt_document_tests PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY})
 target_compile_definitions(lusan_dt_document_tests PRIVATE
-    ${COMMON_COMPILE_DEF}
-    IMP_LOGGER_DLL
     # The reference document that ships beside the spec is validated by the same run.
     LUSAN_TEST_DATA_DIR="${LUSAN_ROOT}/tests/data"
 )
@@ -969,7 +925,6 @@ target_link_libraries(lusan_dt_document_tests PRIVATE
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
 )
 set_target_properties(lusan_dt_document_tests PROPERTIES WIN32_EXECUTABLE OFF)
 
@@ -989,13 +944,11 @@ qt_add_executable(lusan_dt_import_tests
     ${LUSAN}/res/lusan.qrc
 )
 target_include_directories(lusan_dt_import_tests PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY})
-target_compile_definitions(lusan_dt_import_tests PRIVATE ${COMMON_COMPILE_DEF} IMP_LOGGER_DLL)
 target_link_libraries(lusan_dt_import_tests PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
 )
 set_target_properties(lusan_dt_import_tests PROPERTIES WIN32_EXECUTABLE OFF)
 
@@ -1010,13 +963,11 @@ qt_add_executable(lusan_doc_schema_tests
     ${LUSAN}/res/lusan.qrc
 )
 target_include_directories(lusan_doc_schema_tests PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY})
-target_compile_definitions(lusan_doc_schema_tests PRIVATE ${COMMON_COMPILE_DEF} IMP_LOGGER_DLL)
 target_link_libraries(lusan_doc_schema_tests PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
 )
 set_target_properties(lusan_doc_schema_tests PROPERTIES WIN32_EXECUTABLE OFF)
 
@@ -1033,13 +984,11 @@ qt_add_executable(lusan_theme_icon_tests
     ${LUSAN}/res/lusan.qrc
 )
 target_include_directories(lusan_theme_icon_tests PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY})
-target_compile_definitions(lusan_theme_icon_tests PRIVATE ${COMMON_COMPILE_DEF} IMP_LOGGER_DLL)
 target_link_libraries(lusan_theme_icon_tests PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
 )
 set_target_properties(lusan_theme_icon_tests PROPERTIES WIN32_EXECUTABLE OFF)
 
@@ -1127,13 +1076,11 @@ qt_add_executable(lusan_log_model_tests
     ${LUSAN}/res/lusan.qrc
 )
 target_include_directories(lusan_log_model_tests PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY} ${LUSAN_ROOT})
-target_compile_definitions(lusan_log_model_tests PRIVATE ${COMMON_COMPILE_DEF} IMP_LOGGER_DLL)
 target_link_libraries(lusan_log_model_tests PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
 )
 set_target_properties(lusan_log_model_tests PROPERTIES WIN32_EXECUTABLE OFF)
 
@@ -1147,13 +1094,11 @@ qt_add_executable(lusan_log_ui_tests
     ${LUSAN}/res/lusan.qrc
 )
 target_include_directories(lusan_log_ui_tests PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY} ${LUSAN_ROOT})
-target_compile_definitions(lusan_log_ui_tests PRIVATE ${COMMON_COMPILE_DEF} IMP_LOGGER_DLL)
 target_link_libraries(lusan_log_ui_tests PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
 )
 set_target_properties(lusan_log_ui_tests PROPERTIES WIN32_EXECUTABLE OFF)
 
@@ -1191,13 +1136,11 @@ qt_add_executable(lusan_log_window_shots
     ${LUSAN}/res/lusan.qrc
 )
 target_include_directories(lusan_log_window_shots PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY} ${LUSAN_ROOT})
-target_compile_definitions(lusan_log_window_shots PRIVATE ${COMMON_COMPILE_DEF} IMP_LOGGER_DLL)
 target_link_libraries(lusan_log_window_shots PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
     ${LUSAN_ADS_TARGET}
 )
 set_target_properties(lusan_log_window_shots PROPERTIES WIN32_EXECUTABLE OFF)
@@ -1215,13 +1158,11 @@ qt_add_executable(lusan_mdi_window_tests
     ${LUSAN}/res/lusan.qrc
 )
 target_include_directories(lusan_mdi_window_tests PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY} ${LUSAN_ROOT})
-target_compile_definitions(lusan_mdi_window_tests PRIVATE ${COMMON_COMPILE_DEF} IMP_LOGGER_DLL)
 target_link_libraries(lusan_mdi_window_tests PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
     ${LUSAN_ADS_TARGET}
 )
 set_target_properties(lusan_mdi_window_tests PROPERTIES WIN32_EXECUTABLE OFF)
@@ -1238,7 +1179,7 @@ qt_add_executable(lusan_workspace_watch_tests
     ${LUSAN}/res/lusan.qrc
 )
 target_include_directories(lusan_workspace_watch_tests PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY} ${LUSAN_ROOT})
-target_compile_definitions(lusan_workspace_watch_tests PRIVATE ${COMMON_COMPILE_DEF} IMP_LOGGER_DLL
+target_compile_definitions(lusan_workspace_watch_tests PRIVATE
     LUSAN_TEST_DATA_DIR="${LUSAN_ROOT}/tests/data"
 )
 target_link_libraries(lusan_workspace_watch_tests PRIVATE
@@ -1246,7 +1187,6 @@ target_link_libraries(lusan_workspace_watch_tests PRIVATE
     areg::areg
     areg::aregextend
     areg::areglogger
-    aregsqlite3
     ${LUSAN_ADS_TARGET}
 )
 set_target_properties(lusan_workspace_watch_tests PROPERTIES WIN32_EXECUTABLE OFF)

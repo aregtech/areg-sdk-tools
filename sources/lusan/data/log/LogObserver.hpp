@@ -540,12 +540,12 @@ protected:
     /**
      * \brief   Sends update notification message to all clients.
      **/
-    void send_notification(unsigned int /*msgId*/) override;
+    void send_notification(uint32_t /*attrIndex*/) override;
 
     /**
      * \brief   Sends error message to clients.
      **/
-    void error_request(unsigned int /*msgId*/, bool /*msgCancel*/) override;
+    void error_request(areg::CallType /*kind*/, uint32_t /*index*/, bool /*msgCancel*/) override;
 
 /************************************************************************/
 // IEStubEventConsumer interface overrides.
