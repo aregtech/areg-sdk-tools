@@ -132,7 +132,10 @@ function(lusan_add_application target)
     )
 
     # Copies the Areg runtime libraries and the default 'config/areg.init' beside the executable.
-    aregDeployRuntime(${target})
+    # Skipped on macOS: a file in 'Contents/MacOS' of the bundle breaks its code signature.
+    if (NOT APPLE)
+        aregDeployRuntime(${target})
+    endif()
 
     # copying log and router init files to 'bin/config'
     add_custom_command( TARGET ${target} POST_BUILD
