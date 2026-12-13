@@ -221,7 +221,7 @@ namespace
         constexpr areg::LogPriority prios[]{ areg::LogPriority::PrioDebug, areg::LogPriority::PrioInfo, areg::LogPriority::PrioWarning, areg::LogPriority::PrioError };
 
         LogDb writer;
-        if (writer.connect(areg::String(path.toStdString().c_str()), false) == false)
+        if (writer.connect(areg::String(path.toStdString().c_str()), areg::DatabaseRole::Recorder) == false)
             return false;
 
         const areg::DateTime now{ areg::DateTime::now() };
@@ -1112,7 +1112,7 @@ int main(int argc, char* argv[])
 
         // The reading Lusan had before: LIMIT and OFFSET, no row id.
         LogDb before;
-        before.connect(areg::String(windowFile.toStdString().c_str()), true);
+        before.connect(areg::String(windowFile.toStdString().c_str()), areg::DatabaseRole::Viewer);
         areg::ext::SqliteStatement beforeStmt(before.database());
 
         const auto measure = [&](TestLogModel& model, uint32_t count, const char* what, bool withOffset)
@@ -1196,7 +1196,7 @@ int main(int argc, char* argv[])
 
         // The offline load of the whole file: the keyset steps against the stream Lusan had before.
         LogDb reader;
-        reader.connect(areg::String(windowFile.toStdString().c_str()), true);
+        reader.connect(areg::String(windowFile.toStdString().c_str()), areg::DatabaseRole::Viewer);
         reader.setup_filter_logs(areg::TARGET_ALL, areg::ArrayList<LogDb::ScopeFilter>{});
         areg::ext::SqliteStatement stmt(reader.database());
         for (int round = 0; round < 2; ++round)
@@ -1287,7 +1287,7 @@ int main(int argc, char* argv[])
 
         // The writer stays open as the log observer does while a session runs.
         LogDb writer;
-        CHECK(writer.connect(areg::String(path.toStdString().c_str()), false));
+        CHECK(writer.connect(areg::String(path.toStdString().c_str()), areg::DatabaseRole::Recorder));
         CHECK(writer.begin());
         const areg::SharedBuffer extra{ makeEntry(areg::LogMessageType::MessageText, areg::LogPriority::PrioInfo, 1u, 10u, 0u, 0u, 5000000, 0, "last") };
         CHECK(writer.log_message(*reinterpret_cast<const areg::LogEntry*>(extra.buffer())));
@@ -1314,7 +1314,7 @@ int main(int argc, char* argv[])
 
         // The control: a reader still open when the writer closes leaves the file in WAL.
         LogDb second;
-        CHECK(second.connect(areg::String(path.toStdString().c_str()), false));
+        CHECK(second.connect(areg::String(path.toStdString().c_str()), areg::DatabaseRole::Recorder));
         model.openDatabase(path, true);
         model.slideWindow(0u);
         second.disconnect();

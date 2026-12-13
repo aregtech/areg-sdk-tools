@@ -6,6 +6,12 @@ find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Widgets LinguistTools)
 find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets LinguistTools)
 
 include(FetchContent)
+
+# The executables and the shared libraries they load are built into one folder.
+if ("${CMAKE_RUNTIME_OUTPUT_DIRECTORY}" STREQUAL "")
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+endif()
+
 find_package(areg CONFIG)
 if (NOT areg_FOUND)
     # ##################################################################
@@ -17,19 +23,9 @@ if (NOT areg_FOUND)
         set(AREG_DEPS_DIR "${CMAKE_BINARY_DIR}/packages")
     endif()
     set(FETCHCONTENT_BASE_DIR "${AREG_DEPS_DIR}")
-    
-    # The root directory for Areg SDK build outputs. AREG_DEPS_DIR is already set above, and
-    # setting it again here would throw away a caller-supplied location.
-    set(AREG_BUILD_DIR  "${CMAKE_BINARY_DIR}")
-    # Build Areg shared library.
+
+    # Build Areg shared library. A fetched areg builds neither its examples nor its tests.
     set(AREG_LIB_TYPE         shared)
-    set(AREG_LOGGER_LIB_TYPE  shared)
-    # Disable building Areg SDK examples, unit tests and build structures.
-    option(AREG_TESTS           "Build areg-sdk tests"     OFF)
-    option(AREG_EXAMPLES        "Build areg-sdk examples"  OFF)
-    option(AREG_SYSTEM_GTEST    "Build GTest"              OFF)
-    option(AREG_OUTPUT_LAYOUT   "Areg build structure"     OFF)
-    option(AREG_EXTENDED        "Escape building extended" OFF)
 
     FetchContent_Declare(
         areg
@@ -37,23 +33,15 @@ if (NOT areg_FOUND)
         GIT_TAG "master"
     )
     FetchContent_MakeAvailable(areg)
-
-    # Set the root directory of the fetched Areg SDK
-    set(AREG_SDK_ROOT         "${areg_SOURCE_DIR}")
-    set(AREG_CMAKE_CONFIG_DIR "${AREG_SDK_ROOT}/conf/cmake")
-    set(AREG_CMAKE            "${AREG_SDK_ROOT}/areg.cmake")
-    message(STATUS ">>> Fetched Areg SDK from GitHub to ${FETCHCONTENT_BASE_DIR}")
-    message(STATUS ">>> Location of 'areg.cmake' ${AREG_CMAKE}")
-
+    message(STATUS ">>> Using Areg SDK sources at '${areg_SOURCE_DIR}'")
 else()
-    # Areg SDK package found
-    message(STATUS ">>> Found Areg package at '${areg_DIR}',")
-    message(STATUS ">>> Libs: '${areg_LIBRARY}', Configs: '${areg_CONFIG}', Package Root: '${areg_ROOT}'")
-    message(STATUS ">>> Tools: '${AREG_SDK_TOOLS}', 'areg.cmake': ${AREG_CMAKE}")
+    message(STATUS ">>> Found Areg package at '${areg_DIR}'")
 endif()
 
-include(${AREG_CMAKE})
-set(AREG_RESOURCES "${AREG_FRAMEWORK}/areg/resources")
+# The document schemas of the Areg SDK, found the same way in its sources and in a package.
+get_property(_areg_agent_dir GLOBAL PROPERTY AREG_SDK_AGENT_DIR)
+set(LUSAN_AREG_SCHEMA_DIR "${_areg_agent_dir}/tools/schema")
+unset(_areg_agent_dir)
 
 if (APPLE AND CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang" AND TARGET areg)
     target_compile_options(areg PRIVATE -Wno-unused-const-variable)

@@ -1034,6 +1034,66 @@ namespace
         }
     }
 
+    //!< Two entries of one kind with one message ID are an error naming both; a request and a
+    //!< broadcast with one message ID, and two attributes of other IDs, are not.
+    void testValidatorMessageIds()
+    {
+        {
+            ServiceInterfaceData doc;
+            makeUsable(doc);
+            CHECK(doc.getMethodData().createMethod(QStringLiteral("value_1371838"), NEMethod::SiRequest) != nullptr);
+            CHECK(doc.getMethodData().createMethod(QStringLiteral("value_2000402"), NEMethod::SiRequest) != nullptr);
+
+            const QList<DocIssue> issues = SIValidator::validate(doc);
+            CHECK(countRule(issues, DocRules::RULE_MESSAGE_ID) == 1);
+            CHECK(namesIt(issues, DocRules::RULE_MESSAGE_ID, QStringLiteral("'value_1371838'")));
+            CHECK(namesIt(issues, DocRules::RULE_MESSAGE_ID, QStringLiteral("'value_2000402'")));
+            CHECK(namesIt(issues, DocRules::RULE_MESSAGE_ID, QStringLiteral("0x48c92302")));
+        }
+
+        {
+            ServiceInterfaceData doc;
+            makeUsable(doc);
+            CHECK(doc.getMethodData().createMethod(QStringLiteral("pingSDFzY"), NEMethod::SiRequest) != nullptr);
+            CHECK(doc.getMethodData().createMethod(QStringLiteral("tickxGUOt"), NEMethod::SiBroadcast) != nullptr);
+            CHECK(countRule(SIValidator::validate(doc), DocRules::RULE_MESSAGE_ID) == 0);
+        }
+
+        {   // The pair has one CRC-32C after every kind prefix: one finding per kind.
+            ServiceInterfaceData doc;
+            makeUsable(doc);
+            for (const QString& name : { QStringLiteral("value_1371838"), QStringLiteral("value_2000402") })
+            {
+                CHECK(doc.getMethodData().createMethod(name, NEMethod::SiRequest) != nullptr);
+                CHECK(doc.getMethodData().createMethod(name, NEMethod::SiResponse) != nullptr);
+                CHECK(doc.getMethodData().createMethod(name, NEMethod::SiBroadcast) != nullptr);
+                AttributeEntry* attribute = doc.getAttributeData().createAttribute(name);
+                CHECK(attribute != nullptr);
+                attribute->setType(QStringLiteral("uint32"));
+            }
+
+            const QList<DocIssue> issues = SIValidator::validate(doc);
+            CHECK(countRule(issues, DocRules::RULE_MESSAGE_ID) == 4);
+            CHECK(namesIt(issues, DocRules::RULE_MESSAGE_ID, QStringLiteral("0x48c92302")));
+            CHECK(namesIt(issues, DocRules::RULE_MESSAGE_ID, QStringLiteral("0x39e1a3fc")));
+            CHECK(namesIt(issues, DocRules::RULE_MESSAGE_ID, QStringLiteral("0x29113864")));
+            CHECK(namesIt(issues, DocRules::RULE_MESSAGE_ID, QStringLiteral("0x34ab9436")));
+        }
+
+        {   // One name in every kind gives one ID per kind.
+            ServiceInterfaceData doc;
+            makeUsable(doc);
+            const QString name{ QStringLiteral("value_1371838") };
+            CHECK(doc.getMethodData().createMethod(name, NEMethod::SiRequest) != nullptr);
+            CHECK(doc.getMethodData().createMethod(name, NEMethod::SiResponse) != nullptr);
+            CHECK(doc.getMethodData().createMethod(name, NEMethod::SiBroadcast) != nullptr);
+            AttributeEntry* attribute = doc.getAttributeData().createAttribute(name);
+            CHECK(attribute != nullptr);
+            attribute->setType(QStringLiteral("uint32"));
+            CHECK(countRule(SIValidator::validate(doc), DocRules::RULE_MESSAGE_ID) == 0);
+        }
+    }
+
     //!< What the engine says about a `.dtml` row. The rows here point at files that are not on
     //!< disk, which is the broken-import shape; a row that does resolve, and the advisory on one
     //!< nothing declares with, are exercised over real files by the import tests.
@@ -1469,6 +1529,7 @@ int main(int /*argc*/, char* /*argv*/[])
     testTypeReferenceRefresh();
     testValidatorUnreferenced();
     testValidatorParamTwoTypes();
+    testValidatorMessageIds();
     testValidatorUnusedImport();
     testValidatorDeclarations();
     testValidatorSharedShapes();
