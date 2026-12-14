@@ -1,0 +1,518 @@
+/************************************************************************
+ *  This file is part of the Lusan project, an official component of the Areg SDK.
+ *  Lusan is a graphical user interface (GUI) tool designed to support the development,
+ *  debugging, and testing of applications built with the Areg Framework.
+ *
+ *  Lusan is available as free and open-source software under the Apache version 2.0 License,
+ *  providing essential features for developers.
+ *
+ *  For detailed licensing terms, please refer to the LICENSE file included
+ *  with this distribution or contact us at info[at]areg.tech.
+ *
+ *  \copyright   (c) 2023-2026 Aregtech (Artak Avetyan).
+ *  \file        tests/common/ExtensionTests.cpp
+ *  \ingroup     Lusan - GUI Tool for Areg SDK
+ *  \author      Artak Avetyan
+ *  \brief       What the extension registry and the anchors of the main window promise:
+ *
+ *                 1. The registry calls only initialized extensions, in the order of their
+ *                    priority, once per extension, and shuts them down in reverse order.
+ *                    An extension that refuses to initialize takes no part.
+ *                 2. Each extension keeps its state in its own settings group.
+ *                 3. With no extension the main window carries nothing more than before.
+ *                    With one, every anchor carries exactly what the extension added, at
+ *                    the place the anchor names.
+ *                 4. The title, the style sheet and the settings dialog take what the
+ *                    extension supplies, and a page of the extension can refuse OK.
+ *
+ *  Usage: lusan_extension_tests
+ *
+ ************************************************************************/
+
+#include "lusan/app/LusanApplication.hpp"
+#include "lusan/app/NEAppThemes.hpp"
+#include "lusan/ext/IELusanExtension.hpp"
+#include "lusan/ext/LusanExtensions.hpp"
+#include "lusan/view/common/MdiMainWindow.hpp"
+#include "lusan/view/common/OptionPageBase.hpp"
+#include "lusan/view/common/ProjectSettings.hpp"
+
+#include "tests/common/UiTestEnv.hpp"
+
+#include <QAbstractItemModel>
+#include <QAction>
+#include <QApplication>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QLabel>
+#include <QListView>
+#include <QMenu>
+#include <QMenuBar>
+#include <QPushButton>
+#include <QSettings>
+#include <QStackedWidget>
+#include <QStandardPaths>
+#include <QStatusBar>
+#include <QTemporaryDir>
+#include <QToolBar>
+
+#include <cstdio>
+
+namespace
+{
+    int gChecks = 0;
+    int gFailures = 0;
+
+    void check(bool condition, const char* what)
+    {
+        ++gChecks;
+        if (condition == false)
+        {
+            ++gFailures;
+            std::printf("  [FAIL] %s\n", what);
+        }
+    }
+
+    //!< The text of the entry the test extension adds at an anchor.
+    QString anchorText(NELusanExt::eAnchor anchor)
+    {
+        return QStringLiteral("ext-anchor-%1").arg(static_cast<int>(anchor));
+    }
+
+    //!< A settings page that counts what the dialog asks of it.
+    class TestPage : public OptionPageBase
+    {
+    public:
+        explicit TestPage(QDialog* parent)
+            : OptionPageBase(parent)
+        {
+        }
+
+        void applyChanges() override
+        {
+            ++applied;
+        }
+
+        void warnMessage() override
+        {
+            ++warned;
+        }
+
+        int applied{ 0 };
+        int warned{ 0 };
+    };
+
+    //!< An extension that records every call and, when asked, adds one entry at each anchor.
+    class TestExtension : public IELusanExtension
+    {
+    public:
+        TestExtension(const QString& name, int priority, bool accept, QStringList& journal)
+            : mName(name)
+            , mPriority(priority)
+            , mAccept(accept)
+            , mJournal(journal)
+        {
+        }
+
+        QString name() const override
+        {
+            return mName;
+        }
+
+        int priority() const override
+        {
+            return mPriority;
+        }
+
+        bool initialize(LusanApplication& /*app*/) override
+        {
+            mJournal.append(QStringLiteral("init:") + mName);
+            return mAccept;
+        }
+
+        void shutdown() override
+        {
+            mJournal.append(QStringLiteral("down:") + mName);
+        }
+
+        void populateMenu(NELusanExt::eAnchor anchor, QMenu& menu, MdiMainWindow& /*mainWindow*/) override
+        {
+            ++menuCalls;
+            if (addEntries)
+            {
+                menu.addAction(anchorText(anchor));
+            }
+        }
+
+        void populateToolBar(NELusanExt::eAnchor anchor, QToolBar& toolBar, MdiMainWindow& /*mainWindow*/) override
+        {
+            if (addEntries)
+            {
+                toolBar.addAction(anchorText(anchor));
+            }
+        }
+
+        void populateStatusBar(NELusanExt::eAnchor /*anchor*/, QStatusBar& statusBar, MdiMainWindow& /*mainWindow*/) override
+        {
+            if (addEntries)
+            {
+                QLabel* label = new QLabel(QStringLiteral("ext"), &statusBar);
+                label->setObjectName(QStringLiteral("extStatus"));
+                statusBar.addPermanentWidget(label);
+            }
+        }
+
+        QList<NELusanExt::sOptionPage> optionPages(QDialog& dialog) override
+        {
+            if (addEntries == false)
+                return QList<NELusanExt::sOptionPage>();
+
+            page = new TestPage(&dialog);
+            return QList<NELusanExt::sOptionPage>{ NELusanExt::sOptionPage{ QStringLiteral("Extension Page"), page } };
+        }
+
+        QString themeOverlay(OptionsManager::eAppTheme /*theme*/) const override
+        {
+            return overlay;
+        }
+
+        QString editionInfo() const override
+        {
+            return edition;
+        }
+
+        void saveSessionState(QSettings& settings) const override
+        {
+            settings.setValue(QStringLiteral("value"), state);
+        }
+
+        void restoreSessionState(const QSettings& settings) override
+        {
+            restoredGroup = settings.group();
+            restored = settings.value(QStringLiteral("value")).toString();
+        }
+
+        bool        addEntries{ false };
+        int         menuCalls{ 0 };
+        QString     overlay;
+        QString     edition;
+        QString     state;
+        QString     restored;
+        QString     restoredGroup;
+        TestPage*   page{ nullptr };
+
+    private:
+        QString         mName;
+        int             mPriority;
+        bool            mAccept;
+        QStringList&    mJournal;
+    };
+
+    //!< The top level menu of the main window with the given title.
+    QMenu* topMenu(MdiMainWindow& window, const QString& title)
+    {
+        const QList<QAction*> actions{ window.menuBar()->actions() };
+        for (QAction* action : actions)
+        {
+            if ((action->menu() != nullptr) && (action->text() == title))
+                return action->menu();
+        }
+
+        return nullptr;
+    }
+
+    //!< The toolbar of the main window with the given title.
+    QToolBar* mainToolBar(MdiMainWindow& window, const QString& title)
+    {
+        const QList<QToolBar*> bars{ window.findChildren<QToolBar*>(QString(), Qt::FindDirectChildrenOnly) };
+        for (QToolBar* bar : bars)
+        {
+            if (bar->windowTitle() == title)
+                return bar;
+        }
+
+        return nullptr;
+    }
+
+    int actionCount(QWidget* widget)
+    {
+        return (widget != nullptr ? static_cast<int>(widget->actions().size()) : -1);
+    }
+
+    //!< The position of the action with the text, or -1.
+    int indexOf(QWidget* widget, const QString& text)
+    {
+        if (widget == nullptr)
+            return -1;
+
+        const QList<QAction*> actions{ widget->actions() };
+        for (int i = 0; i < static_cast<int>(actions.size()); ++i)
+        {
+            if (actions[i]->text() == text)
+                return i;
+        }
+
+        return -1;
+    }
+
+    int countOf(QWidget* widget, const QString& text)
+    {
+        int result{ 0 };
+        if (widget != nullptr)
+        {
+            const QList<QAction*> actions{ widget->actions() };
+            for (QAction* action : actions)
+            {
+                result += (action->text() == text) ? 1 : 0;
+            }
+        }
+
+        return result;
+    }
+
+    //!< The number of entries of each surface of the main window that holds an anchor.
+    struct sSurfaceCounts
+    {
+        int file{ 0 };
+        int edit{ 0 };
+        int view{ 0 };
+        int tools{ 0 };
+        int help{ 0 };
+        int barFile{ 0 };
+        int barEdit{ 0 };
+        int barView{ 0 };
+        int status{ 0 };
+    };
+
+    sSurfaceCounts countSurfaces(MdiMainWindow& window)
+    {
+        sSurfaceCounts counts;
+        counts.file     = actionCount(topMenu(window, QStringLiteral("&File")));
+        counts.edit     = actionCount(topMenu(window, QStringLiteral("&Edit")));
+        counts.view     = actionCount(topMenu(window, QStringLiteral("&View")));
+        counts.tools    = actionCount(topMenu(window, QStringLiteral("&Tools")));
+        counts.help     = actionCount(topMenu(window, QStringLiteral("&Help")));
+        counts.barFile  = actionCount(mainToolBar(window, QStringLiteral("File")));
+        counts.barEdit  = actionCount(mainToolBar(window, QStringLiteral("Edit")));
+        counts.barView  = actionCount(mainToolBar(window, QStringLiteral("View")));
+        counts.status   = static_cast<int>(window.statusBar()->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly).size());
+        return counts;
+    }
+
+    void testRegistry(LusanApplication& app)
+    {
+        std::printf("[registry] order, participation and life cycle\n");
+
+        QStringList journal;
+        TestExtension alpha(QStringLiteral("alpha"), 10, true, journal);
+        TestExtension beta(QStringLiteral("beta"), -5, true, journal);
+        TestExtension gamma(QStringLiteral("gamma"), 0, false, journal);
+        alpha.overlay = QStringLiteral("A{}");
+        alpha.edition = QStringLiteral("Alpha Edition");
+        beta.overlay  = QStringLiteral("B{}");
+        beta.edition  = QStringLiteral("Beta Edition");
+        gamma.overlay = QStringLiteral("C{}");
+        gamma.edition = QStringLiteral("Gamma Edition");
+
+        QMenu menu;
+        QDialog dialog;
+        MdiMainWindow window;
+
+        check(LusanExtensions::hasExtensions() == false, "an empty registry has no extension");
+        check(LusanExtensions::themeOverlay(OptionsManager::eAppTheme::ModernLight).isEmpty(), "an empty registry adds no style rule");
+        check(LusanExtensions::editionInfo().isEmpty(), "an empty registry names no edition");
+        check(LusanExtensions::optionPages(dialog).isEmpty(), "an empty registry adds no settings page");
+
+        check(LusanExtensions::isRegistered(alpha) == false, "an extension is not registered before it is added");
+        LusanExtensions::registerExtension(alpha);
+        LusanExtensions::registerExtension(beta);
+        LusanExtensions::registerExtension(gamma);
+        LusanExtensions::registerExtension(alpha);
+        check(LusanExtensions::isRegistered(alpha) && LusanExtensions::isRegistered(gamma), "added extensions are registered");
+
+        check(LusanExtensions::hasExtensions() == false, "a registered extension takes no part before it is initialized");
+        check(LusanExtensions::themeOverlay(OptionsManager::eAppTheme::ModernLight).isEmpty(), "no style rule before initialization");
+        LusanExtensions::populateMenu(NELusanExt::eAnchor::ToolsEnd, menu, window);
+        check(alpha.menuCalls == 0, "no anchor call before initialization");
+
+        LusanExtensions::initialize(app);
+        check(journal == QStringList{ QStringLiteral("init:beta"), QStringLiteral("init:gamma"), QStringLiteral("init:alpha") }
+             , "extensions are initialized once each, lowest priority value first");
+        check(LusanExtensions::hasExtensions(), "an initialized extension takes part");
+        check(LusanExtensions::themeOverlay(OptionsManager::eAppTheme::ModernLight) == QStringLiteral("B{}\nA{}")
+             , "style rules are joined in priority order, without the extension that refused");
+        check(LusanExtensions::editionInfo() == QStringLiteral("Beta Edition"), "the first edition in priority order wins");
+
+        LusanExtensions::populateMenu(NELusanExt::eAnchor::ToolsEnd, menu, window);
+        check(alpha.menuCalls == 1, "an extension registered twice is called once");
+        check(beta.menuCalls == 1, "every active extension is called at an anchor");
+        check(gamma.menuCalls == 0, "an extension that refused to initialize is never called");
+
+        LusanExtensions::initialize(app);
+        check(journal.size() == 3, "a second initialization does not initialize an extension again");
+
+        QTemporaryDir dir;
+        check(dir.isValid(), "a temporary directory for the settings file");
+        {
+            QSettings settings(dir.filePath(QStringLiteral("ext.ini")), QSettings::IniFormat);
+            alpha.state = QStringLiteral("a1");
+            beta.state  = QStringLiteral("b1");
+            LusanExtensions::saveSessionState(settings);
+            settings.sync();
+
+            check(settings.value(QStringLiteral("ext.alpha/value")).toString() == QStringLiteral("a1"), "an extension saves in its own group");
+            check(settings.value(QStringLiteral("ext.beta/value")).toString() == QStringLiteral("b1"), "every active extension saves its state");
+            check(settings.contains(QStringLiteral("ext.gamma/value")) == false, "an inactive extension saves nothing");
+            check(settings.group().isEmpty(), "the settings leave the registry in the root group");
+
+            LusanExtensions::restoreSessionState(settings);
+            check(alpha.restored == QStringLiteral("a1"), "an extension reads back what it saved");
+            check(alpha.restoredGroup == LusanExtensions::settingsGroup(QStringLiteral("alpha")), "an extension reads inside its own group");
+        }
+
+        LusanExtensions::shutdown();
+        check(journal.mid(3) == QStringList{ QStringLiteral("down:alpha"), QStringLiteral("down:beta") }
+             , "active extensions shut down in reverse order, the refused one is not shut down");
+        check(LusanExtensions::hasExtensions() == false, "after shutdown no extension takes part");
+
+        LusanExtensions::initialize(app);
+        check(journal.mid(5) == QStringList{ QStringLiteral("init:beta"), QStringLiteral("init:alpha") }
+             , "a shut down extension initializes again, the refused one does not");
+
+        LusanExtensions::unregisterExtension(alpha);
+        check(journal.last() == QStringLiteral("down:alpha"), "removing an active extension shuts it down");
+        LusanExtensions::unregisterExtension(beta);
+        LusanExtensions::unregisterExtension(gamma);
+        check(LusanExtensions::hasExtensions() == false, "the registry is empty again");
+        check(LusanExtensions::isRegistered(alpha) == false, "a removed extension is not registered");
+        check(LusanExtensions::editionInfo().isEmpty(), "a removed extension names no edition");
+    }
+
+    void testMainWindow(LusanApplication& app)
+    {
+        std::printf("[main window] an empty registry adds nothing, every anchor adds in place\n");
+
+        NEAppThemes::applyTheme(OptionsManager::eAppTheme::ModernLight);
+        sSurfaceCounts plain;
+        {
+            MdiMainWindow window;
+            QApplication::processEvents();
+            plain = countSurfaces(window);
+            check(window.windowTitle() == QStringLiteral("Lusan"), "without an extension the title is the application name");
+            check(window.statusBar()->findChild<QLabel*>(QStringLiteral("extStatus")) == nullptr, "without an extension the status bar is unchanged");
+        }
+
+        QStringList journal;
+        TestExtension ext(QStringLiteral("test"), 0, true, journal);
+        ext.addEntries = true;
+        ext.overlay = QStringLiteral("QLabel#extStatus { font-weight: bold; }");
+        ext.edition = QStringLiteral("Lusan Test Edition");
+        LusanExtensions::registerExtension(ext);
+        LusanExtensions::initialize(app);
+        NEAppThemes::applyTheme(OptionsManager::eAppTheme::ModernLight);
+
+        {
+            MdiMainWindow window;
+            QApplication::processEvents();
+            const sSurfaceCounts counts{ countSurfaces(window) };
+
+            check(counts.file  == plain.file  + 2, "the File menu carries the two File anchors");
+            check(counts.edit  == plain.edit  + 1, "the Edit menu carries one anchor");
+            check(counts.view  == plain.view  + 1, "the View menu carries one anchor");
+            check(counts.tools == plain.tools + 2, "the Tools menu carries two anchors");
+            check(counts.help  == plain.help  + 1, "the Help menu carries one anchor");
+            check(counts.barFile == plain.barFile + 1, "the File toolbar carries one anchor");
+            check(counts.barEdit == plain.barEdit + 1, "the Edit toolbar carries one anchor");
+            check(counts.barView == plain.barView + 1, "the View toolbar carries one anchor");
+            check(counts.status  == plain.status  + 1, "the status bar carries one anchor");
+
+            QMenu* file{ topMenu(window, QStringLiteral("&File")) };
+            const int fileOpen{ indexOf(file, anchorText(NELusanExt::eAnchor::FileOpen)) };
+            const int fileEnd{ indexOf(file, anchorText(NELusanExt::eAnchor::FileEnd)) };
+            check((fileOpen >= 0) && (fileOpen < fileEnd), "the open entries come before the end of the File menu");
+            check((fileEnd >= 0) && (fileEnd < actionCount(file) - 1), "the File menu still ends with Exit");
+
+            QMenu* edit{ topMenu(window, QStringLiteral("&Edit")) };
+            check(indexOf(edit, anchorText(NELusanExt::eAnchor::EditEnd)) == actionCount(edit) - 1, "the Edit anchor is the last entry");
+
+            QMenu* view{ topMenu(window, QStringLiteral("&View")) };
+            check(indexOf(view, anchorText(NELusanExt::eAnchor::ViewPanels)) >= 0, "the View menu carries the panels anchor");
+
+            QMenu* tools{ topMenu(window, QStringLiteral("&Tools")) };
+            check(indexOf(tools, anchorText(NELusanExt::eAnchor::ToolsBegin)) == 0, "the first Tools anchor comes before Options");
+            check(indexOf(tools, anchorText(NELusanExt::eAnchor::ToolsEnd)) == actionCount(tools) - 1, "the last Tools anchor comes after Options");
+
+            QMenu* help{ topMenu(window, QStringLiteral("&Help")) };
+            check(indexOf(help, anchorText(NELusanExt::eAnchor::HelpEnd)) == actionCount(help) - 1, "the Help anchor comes after About");
+
+            QToolBar* barFile{ mainToolBar(window, QStringLiteral("File")) };
+            QToolBar* barEdit{ mainToolBar(window, QStringLiteral("Edit")) };
+            QToolBar* barView{ mainToolBar(window, QStringLiteral("View")) };
+            check(indexOf(barFile, anchorText(NELusanExt::eAnchor::ToolbarFile)) == actionCount(barFile) - 1, "the File toolbar anchor is the last button");
+            check(indexOf(barEdit, anchorText(NELusanExt::eAnchor::ToolbarEdit)) == actionCount(barEdit) - 1, "the Edit toolbar anchor is the last button");
+            check(indexOf(barView, anchorText(NELusanExt::eAnchor::ToolbarView)) == actionCount(barView) - 1, "the View toolbar anchor is the last button");
+            check(window.statusBar()->findChild<QLabel*>(QStringLiteral("extStatus")) != nullptr, "the status bar holds the widget of the extension");
+
+            QMenu* design{ topMenu(window, QStringLiteral("&Design")) };
+            check(design != nullptr, "the main window has a Design menu");
+            if (design != nullptr)
+            {
+                emit design->aboutToShow();
+                emit design->aboutToShow();
+                const QString text{ anchorText(NELusanExt::eAnchor::DesignEnd) };
+                check(countOf(design, text) == 1, "the rebuilt Design menu carries its anchor once");
+                check(indexOf(design, text) == actionCount(design) - 1, "the Design anchor is the last entry");
+            }
+
+            check(window.windowTitle() == ext.edition, "the title shows the edition of the extension");
+            check(window.styleSheet().endsWith(QChar('\n') + ext.overlay), "the style rules of the extension follow the theme");
+            check(ext.restoredGroup == LusanExtensions::settingsGroup(QStringLiteral("test")), "the main window restores the extension in its group");
+
+            ProjectSettings settings(&window);
+            QListView* list{ settings.findChild<QListView*>(QStringLiteral("settingsList")) };
+            QStackedWidget* stack{ settings.findChild<QStackedWidget*>() };
+            check((list != nullptr) && (list->model() != nullptr), "the settings dialog has its page list");
+            check(ext.page != nullptr, "the extension created its page");
+            if ((list != nullptr) && (list->model() != nullptr) && (stack != nullptr) && (ext.page != nullptr))
+            {
+                const QAbstractItemModel* model{ list->model() };
+                const int last{ model->rowCount() - 1 };
+                check(model->data(model->index(last, 0)).toString() == QStringLiteral("Extension Page"), "the page of the extension is listed last");
+                check(stack->indexOf(ext.page) == stack->count() - 1, "the page of the extension is the last in the stack");
+                check(model->rowCount() == stack->count(), "the list and the stack hold the same pages");
+
+                ext.page->setDataModified(true);
+                ext.page->setCanSave(false);
+                QDialogButtonBox* buttons{ settings.findChild<QDialogButtonBox*>() };
+                QPushButton* ok{ buttons != nullptr ? buttons->button(QDialogButtonBox::Ok) : nullptr };
+                check(ok != nullptr, "the settings dialog has an OK button");
+                if (ok != nullptr)
+                {
+                    ok->click();
+                    check(settings.result() != QDialog::Accepted, "a page that cannot accept keeps the dialog open");
+                    check(ext.page->warned == 1, "the page that cannot accept is asked to warn");
+                    check(ext.page->applied == 0, "nothing is applied while a page cannot accept");
+                }
+            }
+        }
+
+        LusanExtensions::shutdown();
+        LusanExtensions::unregisterExtension(ext);
+        check(journal == QStringList{ QStringLiteral("init:test"), QStringLiteral("down:test") }, "the extension was initialized and shut down once");
+    }
+}
+
+int main(int argc, char* argv[])
+{
+    LusanTest::prepareUiEnvironment();
+    QStandardPaths::setTestModeEnabled(true);
+    LusanApplication app(argc, argv);
+    LusanApplication::setOrganizationName(QStringLiteral("AregtechTests"));
+    LusanApplication::setApplicationName(QStringLiteral("lusan_extension_tests"));
+
+    testRegistry(app);
+    testMainWindow(app);
+
+    std::printf("%d checks, %d failures\n", gChecks, gFailures);
+    return (gFailures == 0 ? 0 : 1);
+}

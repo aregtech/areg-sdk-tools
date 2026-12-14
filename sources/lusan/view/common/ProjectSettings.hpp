@@ -21,6 +21,7 @@
 
 #include "lusan/common/NELusanCommon.hpp"
 #include <QDialog>
+#include <QList>
 #include <QStackedWidget>
 #include <QStringListModel>
 #include <memory>
@@ -29,6 +30,7 @@
  * Dependencies 
  ************************************************************************/
 class QAbstractButton;
+class OptionPageBase;
 class OptionPageDisplay;
 class OptionPageProjectDirs;
 class OptionPageLogging;
@@ -166,6 +168,7 @@ private:
     OptionPageWorkspace*    mOptionPageWorkspace;           //!< The workspace settings.
     OptionPageLogging*      mOptionPageLogging;             //!< The log settings.
     OptionPageDisplay*      mOptionPageDisplay;             //!< The display settings.
+    QList<OptionPageBase*>  mExtensionPages;                //!< The pages added by the extensions, listed after the others.
 
 //////////////////////////////////////////////////////////////////////////
 // Forbidden calls

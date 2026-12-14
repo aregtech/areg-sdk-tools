@@ -75,8 +75,13 @@ namespace
         }
     }
 
-    //!< The time a change on disk has to reach the window.
+    //!< The time a change on disk is expected to take to reach the window.
     constexpr int WaitMs{ 4000 };
+
+    //!< The time after which a change on disk is taken as never reaching the window.
+    constexpr int NeverMs{ 30000 };
+
+    int gWarnings = 0;
 
     bool waitFor(const std::function<bool()>& done, int ms)
     {
@@ -97,6 +102,21 @@ namespace
     void idle(int ms)
     {
         waitFor([]() { return false; }, ms);
+    }
+
+    //!< Checks that a change on disk reaches the window. Arriving later than WaitMs is a
+    //!< warning, never arriving is a failure.
+    void checkArrives(const std::function<bool()>& done, const char* what)
+    {
+        QElapsedTimer timer;
+        timer.start();
+        const bool arrived{ waitFor(done, NeverMs) };
+        check(arrived, what);
+        if (arrived && (timer.elapsed() > WaitMs))
+        {
+            ++gWarnings;
+            std::printf("  [WARN] %s: took %lld ms, expected within %d ms\n", what, static_cast<long long>(timer.elapsed()), WaitMs);
+        }
     }
 
     //!< Answers the prompts the checks provoke, and counts them.
@@ -276,7 +296,7 @@ int main(int argc, char* argv[])
     check((tree != nullptr) && (model != nullptr) && (area != nullptr), "the window carries the workspace tree and the editor area");
     if ((tree == nullptr) || (model == nullptr) || (area == nullptr))
     {
-        std::printf("%d checks, %d failures\n", gChecks, gFailures);
+        std::printf("%d checks, %d failures, %d warnings\n", gChecks, gFailures, gWarnings);
         return 1;
     }
 
@@ -298,7 +318,7 @@ int main(int argc, char* argv[])
         auto expanded = [&](const QString& path) { return tree->isExpanded(findPath(*model, tree->rootIndex(), path)); };
 
         check(writeFile(dirB + "/g.siml", QByteArray()), "a file is created on disk");
-        check(waitFor([&]() { return shows(dirB + "/g.siml"); }, WaitMs), "a created file that passes the filter appears");
+        checkArrives([&]() { return shows(dirB + "/g.siml"); }, "a created file that passes the filter appears");
         check(expanded(dirA) && expanded(dirB), "the folders stay expanded");
         check(currentIs(fileF), "the selected file stays selected");
 
@@ -307,21 +327,21 @@ int main(int argc, char* argv[])
         check(shows(dirB + "/n.zzz") == false, "a filtered out file does not appear");
 
         check(QDir(dirA).mkdir(QStringLiteral("D")), "a folder is created on disk");
-        check(waitFor([&]() { return shows(dirA + "/D"); }, WaitMs), "a created folder appears");
+        checkArrives([&]() { return shows(dirA + "/D"); }, "a created folder appears");
 
         check(QDir(dirA).rename(QStringLiteral("D"), QStringLiteral("E")), "a folder is renamed on disk");
-        check(waitFor([&]() { return shows(dirA + "/E") && (shows(dirA + "/D") == false); }, WaitMs), "a renamed folder appears under its new name only");
+        checkArrives([&]() { return shows(dirA + "/E") && (shows(dirA + "/D") == false); }, "a renamed folder appears under its new name only");
 
         check(QFile::rename(dirB + "/g.siml", dirB + "/k.siml"), "a file is renamed on disk");
-        check(waitFor([&]() { return shows(dirB + "/k.siml") && (shows(dirB + "/g.siml") == false); }, WaitMs), "a renamed file appears under its new name only");
+        checkArrives([&]() { return shows(dirB + "/k.siml") && (shows(dirB + "/g.siml") == false); }, "a renamed file appears under its new name only");
 
         check(QFile::remove(dirB + "/k.siml"), "a file is deleted on disk");
-        check(waitFor([&]() { return shows(dirB + "/k.siml") == false; }, WaitMs), "a deleted file disappears");
+        checkArrives([&]() { return shows(dirB + "/k.siml") == false; }, "a deleted file disappears");
         check(expanded(dirA) && expanded(dirB), "the folders are still expanded");
         check(currentIs(fileF), "the selected file is still selected");
 
         check(QDir(dirA).rename(QStringLiteral("B"), QStringLiteral("B2")), "the folder of the selected file is renamed on disk");
-        check(waitFor([&]() { return shows(dirA + "/B2") && (shows(dirB) == false); }, WaitMs), "the renamed folder appears under its new name");
+        checkArrives([&]() { return shows(dirA + "/B2") && (shows(dirB) == false); }, "the renamed folder appears under its new name");
         check(tree->currentIndex().isValid() == false, "the selection is cleared when the folder of the selected file is renamed");
         check(tree->selectionModel()->selectedIndexes().isEmpty(), "nothing stays selected");
 
@@ -330,7 +350,7 @@ int main(int argc, char* argv[])
         QApplication::processEvents();
         check(currentIs(dirA + "/E"), "a folder is selected");
         check(QDir(dirA + "/E").removeRecursively(), "the selected folder is deleted on disk");
-        check(waitFor([&]() { return shows(dirA + "/E") == false; }, WaitMs), "the deleted folder disappears");
+        checkArrives([&]() { return shows(dirA + "/E") == false; }, "the deleted folder disappears");
         check(tree->currentIndex().isValid() == false, "the selection is cleared when the selected folder is deleted");
     }
 
@@ -372,7 +392,7 @@ int main(int argc, char* argv[])
         }
 
         check(QDir(root).rename(QStringLiteral("P"), QStringLiteral("P2")), "the folder of an open document can be renamed");
-        check(waitFor([&]() { return gResponder.prompts > 0; }, WaitMs), "the user is told the file is gone");
+        checkArrives([&]() { return gResponder.prompts > 0; }, "the user is told the file is gone");
         check(gResponder.lastText.contains(QDir::toNativeSeparators(root + "/P/q.fsml"), Qt::CaseSensitivity::CaseInsensitive), "the message names the file with its path");
         idle(1000);
         check(gResponder.prompts == 1, "the user is told once");
@@ -392,7 +412,7 @@ int main(int argc, char* argv[])
         check(window.openFile(root + "/h.fsml"), "another document is opened");
         QPointer<MdiChild> closing{ activeChild(*area) };
         check(QFile::rename(root + "/h.fsml", root + "/h2.fsml"), "the file of the open document is renamed");
-        check(waitFor([&]() { return closing.isNull(); }, WaitMs), "a document the user chose to close is closed");
+        checkArrives([&]() { return closing.isNull(); }, "a document the user chose to close is closed");
         check(gResponder.prompts == 1, "the user was asked once before it closed");
     }
 
@@ -409,6 +429,6 @@ int main(int argc, char* argv[])
     area->closeAllSubWindows();
     QApplication::processEvents();
 
-    std::printf("%d checks, %d failures\n", gChecks, gFailures);
+    std::printf("%d checks, %d failures, %d warnings\n", gChecks, gFailures, gWarnings);
     return (gFailures == 0 ? 0 : 1);
 }

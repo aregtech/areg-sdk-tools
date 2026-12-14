@@ -1,0 +1,62 @@
+#ifndef LUSAN_EXT_NELUSANEXT_HPP
+#define LUSAN_EXT_NELUSANEXT_HPP
+/************************************************************************
+ *  This file is part of the Lusan project, an official component of the Areg SDK.
+ *  Lusan is a graphical user interface (GUI) tool designed to support the development,
+ *  debugging, and testing of applications built with the Areg Framework.
+ *
+ *  Lusan is available as free and open-source software under the Apache version 2.0 License,
+ *  providing essential features for developers.
+ *
+ *  For detailed licensing terms, please refer to the LICENSE file included
+ *  with this distribution or contact us at info[at]areg.tech.
+ *
+ *  \copyright   (c) 2023-2026 Aregtech (Artak Avetyan).
+ *  \file        lusan/ext/NELusanExt.hpp
+ *  \ingroup     Lusan - GUI Tool for Areg SDK
+ *  \author      Artak Avetyan
+ *  \brief       Lusan extensions, the places an extension adds to and the data it hands over.
+ *
+ ************************************************************************/
+
+#include <QString>
+
+class OptionPageBase;
+
+/**
+ * \namespace   NELusanExt
+ * \brief       The anchors of the main window and the types an extension returns.
+ **/
+namespace NELusanExt
+{
+    /**
+     * \brief   A place in the main window where an extension may add entries. An anchor is
+     *          named after the place. Without a registered extension it adds nothing.
+     **/
+    enum class eAnchor : int
+    {
+          FileOpen          = 0 //!< File menu, after the entries that open a document or a log.
+        , FileEnd               //!< File menu, after the recent files and before Exit.
+        , EditEnd               //!< Edit menu, after the last entry.
+        , ViewPanels            //!< View menu, after the entries that show the panels.
+        , DesignEnd             //!< Design menu, after the last entry.
+        , ToolsBegin            //!< Tools menu, before Options.
+        , ToolsEnd              //!< Tools menu, after Options.
+        , HelpEnd               //!< Help menu, after About.
+        , ToolbarFile           //!< File toolbar, after the last button.
+        , ToolbarEdit           //!< Edit toolbar, after the last button.
+        , ToolbarView           //!< View toolbar, after the last button.
+        , StatusBarRight        //!< Status bar, right of the permanent indicators.
+    };
+
+    /**
+     * \brief   A page an extension adds to the settings dialog.
+     **/
+    struct sOptionPage
+    {
+        QString         title;  //!< The name shown in the page list of the settings dialog.
+        OptionPageBase* page;   //!< The page, created with the settings dialog as its parent.
+    };
+}
+
+#endif  // LUSAN_EXT_NELUSANEXT_HPP

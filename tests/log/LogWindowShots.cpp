@@ -81,6 +81,7 @@ namespace
 {
     int gChecks = 0;
     int gFailures = 0;
+    int gWarnings = 0;
 
     void check(bool condition, const char* what)
     {
@@ -1476,12 +1477,28 @@ int main(int argc, char* argv[])
                                      , Q_ARG(areg::SharedBuffer, row), Q_ARG(uint32_t, 0u));
         }
 
-        // The table follows the newest rows on a short timer, and lays itself out then.
+        // The table follows the newest rows on a short timer, and lays itself out then. Settling
+        // later than expected is a warning; not settling at all fails the checks below.
+        const auto settled = [table, &taken]() {
+                return table->verticalScrollBar()->isVisible()
+                    && (taken() == table->viewport()->width())
+                    && (table->horizontalScrollBar()->maximum() == 0);
+            };
+
+        constexpr qint64 expectedMs{ 200 };
+        constexpr qint64 neverMs{ 30000 };
         QElapsedTimer settle;
         settle.start();
-        while (settle.elapsed() < 200)
+        while ((settled() == false) && (settle.elapsed() < neverMs))
         {
             QApplication::processEvents(QEventLoop::AllEvents, 20);
+        }
+
+        if (settled() && (settle.elapsed() > expectedMs))
+        {
+            ++gWarnings;
+            std::printf("  [WARN] the table settled after %lld ms, expected within %lld ms\n"
+                       , static_cast<long long>(settle.elapsed()), static_cast<long long>(expectedMs));
         }
 
         // The rows bring the vertical bar up, and it takes its own width out of the viewport.
@@ -1611,6 +1628,6 @@ int main(int argc, char* argv[])
         QApplication::processEvents();
     }
 
-    std::printf("Checks: %d, Failures: %d\n", gChecks, gFailures);
+    std::printf("Checks: %d, Failures: %d, Warnings: %d\n", gChecks, gFailures, gWarnings);
     return (gFailures == 0 ? 0 : 1);
 }

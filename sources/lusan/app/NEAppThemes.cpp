@@ -19,6 +19,7 @@
 
 #include "lusan/app/NEAppThemes.hpp"
 #include "lusan/common/NELusanCommon.hpp"
+#include "lusan/ext/LusanExtensions.hpp"
 
 #include <QApplication>
 #include <QColor>
@@ -312,6 +313,12 @@ void NEAppThemes::applyTheme(OptionsManager::eAppTheme theme)
         QApplication::setPalette(themePalette(colors));
         activeStyleSheet() = themeStyleSheet(colors);
         activeUnsavedColor() = QColor(colors.unsaved);
+    }
+
+    const QString overlay{ LusanExtensions::themeOverlay(theme) };
+    if (overlay.isEmpty() == false)
+    {
+        activeStyleSheet() += QChar('\n') + overlay;
     }
 
     installStyleSheet(activeStyleSheet());
