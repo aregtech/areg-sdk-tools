@@ -24,6 +24,7 @@
 #include "lusan/data/common/DataTypeFactory.hpp"
 #include "lusan/data/common/OptionsManager.hpp"
 #include "lusan/data/sm/StateMachineData.hpp"
+#include "lusan/ext/LusanExtensions.hpp"
 #include "lusan/model/log/LiveLogsModel.hpp"
 #include "lusan/model/log/OfflineLogsModel.hpp"
 #include "lusan/view/si/ServiceInterface.hpp"
@@ -231,7 +232,8 @@ MdiMainWindow::MdiMainWindow()
     onSubWindowActivated(nullptr);  // also runs the first syncDesignWidgets()
     readSettings();
 
-    setWindowTitle(tr("Lusan"));
+    const QString edition{ LusanExtensions::editionInfo() };
+    setWindowTitle(edition.isEmpty() ? tr("Lusan") : edition);
     setUnifiedTitleAndToolBarOnMac(true);
     QTimer::singleShot(0, this, &MdiMainWindow::onWarmupServiceInterface);
 }
@@ -1067,12 +1069,14 @@ void MdiMainWindow::onShowMenuDesign()
                 mDesignMenu->addAction(action);
             }
         }
-
-        return;
+    }
+    else
+    {
+        // The page owns the menu order so it cannot drift from the drawing toolbar.
+        design->populateDesignMenu(*mDesignMenu);
     }
 
-    // The page owns the menu order so it cannot drift from the drawing toolbar.
-    design->populateDesignMenu(*mDesignMenu);
+    LusanExtensions::populateMenu(NELusanExt::eAnchor::DesignEnd, *mDesignMenu, *this);
 }
 
 void MdiMainWindow::onShowMenuWorkspaces()
@@ -1133,7 +1137,10 @@ void MdiMainWindow::onToolsOptions()
 void MdiMainWindow::onHelpAbout()
 {
     const QStringList schemas = DocElementTable::sourceReport();
-    QString text = tr("<b>Lusan</b><p>Document formats in use:</p><ul>");
+    const QString edition{ LusanExtensions::editionInfo() };
+    QString text = edition.isEmpty()
+                 ? tr("<b>Lusan</b><p>Document formats in use:</p><ul>")
+                 : QStringLiteral("<b>%1</b><p>%2</p><ul>").arg(edition.toHtmlEscaped(), tr("Document formats in use:"));
     for (const QString& line : schemas)
     {
         text += QStringLiteral("<li>%1</li>").arg(line.toHtmlEscaped());
@@ -1829,6 +1836,7 @@ void MdiMainWindow::_createMenus()
     mFileMenu->addAction(&mActFileNewLog);
     mFileMenu->addAction(&mActFileOpen);
     mFileMenu->addAction(&mActFileOfflineLog);
+    LusanExtensions::populateMenu(NELusanExt::eAnchor::FileOpen, *mFileMenu, *this);
     mFileMenu->addAction(&mActFileSave);
     mFileMenu->addAction(&mActFileSaveAs);
     mFileSeparator = mFileMenu->addSeparator();
@@ -1843,6 +1851,7 @@ void MdiMainWindow::_createMenus()
     }
 
     setRecentFilesVisibility(MdiMainWindow::hasRecentFiles());
+    LusanExtensions::populateMenu(NELusanExt::eAnchor::FileEnd, *mFileMenu, *this);
     mFileMenu->addSeparator();
     mFileMenu->addAction(&mActFileExit);
 
@@ -1857,6 +1866,7 @@ void MdiMainWindow::_createMenus()
     mEditMenu->addAction(&mActEditFind);
     mEditMenu->addAction(&mActEditWhereUsed);
     mEditMenu->addAction(&mActEditGotoDef);
+    LusanExtensions::populateMenu(NELusanExt::eAnchor::EditEnd, *mEditMenu, *this);
 
     mViewMenu = menuBar()->addMenu(tr("&View"));
 
@@ -1970,6 +1980,7 @@ void MdiMainWindow::_createMenus()
 
     mViewMenu->addSeparator();
     mViewMenu->addAction(&mActViewOutput);
+    LusanExtensions::populateMenu(NELusanExt::eAnchor::ViewPanels, *mViewMenu, *this);
     mViewMenu->addSeparator();
 
     // Toolbutton Mode: how the FSM drawing toolbar renders its buttons (default Icon Only).
@@ -2018,7 +2029,9 @@ void MdiMainWindow::_createMenus()
     connect(mDesignMenu, &QMenu::aboutToShow, this, &MdiMainWindow::onShowMenuDesign);
 
     mToolsMenu = menuBar()->addMenu(tr("&Tools"));
+    LusanExtensions::populateMenu(NELusanExt::eAnchor::ToolsBegin, *mToolsMenu, *this);
     mToolsMenu->addAction(&mActToolsOptions);
+    LusanExtensions::populateMenu(NELusanExt::eAnchor::ToolsEnd, *mToolsMenu, *this);
 
     mWindowMenu = menuBar()->addMenu(tr("&Window"));
     connect(mWindowMenu, &QMenu::aboutToShow, this, &MdiMainWindow::onShowMenuWindow);
@@ -2027,6 +2040,7 @@ void MdiMainWindow::_createMenus()
     mHelpMenu = menuBar()->addMenu(tr("&Help"));
     mActHelpAbout = mHelpMenu->addAction(tr("&About"), this, &MdiMainWindow::onHelpAbout);
     mActHelpAbout->setStatusTip(tr("Show the application's About box"));
+    LusanExtensions::populateMenu(NELusanExt::eAnchor::HelpEnd, *mHelpMenu, *this);
 }
 
 void MdiMainWindow::_createToolBars()
@@ -2046,6 +2060,7 @@ void MdiMainWindow::_createToolBars()
     mFileToolBar->addAction(&mActFileOfflineLog);
     mFileToolBar->addAction(&mActFileSave);
     mFileToolBar->addSeparator();
+    LusanExtensions::populateToolBar(NELusanExt::eAnchor::ToolbarFile, *mFileToolBar, *this);
 
     mEditToolBar = addToolBar(tr("Edit"));
     mEditToolBar->setObjectName(QStringLiteral("lusanMainToolBar"));
@@ -2057,12 +2072,14 @@ void MdiMainWindow::_createToolBars()
     mEditToolBar->addAction(&mActEditCopy);
     mEditToolBar->addAction(&mActEditPaste);
     mEditToolBar->addSeparator();
-    
+    LusanExtensions::populateToolBar(NELusanExt::eAnchor::ToolbarEdit, *mEditToolBar, *this);
+
     mViewToolBar = addToolBar(tr("View"));
     mViewToolBar->setObjectName(QStringLiteral("lusanMainToolBar"));
     mViewToolBar->setIconSize(iconSize);
     mViewToolBar->addAction(&mActViewNavigator);
     mViewToolBar->addAction(&mActViewOutput);
+    LusanExtensions::populateToolBar(NELusanExt::eAnchor::ToolbarView, *mViewToolBar, *this);
 }
 
 void MdiMainWindow::_createStatusBar()
@@ -2073,6 +2090,7 @@ void MdiMainWindow::_createStatusBar()
     mSchemaIndicator->setTextInteractionFlags(Qt::TextSelectableByMouse);
     statusBar()->addPermanentWidget(mSchemaIndicator);
     _updateSchemaIndicator(nullptr);
+    LusanExtensions::populateStatusBar(NELusanExt::eAnchor::StatusBarRight, *statusBar(), *this);
 }
 
 void MdiMainWindow::_updateSchemaIndicator(MdiChild* active)
@@ -2247,16 +2265,19 @@ void MdiMainWindow::readSettings()
         resize(availableGeometry.width() / 3, availableGeometry.height() / 2);
         move((availableGeometry.width() - width()) / 2, (availableGeometry.height() - height()) / 2);
     }
-    else 
+    else
     {
         restoreGeometry(geometry);
     }
+
+    LusanExtensions::restoreSessionState(settings);
 }
 
 void MdiMainWindow::writeSettings()
 {
     QSettings settings(QCoreApplication::organizationName(), QCoreApplication::applicationName());
     settings.setValue("geometry", saveGeometry());
+    LusanExtensions::saveSessionState(settings);
 
     // Every log window has already handed its columns to the options while it closed, so this
     // is the one write that puts the whole run on disk.

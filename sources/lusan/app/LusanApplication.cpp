@@ -27,6 +27,7 @@
 #include "lusan/data/common/WorkspaceEntry.hpp"
 #include "lusan/view/common/WorkspaceSetupDialog.hpp"
 #include "lusan/app/NEAppThemes.hpp"
+#include "lusan/ext/LusanExtensions.hpp"
 
 #include <QDir>
 
@@ -443,8 +444,9 @@ int LusanApplication::runApplication()
 {
     int result{ 0 };
     mOptions.readOptions();
+    LusanExtensions::initialize(*this);
     applyConfiguredTheme();
-    
+
     do
     {
         mIsRestarting = false;
@@ -457,5 +459,6 @@ int LusanApplication::runApplication()
 
     } while (mIsRestarting);
 
+    LusanExtensions::shutdown();
     return result;
 }

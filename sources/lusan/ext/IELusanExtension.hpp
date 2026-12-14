@@ -1,0 +1,162 @@
+#ifndef LUSAN_EXT_IELUSANEXTENSION_HPP
+#define LUSAN_EXT_IELUSANEXTENSION_HPP
+/************************************************************************
+ *  This file is part of the Lusan project, an official component of the Areg SDK.
+ *  Lusan is a graphical user interface (GUI) tool designed to support the development,
+ *  debugging, and testing of applications built with the Areg Framework.
+ *
+ *  Lusan is available as free and open-source software under the Apache version 2.0 License,
+ *  providing essential features for developers.
+ *
+ *  For detailed licensing terms, please refer to the LICENSE file included
+ *  with this distribution or contact us at info[at]areg.tech.
+ *
+ *  \copyright   (c) 2023-2026 Aregtech (Artak Avetyan).
+ *  \file        lusan/ext/IELusanExtension.hpp
+ *  \ingroup     Lusan - GUI Tool for Areg SDK
+ *  \author      Artak Avetyan
+ *  \brief       Lusan extensions, the interface of an extension of the application.
+ *
+ ************************************************************************/
+
+#include "lusan/data/common/OptionsManager.hpp"
+#include "lusan/ext/NELusanExt.hpp"
+
+#include <QList>
+#include <QString>
+
+class LusanApplication;
+class MdiMainWindow;
+class QDialog;
+class QMenu;
+class QSettings;
+class QStatusBar;
+class QToolBar;
+
+/**
+ * \class   IELusanExtension
+ * \brief   An extension of the application. It adds entries to the anchors of the main window,
+ *          pages to the settings dialog and rules to the style sheet. Every method has an
+ *          empty default, so an extension overrides only what it uses.
+ *          An extension is registered once with LUSAN_REGISTER_EXTENSION.
+ **/
+class IELusanExtension
+{
+public:
+    IELusanExtension() = default;
+
+    virtual ~IELusanExtension() = default;
+
+    /**
+     * \brief   Returns the name of the extension. It also names the settings group of the
+     *          extension, so it must be unique and must not change between versions.
+     **/
+    virtual QString name() const = 0;
+
+    /**
+     * \brief   Returns the order of the extension. Extensions with a lower value are called first.
+     **/
+    virtual int priority() const
+    {
+        return 0;
+    }
+
+    /**
+     * \brief   Called once before the first window is created.
+     * \param   app     The application object.
+     * \return  Returns true if the extension takes part. If false, no other method is called.
+     **/
+    virtual bool initialize(LusanApplication& /*app*/)
+    {
+        return true;
+    }
+
+    /**
+     * \brief   Called once after the last window is closed.
+     **/
+    virtual void shutdown()
+    {
+    }
+
+    /**
+     * \brief   Adds entries to a menu at the anchor. The entries are appended to the menu.
+     * \param   anchor      The place in the main window.
+     * \param   menu        The menu to add entries to.
+     * \param   mainWindow  The main window that owns the menu.
+     * \note    The Design menu is rebuilt each time it opens, and the actions parented to it are
+     *          deleted with the next rebuild.
+     **/
+    virtual void populateMenu(NELusanExt::eAnchor /*anchor*/, QMenu& /*menu*/, MdiMainWindow& /*mainWindow*/)
+    {
+    }
+
+    /**
+     * \brief   Adds buttons to a toolbar at the anchor. The buttons are appended to the toolbar.
+     * \param   anchor      The place in the main window.
+     * \param   toolBar     The toolbar to add buttons to.
+     * \param   mainWindow  The main window that owns the toolbar.
+     **/
+    virtual void populateToolBar(NELusanExt::eAnchor /*anchor*/, QToolBar& /*toolBar*/, MdiMainWindow& /*mainWindow*/)
+    {
+    }
+
+    /**
+     * \brief   Adds widgets to the status bar at the anchor.
+     * \param   anchor      The place in the main window.
+     * \param   statusBar   The status bar of the main window.
+     * \param   mainWindow  The main window that owns the status bar.
+     **/
+    virtual void populateStatusBar(NELusanExt::eAnchor /*anchor*/, QStatusBar& /*statusBar*/, MdiMainWindow& /*mainWindow*/)
+    {
+    }
+
+    /**
+     * \brief   Returns the pages the extension adds to the settings dialog. The pages are
+     *          listed after the pages of the application.
+     * \param   dialog  The settings dialog. Every page must be created with it as the parent.
+     **/
+    virtual QList<NELusanExt::sOptionPage> optionPages(QDialog& /*dialog*/)
+    {
+        return QList<NELusanExt::sOptionPage>();
+    }
+
+    /**
+     * \brief   Returns the style sheet rules appended to the style sheet of the theme.
+     * \param   theme   The theme being applied.
+     **/
+    virtual QString themeOverlay(OptionsManager::eAppTheme /*theme*/) const
+    {
+        return QString();
+    }
+
+    /**
+     * \brief   Returns the product name with its edition, shown in the window title and in the
+     *          About box. An empty string keeps the name of the application.
+     **/
+    virtual QString editionInfo() const
+    {
+        return QString();
+    }
+
+    /**
+     * \brief   Saves the state of the extension when the main window closes.
+     * \param   settings    The application settings, already in the group of the extension.
+     **/
+    virtual void saveSessionState(QSettings& /*settings*/) const
+    {
+    }
+
+    /**
+     * \brief   Restores the state of the extension when the main window opens.
+     * \param   settings    The application settings, already in the group of the extension.
+     **/
+    virtual void restoreSessionState(const QSettings& /*settings*/)
+    {
+    }
+
+private:
+    IELusanExtension(const IELusanExtension&) = delete;
+    IELusanExtension& operator = (const IELusanExtension&) = delete;
+};
+
+#endif  // LUSAN_EXT_IELUSANEXTENSION_HPP

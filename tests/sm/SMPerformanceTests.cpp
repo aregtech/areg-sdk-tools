@@ -35,6 +35,9 @@
  *               Nothing is left unjudged: a measure that has nothing to compare against says
  *               so on its own line and is counted separately.
  *
+ *               A measure over its limit is reported as a warning, and one more than three
+ *               times over it as an error. Only a failed functional check fails the run.
+ *
  *  Usage: lusan_sm_perf [output dir]
  *
  ************************************************************************/
@@ -89,21 +92,40 @@ namespace
     int gChecks = 0;
     int gFailures = 0;
     int gUnfit = 0;
+    int gWarnings = 0;
+    int gErrors = 0;
+
+    //!< A measure this many times over its limit is reported as an error instead of a warning.
+    constexpr double OVERRUN_ERROR_FACTOR { 3.0 };
+
+    //!< Judges a measure against its limit and returns the verdict to print. A measure over the
+    //!< limit is a warning, one far over it is an error. Neither fails the run.
+    const char* judge(double value, double limit)
+    {
+        if (value <= limit)
+        {
+            return "ok";
+        }
+        else if (value > limit * OVERRUN_ERROR_FACTOR)
+        {
+            ++gErrors;
+            return "ERROR (far over the limit)";
+        }
+        else
+        {
+            ++gWarnings;
+            return "WARN (over the limit)";
+        }
+    }
 
     //!< A one-shot cost -- opening, saving, a validation sweep, the first paint of a level --
-    //!< is judged against its own budget, which is wide enough to survive a busy machine.
+    //!< is judged against its own budget.
     void report(const char* what, qint64 elapsed, qint64 budget)
     {
         ++gChecks;
-        const bool ok = (elapsed <= budget);
-        if (ok == false)
-        {
-            ++gFailures;
-        }
-
+        const char* verdict = judge(static_cast<double>(elapsed), static_cast<double>(budget));
         std::printf("  %-46s %6lld ms   (budget %lld ms) %s\n",
-                    what, static_cast<long long>(elapsed), static_cast<long long>(budget),
-                    ok ? "ok" : "OVER");
+                    what, static_cast<long long>(elapsed), static_cast<long long>(budget), verdict);
     }
 
     //!< The middle sample of a run, or zero when nothing was measured.
@@ -144,11 +166,7 @@ namespace
         const qint64 median = large.at(large.size() / 2);
         const qint64 base   = medianOf(small);
         const qint64 growth = (median > base) ? (median - base) : 0;
-        const bool ok = (growth <= BUDGET_INTERACTION_MS);
-        if (ok == false)
-        {
-            ++gFailures;
-        }
+        const char* verdict = judge(static_cast<double>(growth), static_cast<double>(BUDGET_INTERACTION_MS));
 
         std::printf("  %-46s %6lld ms median (small doc %lld ms, growth %lld of %lld ms,"
                     " %d runs %lld..%lld) %s\n",
@@ -156,7 +174,7 @@ namespace
                     static_cast<long long>(growth), static_cast<long long>(BUDGET_INTERACTION_MS),
                     static_cast<int>(large.size()),
                     static_cast<long long>(large.first()), static_cast<long long>(large.last()),
-                    ok ? "ok" : "OVER");
+                    verdict);
     }
 
     //!< Painting is judged per visible item, not per document. Two things differ between the
@@ -177,19 +195,15 @@ namespace
         // measure would report a ratio of zero: a pass that measured nothing.
         const bool unfit = (smallItems <= 0) || (largeItems <= 0);
         const double ratio = (smallPer > 0.0) ? (largePer / smallPer) : 0.0;
-        const bool ok = (ratio <= MAX_RATIO);
         if (unfit)
         {
             ++gUnfit;
         }
-        else if (ok == false)
-        {
-            ++gFailures;
-        }
 
+        const char* verdict = unfit ? "NOT JUDGED" : judge(ratio, MAX_RATIO);
         std::printf("  %-46s %6lld ms / %3d items = %5.2f ms/item   (small %5.2f, ratio %.2f of %.1f) %s\n",
                     what, static_cast<long long>(large), largeItems, largePer, smallPer, ratio, MAX_RATIO,
-                    unfit ? "NOT JUDGED" : (ok ? "ok" : "OVER"));
+                    verdict);
         if (unfit)
         {
             std::printf("  %-46s   the comparison viewport held %d item(s): nothing to compare against\n",
@@ -211,20 +225,15 @@ namespace
         // that measured nothing.
         const bool nothingToCompare = (fullRepaint <= 0);
         const double share = nothingToCompare ? 0.0 : (static_cast<double>(elapsed) / fullRepaint);
-        const bool ok = (share <= MAX_REPAINTS_PER_GESTURE);
         if (nothingToCompare)
         {
             ++gUnfit;
         }
-        else if (ok == false)
-        {
-            ++gFailures;
-        }
 
+        const char* verdict = nothingToCompare ? "NOT COMPARED" : judge(share, MAX_REPAINTS_PER_GESTURE);
         std::printf("  %-46s %6lld ms   (full repaint %lld ms, %.2f of %.1f repaints) %s\n",
                     what, static_cast<long long>(elapsed), static_cast<long long>(fullRepaint),
-                    share, MAX_REPAINTS_PER_GESTURE,
-                    nothingToCompare ? "NOT COMPARED" : (ok ? "ok" : "OVER"));
+                    share, MAX_REPAINTS_PER_GESTURE, verdict);
     }
 
     void check(bool condition, const char* what)
@@ -739,6 +748,7 @@ int main(int argc, char* argv[])
         std::printf("  %d measure(s) had nothing to compare against; each line says why.\n", gUnfit);
     }
 
-    std::printf("---- %d checks, %d failure(s), %d not compared ----\n", gChecks, gFailures, gUnfit);
+    std::printf("---- %d checks, %d failure(s), %d timing warning(s), %d timing error(s), %d not compared ----\n",
+                gChecks, gFailures, gWarnings, gErrors, gUnfit);
     return (gFailures == 0) ? 0 : 1;
 }

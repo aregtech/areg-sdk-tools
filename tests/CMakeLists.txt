@@ -1,4 +1,4 @@
-﻿# ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
 # Lusan unit tests (opt-in: -DLUSAN_BUILD_TESTS=ON).
 #
 # This is additive and OFF by default, so the normal `lusan` application build
@@ -1087,6 +1087,7 @@ set_target_properties(lusan_log_model_tests PROPERTIES WIN32_EXECUTABLE OFF)
 qt_add_executable(lusan_log_ui_tests
     ${LUSAN_LOG_CORE_SRC}
     ${LUSAN}/app/NEAppThemes.cpp
+    ${LUSAN}/ext/LusanExtensions.cpp
     ${LUSAN}/view/common/SearchLineEdit.cpp
     ${LUSAN}/view/log/LogEmptyState.cpp
     ${LUSAN}/view/log/LogPriorityBar.cpp
@@ -1169,6 +1170,27 @@ set_target_properties(lusan_mdi_window_tests PROPERTIES WIN32_EXECUTABLE OFF)
 
 add_test(NAME mdi_window_tests COMMAND lusan_mdi_window_tests)
 set_tests_properties(mdi_window_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+# The extension registry and the anchors of the main window.
+qt_add_executable(lusan_extension_tests
+    ${LUSAN_APP_NO_MAIN}
+    ${LUSAN_APP_HDR_NO_MAIN}
+    ${LUSAN_UI}
+    ${LUSAN_ROOT}/tests/common/ExtensionTests.cpp
+    ${LUSAN}/res/lusan.qrc
+)
+target_include_directories(lusan_extension_tests PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY} ${LUSAN_ROOT})
+target_link_libraries(lusan_extension_tests PRIVATE
+    Qt${QT_VERSION_MAJOR}::Widgets
+    areg::areg
+    areg::aregextend
+    areg::areglogger
+    ${LUSAN_ADS_TARGET}
+)
+set_target_properties(lusan_extension_tests PROPERTIES WIN32_EXECUTABLE OFF)
+
+add_test(NAME extension_tests COMMAND lusan_extension_tests)
+set_tests_properties(extension_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 # The workspace tree and the open documents follow the files and folders changed on disk.
 qt_add_executable(lusan_workspace_watch_tests

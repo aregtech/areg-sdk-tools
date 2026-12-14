@@ -24,8 +24,10 @@
 #include "lusan/view/common/OptionPageLogging.hpp"
 #include "lusan/view/common/OptionPageDisplay.hpp"
 #include "lusan/view/common/MdiMainWindow.hpp"
+#include "lusan/ext/LusanExtensions.hpp"
 
 #include <QAbstractItemView>
+#include <algorithm>
 #include <QtGlobal>
 #include <QAbstractButton>
 
@@ -40,6 +42,7 @@ ProjectSettings::ProjectSettings(MdiMainWindow* parent)
     , mOptionPageWorkspace  (new OptionPageWorkspace(this))
     , mOptionPageLogging    (new OptionPageLogging(this))
     , mOptionPageDisplay    (new OptionPageDisplay(this))
+    , mExtensionPages       ( )
 {
     mUi->setupUi(this);
     setupDialog();
@@ -117,6 +120,15 @@ void ProjectSettings::addSettings()
     settingsList.append(tr("Directories"));
     settingsList.append(tr("Log settings"));
     settingsList.append(tr("Display"));
+
+    const QList<NELusanExt::sOptionPage> pages{ LusanExtensions::optionPages(*this) };
+    for (const NELusanExt::sOptionPage& entry : pages)
+    {
+        mSettingsStackedWidget->addWidget(entry.page);
+        settingsList.append(entry.title);
+        mExtensionPages.append(entry.page);
+    }
+
     mModel.setStringList(settingsList);
 }
 
@@ -129,18 +141,32 @@ void ProjectSettings::onButtonClicked(QAbstractButton* button)
         mOptionPageWorkspace->applyChanges();
         mOptionPageLogging->applyChanges();
         mOptionPageDisplay->applyChanges();
+        for (OptionPageBase* page : mExtensionPages)
+        {
+            page->applyChanges();
+        }
+
         emit mMainWindow->signalOptionsApplied();
     }
 }
 
 void ProjectSettings::onAcceptClicked()
 {
-    if (mOptionProjectDirs->canAcceptOptions() && mOptionPageWorkspace->canAcceptOptions() && mOptionPageLogging->canAcceptOptions())
+    const bool extensionsAccept = std::all_of(mExtensionPages.begin(), mExtensionPages.end(), [](const OptionPageBase* page) {
+        return page->canAcceptOptions();
+    });
+
+    if (mOptionProjectDirs->canAcceptOptions() && mOptionPageWorkspace->canAcceptOptions() && mOptionPageLogging->canAcceptOptions() && extensionsAccept)
     {
         mOptionProjectDirs->applyChanges();
         mOptionPageWorkspace->applyChanges();
         mOptionPageLogging->applyChanges();
         mOptionPageDisplay->applyChanges();
+        for (OptionPageBase* page : mExtensionPages)
+        {
+            page->applyChanges();
+        }
+
         accept();
     }
     else        
@@ -158,6 +184,14 @@ void ProjectSettings::onAcceptClicked()
         if (mOptionPageLogging->canAcceptOptions() == false)
         {
             mOptionPageLogging->warnMessage();
+        }
+
+        for (OptionPageBase* page : mExtensionPages)
+        {
+            if (page->canAcceptOptions() == false)
+            {
+                page->warnMessage();
+            }
         }
     }
 }
