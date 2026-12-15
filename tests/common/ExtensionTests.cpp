@@ -181,6 +181,11 @@ namespace
             return edition;
         }
 
+        QStringList aboutDetails() const override
+        {
+            return about;
+        }
+
         void saveSessionState(QSettings& settings) const override
         {
             settings.setValue(QStringLiteral("value"), state);
@@ -196,6 +201,7 @@ namespace
         int         menuCalls{ 0 };
         QString     overlay;
         QString     edition;
+        QStringList about;
         QString     state;
         QString     restored;
         QString     restoredGroup;
@@ -313,6 +319,9 @@ namespace
         beta.edition  = QStringLiteral("Beta Edition");
         gamma.overlay = QStringLiteral("C{}");
         gamma.edition = QStringLiteral("Gamma Edition");
+        alpha.about   = QStringList{ QStringLiteral("Alpha <1> & co") };
+        beta.about    = QStringList{ QStringLiteral("Beta 1"), QStringLiteral("Beta 2") };
+        gamma.about   = QStringList{ QStringLiteral("Gamma 1") };
 
         QMenu menu;
         QDialog dialog;
@@ -321,6 +330,8 @@ namespace
         check(LusanExtensions::hasExtensions() == false, "an empty registry has no extension");
         check(LusanExtensions::themeOverlay(OptionsManager::eAppTheme::ModernLight).isEmpty(), "an empty registry adds no style rule");
         check(LusanExtensions::editionInfo().isEmpty(), "an empty registry names no edition");
+        check(LusanExtensions::aboutDetails().isEmpty(), "an empty registry adds no About line");
+        check(MdiMainWindow::aboutText().startsWith(QStringLiteral("<b>Lusan</b>")), "without an edition the About box is headed by the application name");
         check(LusanExtensions::optionPages(dialog).isEmpty(), "an empty registry adds no settings page");
 
         check(LusanExtensions::isRegistered(alpha) == false, "an extension is not registered before it is added");
@@ -342,6 +353,15 @@ namespace
         check(LusanExtensions::themeOverlay(OptionsManager::eAppTheme::ModernLight) == QStringLiteral("B{}\nA{}")
              , "style rules are joined in priority order, without the extension that refused");
         check(LusanExtensions::editionInfo() == QStringLiteral("Beta Edition"), "the first edition in priority order wins");
+        check(LusanExtensions::aboutDetails() == QStringList{ QStringLiteral("Beta 1"), QStringLiteral("Beta 2"), QStringLiteral("Alpha <1> & co") }
+             , "About lines are joined in priority order, without the extension that refused");
+        {
+            const QString about{ MdiMainWindow::aboutText() };
+            check(about.startsWith(QStringLiteral("<b>Beta Edition</b>")), "the About box is headed by the edition");
+            check(about.contains(QStringLiteral("Beta 1<br>Beta 2<br>Alpha &lt;1&gt; &amp; co")), "the About box lists the lines of the extensions as plain text");
+            check(about.contains(QStringLiteral("Gamma 1")) == false, "the About box has no line of the extension that refused");
+            check(about.indexOf(QStringLiteral("Alpha &lt;1&gt;")) < about.indexOf(QStringLiteral("<ul>")), "the lines of the extensions come before the document formats");
+        }
 
         LusanExtensions::populateMenu(NELusanExt::eAnchor::ToolsEnd, menu, window);
         check(alpha.menuCalls == 1, "an extension registered twice is called once");
@@ -386,6 +406,7 @@ namespace
         check(LusanExtensions::hasExtensions() == false, "the registry is empty again");
         check(LusanExtensions::isRegistered(alpha) == false, "a removed extension is not registered");
         check(LusanExtensions::editionInfo().isEmpty(), "a removed extension names no edition");
+        check(LusanExtensions::aboutDetails().isEmpty(), "a removed extension adds no About line");
     }
 
     void testMainWindow(LusanApplication& app)

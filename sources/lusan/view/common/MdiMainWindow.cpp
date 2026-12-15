@@ -19,6 +19,7 @@
 #include "lusan/view/common/MdiMainWindow.hpp"
 
 #include "lusan/app/LusanApplication.hpp"
+#include "lusan/app/NEAppEdition.hpp"
 #include "lusan/common/DocElementTable.hpp"
 #include "lusan/app/NEAppThemes.hpp"
 #include "lusan/data/common/DataTypeFactory.hpp"
@@ -1134,20 +1135,55 @@ void MdiMainWindow::onToolsOptions()
     emit signalOptionsClosed(result == static_cast<int>(QDialog::Accepted));
 }
 
-void MdiMainWindow::onHelpAbout()
+QString MdiMainWindow::aboutText()
 {
-    const QStringList schemas = DocElementTable::sourceReport();
     const QString edition{ LusanExtensions::editionInfo() };
-    QString text = edition.isEmpty()
-                 ? tr("<b>Lusan</b><p>Document formats in use:</p><ul>")
-                 : QStringLiteral("<b>%1</b><p>%2</p><ul>").arg(edition.toHtmlEscaped(), tr("Document formats in use:"));
+    QString text = QStringLiteral("<b>%1</b>").arg(edition.isEmpty() ? tr("Lusan") : edition.toHtmlEscaped());
+
+    QStringList build;
+    const QString version{ NEAppEdition::version() };
+    if (version.isEmpty() == false)
+    {
+        build.append(tr("Version: %1").arg(version));
+    }
+
+    const QString source{ NEAppEdition::sourceRevision() };
+    if (source.isEmpty() == false)
+    {
+        build.append(tr("Lusan sources: %1").arg(source));
+    }
+
+    const QString areg{ NEAppEdition::aregRevision() };
+    if (areg.isEmpty() == false)
+    {
+        build.append(tr("Areg SDK: %1").arg(areg));
+    }
+
+    build.append(LusanExtensions::aboutDetails());
+    if (build.isEmpty() == false)
+    {
+        for (QString& line : build)
+        {
+            line = line.toHtmlEscaped();
+        }
+
+        text += QStringLiteral("<p>%1</p>").arg(build.join(QStringLiteral("<br>")));
+    }
+
+    text += QStringLiteral("<p>%1</p><ul>").arg(tr("Document formats in use:"));
+    const QStringList schemas = DocElementTable::sourceReport();
     for (const QString& line : schemas)
     {
         text += QStringLiteral("<li>%1</li>").arg(line.toHtmlEscaped());
     }
 
     text += QStringLiteral("</ul>");
-    QMessageBox::about(this, tr("About Lusan"), text);
+    return text;
+}
+
+void MdiMainWindow::onHelpAbout()
+{
+    QMessageBox::about(this, tr("About Lusan"), aboutText());
 }
 
 bool MdiMainWindow::hasRecentFiles()

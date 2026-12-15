@@ -24,6 +24,7 @@
 
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 class LusanApplication;
 class MdiMainWindow;
@@ -136,6 +137,15 @@ public:
     virtual QString editionInfo() const
     {
         return QString();
+    }
+
+    /**
+     * \brief   Returns the lines the About box shows below the build information, such as the
+     *          version of the extension. Each line is plain text.
+     **/
+    virtual QStringList aboutDetails() const
+    {
+        return QStringList();
     }
 
     /**

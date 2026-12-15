@@ -25,6 +25,18 @@
     #define LUSAN_EDITION   "Free"
 #endif  // LUSAN_EDITION
 
+#ifndef LUSAN_APP_VERSION
+    #define LUSAN_APP_VERSION       ""
+#endif  // LUSAN_APP_VERSION
+
+#ifndef LUSAN_SOURCE_REVISION
+    #define LUSAN_SOURCE_REVISION   ""
+#endif  // LUSAN_SOURCE_REVISION
+
+#ifndef LUSAN_AREG_REVISION
+    #define LUSAN_AREG_REVISION     ""
+#endif  // LUSAN_AREG_REVISION
+
 /**
  * \namespace   NEAppEdition
  * \brief       The edition name of the running build, set when the application is configured.
@@ -47,6 +59,33 @@ namespace NEAppEdition
     inline QString nameWithEdition(const QString& appName)
     {
         return appName + QStringLiteral(" ") + NEAppEdition::edition();
+    }
+
+    /**
+     * \brief   Returns the version of the application, or an empty string if the build did not
+     *          set it.
+     **/
+    inline QString version(void)
+    {
+        return QString::fromLatin1(LUSAN_APP_VERSION);
+    }
+
+    /**
+     * \brief   Returns the revision of the Lusan sources the build was configured from, or an
+     *          empty string if it is not known.
+     **/
+    inline QString sourceRevision(void)
+    {
+        return QString::fromLatin1(LUSAN_SOURCE_REVISION);
+    }
+
+    /**
+     * \brief   Returns the version or the revision of the Areg SDK the build uses, or an empty
+     *          string if it is not known.
+     **/
+    inline QString aregRevision(void)
+    {
+        return QString::fromLatin1(LUSAN_AREG_REVISION);
     }
 }
 

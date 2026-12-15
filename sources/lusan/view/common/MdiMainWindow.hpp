@@ -127,6 +127,12 @@ public:
     MdiMainWindow();
 
     /**
+     * \brief   Returns the rich text of the About box: the edition, the build information, the
+     *          lines of the extensions and the document formats in use.
+     **/
+    static QString aboutText();
+
+    /**
      * \brief   Opens a file.
      * \param   fileName    The name of the file to open.
      * \return  True if the file was successfully opened, false otherwise.
