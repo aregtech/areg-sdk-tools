@@ -215,6 +215,16 @@ QString LusanExtensions::editionInfo()
     return result;
 }
 
+QStringList LusanExtensions::aboutDetails()
+{
+    QStringList result;
+    _forEachActive([&](IELusanExtension& extension) {
+        result.append(extension.aboutDetails());
+    });
+
+    return result;
+}
+
 void LusanExtensions::saveSessionState(QSettings& settings)
 {
     _forEachActive([&](IELusanExtension& extension) {

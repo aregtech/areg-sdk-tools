@@ -65,6 +65,31 @@ macro(lusan_setup_dependencies)
 endmacro(lusan_setup_dependencies)
 
 # ###########################################################################
+# function ...: lusan_source_revision
+# usage ......: lusan_source_revision(<directory> <out_var>)
+# ###########################################################################
+#
+# \brief    Sets the out variable to the git description of the checkout in the directory,
+#           with a "-dirty" suffix if it has local changes. Empty if it is not a git checkout.
+#
+function(lusan_source_revision directory out_var)
+
+    set(_revision)
+    find_package(Git QUIET)
+    if (Git_FOUND AND EXISTS "${directory}/.git")
+        execute_process(
+            COMMAND "${GIT_EXECUTABLE}" -C "${directory}" describe --tags --always --dirty
+            OUTPUT_VARIABLE _revision
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+            ERROR_QUIET
+        )
+    endif()
+
+    set(${out_var} "${_revision}" PARENT_SCOPE)
+
+endfunction(lusan_source_revision)
+
+# ###########################################################################
 # function ...: lusan_add_application
 # usage ......: lusan_add_application(<target> [SOURCES ...] [HEADERS ...] [RESOURCES ...]
 #                                              [TRANSLATIONS ...] [INCLUDES ...] [DEFINES ...]
@@ -117,9 +142,21 @@ function(lusan_add_application target)
     qt_create_translation(QM_FILES ${LUSAN_ROOT} ${LA_INCLUDES} ${_translations})
     qt_add_executable(${target} MANUAL_FINALIZATION ${_target_sources})
 
+    # The build information of the About box, read when the project is configured.
+    lusan_source_revision("${LUSAN_ROOT}" _source_revision)
+    set(_areg_revision)
+    if (DEFINED areg_SOURCE_DIR)
+        lusan_source_revision("${areg_SOURCE_DIR}" _areg_revision)
+    elseif (DEFINED areg_VERSION)
+        set(_areg_revision "${areg_VERSION}")
+    endif()
+
     target_include_directories(${target} PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY} ${LA_INCLUDES})
     target_compile_definitions(${target} PRIVATE
         LUSAN_EDITION="${LUSAN_EDITION}"
+        LUSAN_APP_VERSION="${PROJECT_VERSION}"
+        LUSAN_SOURCE_REVISION="${_source_revision}"
+        LUSAN_AREG_REVISION="${_areg_revision}"
         ${LA_DEFINES}
     )
     target_link_libraries(${target} PRIVATE

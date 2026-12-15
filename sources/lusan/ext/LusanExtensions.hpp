@@ -24,6 +24,7 @@
 
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 class IELusanExtension;
 class LusanApplication;
@@ -118,6 +119,11 @@ public:
      * \brief   Returns the first non-empty edition text of the extensions, or an empty string.
      **/
     static QString editionInfo();
+
+    /**
+     * \brief   Returns the About box lines of every extension, in priority order.
+     **/
+    static QStringList aboutDetails();
 
     /**
      * \brief   Saves the state of every extension, each in the settings group "ext.<name>".
