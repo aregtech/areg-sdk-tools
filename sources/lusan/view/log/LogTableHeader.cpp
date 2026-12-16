@@ -101,6 +101,8 @@ LogTableHeader::LogTableHeader(QTableView* parent, LoggingModelBase* model, Qt::
     setHighlightSections(false);
     setMouseTracking(true);
     setFirstSectionMovable(false);
+    // The default minimum follows the font, and can be wider than the rail.
+    setMinimumSectionSize(LoggingModelBase::RailWidth);
 
     // The table draws its rows in a fixed width face. The titles are read, not compared
     // column by column, so the header keeps the face of the application.

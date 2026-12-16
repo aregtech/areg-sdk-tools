@@ -20,9 +20,15 @@
 #ifndef LUSAN_TESTS_COMMON_UITESTENV_HPP
 #define LUSAN_TESTS_COMMON_UITESTENV_HPP
 
+#include <QApplication>
 #include <QByteArray>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QString>
+#include <QThread>
+
+#include <cstdio>
+#include <functional>
 
 #ifdef Q_OS_WIN
     #include <crtdbg.h>
@@ -81,6 +87,53 @@ namespace LusanTest
 #endif  // Q_OS_WIN
 
         silenceAbortDialog();
+    }
+
+    /**
+     * \brief   Runs the event loop until the condition holds.
+     * \param   done    The condition to wait for.
+     * \param   ms      The longest time to wait, in milliseconds.
+     * \return  True if the condition holds, false if the time is over.
+     **/
+    inline bool waitFor(const std::function<bool()>& done, int ms)
+    {
+        QElapsedTimer timer;
+        timer.start();
+        while (done() == false)
+        {
+            if (timer.elapsed() > ms)
+                return false;
+
+            QApplication::processEvents(QEventLoop::AllEvents, 20);
+            QThread::msleep(10);
+        }
+
+        return true;
+    }
+
+    /**
+     * \brief   Waits for a result whose time depends on the load of the machine. A late result
+     *          prints a warning, only a result that never comes is a failure.
+     * \param   done        The condition to wait for.
+     * \param   what        The description printed with the warning.
+     * \param   expectedMs  The time the result is expected to take.
+     * \param   neverMs     The time after which the result is taken as never coming.
+     * \param   warnings    Incremented if the result was late.
+     * \return  True if the result came.
+     **/
+    inline bool arrives(const std::function<bool()>& done, const char* what, int expectedMs, int neverMs, int& warnings)
+    {
+        QElapsedTimer timer;
+        timer.start();
+        const bool arrived{ waitFor(done, neverMs) };
+        const long long elapsed{ static_cast<long long>(timer.elapsed()) };
+        if (arrived && (elapsed > expectedMs))
+        {
+            ++warnings;
+            std::printf("  [WARN] %s: took %lld ms, expected within %d ms\n", what, elapsed, expectedMs);
+        }
+
+        return arrived;
     }
 }
 

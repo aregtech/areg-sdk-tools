@@ -245,4 +245,8 @@ jobs:
         run: |
           VERSION="${TAG#v}"
           awk -v head="## [$VERSION]" 'index($0, head) == 1 {on = 1; next} /^## \[/ {on = 0} on' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            echo "::error::CHANGELOG.md has no section for version $VERSION"
+            exit 1
+          fi
           gh release create "$TAG" dist/* --draft --title "Lusan $VERSION" --notes-file notes.md

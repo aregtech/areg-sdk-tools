@@ -83,21 +83,7 @@ namespace
 
     int gWarnings = 0;
 
-    bool waitFor(const std::function<bool()>& done, int ms)
-    {
-        QElapsedTimer timer;
-        timer.start();
-        while (done() == false)
-        {
-            if (timer.elapsed() > ms)
-                return false;
-
-            QApplication::processEvents(QEventLoop::AllEvents, 20);
-            QThread::msleep(10);
-        }
-
-        return true;
-    }
+    using LusanTest::waitFor;
 
     void idle(int ms)
     {
@@ -108,15 +94,7 @@ namespace
     //!< warning, never arriving is a failure.
     void checkArrives(const std::function<bool()>& done, const char* what)
     {
-        QElapsedTimer timer;
-        timer.start();
-        const bool arrived{ waitFor(done, NeverMs) };
-        check(arrived, what);
-        if (arrived && (timer.elapsed() > WaitMs))
-        {
-            ++gWarnings;
-            std::printf("  [WARN] %s: took %lld ms, expected within %d ms\n", what, static_cast<long long>(timer.elapsed()), WaitMs);
-        }
+        check(LusanTest::arrives(done, what, WaitMs, NeverMs, gWarnings), what);
     }
 
     //!< Answers the prompts the checks provoke, and counts them.
