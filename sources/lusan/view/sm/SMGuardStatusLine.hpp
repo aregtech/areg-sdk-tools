@@ -51,7 +51,8 @@ class SMGuardStatusLine : public QWidget
 // Constructor
 //////////////////////////////////////////////////////////////////////////
 public:
-    explicit SMGuardStatusLine(QWidget* parent = nullptr);
+    //!< \p name is the object name of the verdict label, so two lines of one panel stay apart.
+    explicit SMGuardStatusLine(QWidget* parent = nullptr, const QString& name = QStringLiteral("smGuardStatus"));
 
 //////////////////////////////////////////////////////////////////////////
 // Operations
@@ -61,11 +62,13 @@ public:
      * \brief   Shows the status: a severity word/icon, a verdict phrase, the (optional)
      *          generated preview, and the handler chips. An empty verdict hides the widget
      *          (quiet).
+     * \param   details     The tooltip of the line. Without it the tooltip is the whole verdict.
      **/
     void setStatus(  NEGuardStyle::eSeverity severity
                    , const QString& verdict
                    , const QString& generatedPreview
-                   , const QStringList& handlerChips);
+                   , const QStringList& handlerChips
+                   , const QString& details = QString());
 
     //!< Hides the status line (empty guard).
     void clearStatus();
@@ -112,6 +115,7 @@ private:
     QLabel*                 mChips;     //!< The `uses handler:` chip row.
     NEGuardStyle::eSeverity mSeverity;  //!< The current severity.
     QString                 mVerdict;   //!< The current verdict phrase.
+    QString                 mDetails;   //!< The tooltip text, or empty for the whole verdict.
     QString                 mPreview;   //!< The exact generated preview string.
     QString                 mSugFixId;  //!< The recovery suggestion's fix id (empty = none).
     QString                 mSugPayload;//!< The recovery suggestion's payload (the suggested name).

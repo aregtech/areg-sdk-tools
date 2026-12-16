@@ -218,6 +218,12 @@ protected:
         invalidate();
     }
 
+    /**
+     * \brief   The proxy calls that work out the difference. Use invalidateRowFilter() instead.
+     **/
+    void invalidateFilter(void) = delete;
+    void invalidateRowsFilter(void) = delete;
+
 //////////////////////////////////////////////////////////////////////////
 // Overrides
 //////////////////////////////////////////////////////////////////////////

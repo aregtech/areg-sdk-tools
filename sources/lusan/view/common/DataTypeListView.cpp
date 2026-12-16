@@ -19,11 +19,13 @@
 
 #include "lusan/view/common/DataTypeListView.hpp"
 #include "lusan/common/NELusanCommon.hpp"
+#include "lusan/data/common/DataTypeCustom.hpp"
 
 #include <QAction>
 #include <QMenu>
 #include <QStringList>
 #include <QToolButton>
+#include <QTreeWidget>
 
 DataTypeListView::DataTypeListView(QWidget* parent /*= nullptr*/)
     : ElementListView( ElementListConfig{ tr("Data Types List:")
@@ -72,4 +74,9 @@ QAction* DataTypeListView::actionNewImport() const
 QAction* DataTypeListView::actionNewContainer() const
 {
     return mActNewContainer;
+}
+
+int DataTypeListView::rowSection(const QTreeWidgetItem& row) const
+{
+    return (row.data(0, Qt::ItemDataRole::UserRole).value<DataTypeCustom*>() != nullptr) ? 0 : 1;
 }

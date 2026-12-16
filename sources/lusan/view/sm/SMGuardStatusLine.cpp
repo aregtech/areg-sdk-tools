@@ -38,7 +38,7 @@ namespace
     }
 }
 
-SMGuardStatusLine::SMGuardStatusLine(QWidget* parent /*= nullptr*/)
+SMGuardStatusLine::SMGuardStatusLine(QWidget* parent /*= nullptr*/, const QString& name /*= "smGuardStatus"*/)
     : QWidget   (parent)
     , mStatus   (nullptr)
     , mChips    (nullptr)
@@ -49,7 +49,7 @@ SMGuardStatusLine::SMGuardStatusLine(QWidget* parent /*= nullptr*/)
     box->setSpacing(2);
 
     mStatus = new QLabel(this);
-    mStatus->setObjectName(QStringLiteral("smGuardStatus"));
+    mStatus->setObjectName(name);
     mStatus->setTextFormat(Qt::RichText);
     // A verdict is a sentence and a sentence is wider than a docked panel, so an Ignored horizontal
     // policy makes the label ask for no width. The text elides and the tooltip keeps it whole.
@@ -80,7 +80,8 @@ SMGuardStatusLine::SMGuardStatusLine(QWidget* parent /*= nullptr*/)
 void SMGuardStatusLine::setStatus(  NEGuardStyle::eSeverity severity
                                   , const QString& verdict
                                   , const QString& generatedPreview
-                                  , const QStringList& handlerChips)
+                                  , const QStringList& handlerChips
+                                  , const QString& details /*= QString()*/)
 {
     if (verdict.isEmpty())
     {
@@ -90,6 +91,7 @@ void SMGuardStatusLine::setStatus(  NEGuardStyle::eSeverity severity
 
     mSeverity = severity;
     mVerdict  = verdict;
+    mDetails  = details;
     mPreview  = generatedPreview;
 
     // The generated preview and the handler chips live in the `Generated` section now, so the status
@@ -122,6 +124,7 @@ void SMGuardStatusLine::setSuggestion(const QString& fixId, const QString& paylo
 void SMGuardStatusLine::clearStatus()
 {
     mVerdict.clear();
+    mDetails.clear();
     mPreview.clear();
     mSugFixId.clear();
     mSugPayload.clear();
@@ -147,7 +150,7 @@ void SMGuardStatusLine::updateLabel()
     else
     {
         html += QStringLiteral(": %1").arg(elidedVerdict(word).toHtmlEscaped());
-        mStatus->setToolTip(mVerdict);
+        mStatus->setToolTip(mDetails.isEmpty() ? mVerdict : mDetails);
     }
 
     // A trailing `  ->  <label>` hyperlink when a suggestion exists. The anchor uses the palette's

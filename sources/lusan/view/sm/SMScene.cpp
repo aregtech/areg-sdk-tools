@@ -42,6 +42,7 @@
 #include <QPainter>
 #include <QPalette>
 #include <QSet>
+#include <QTimer>
 #include <QVarLengthArray>
 
 #include <algorithm>
@@ -73,6 +74,7 @@ SMScene::SMScene(StateMachineModel& model, uint32_t levelId, QObject* parent /*=
     , mDragLeaderPos( )
     , mDragOrigins  ( )
     , mSyncSelection(false)
+    , mMarksQueued  (false)
     , mPeek         (nullptr)
 {
     const double half{ NESMDesign::SceneExtent / 2.0 };
@@ -565,6 +567,7 @@ void SMScene::onModelSelectionChanged(const QList<uint32_t>& selected)
 
 void SMScene::onElementAdded(uint32_t id, eDocElementKind kind)
 {
+    scheduleMarkRefresh(kind);
     if (kind == eDocElementKind::State)
     {
         if (isOnThisLevel(id))
@@ -614,6 +617,7 @@ void SMScene::onElementAdded(uint32_t id, eDocElementKind kind)
 
 void SMScene::onElementRemoved(uint32_t id, eDocElementKind kind)
 {
+    scheduleMarkRefresh(kind);
     if ((kind == eDocElementKind::State) || (kind == eDocElementKind::Transition) || (kind == eDocElementKind::Note))
     {
         // The destructor removes the item from the scene and the ID hash.
@@ -654,6 +658,7 @@ void SMScene::onElementRemoved(uint32_t id, eDocElementKind kind)
 
 void SMScene::onElementChanged(uint32_t id, eDocElementKind kind)
 {
+    scheduleMarkRefresh(kind);
     if (kind == eDocElementKind::Transition)
     {
         const SMTransitionEntry* transition = mModel.getData().findTransitionById(id);
@@ -1284,6 +1289,25 @@ void SMScene::refreshEdges()
             edge->updateFromModel();
         }
     }
+}
+
+void SMScene::scheduleMarkRefresh(eDocElementKind kind)
+{
+    const bool declaration = (kind == eDocElementKind::Attribute) || (kind == eDocElementKind::Constant)
+                          || (kind == eDocElementKind::DataType)  || (kind == eDocElementKind::Event)
+                          || (kind == eDocElementKind::Timer);
+    if ((declaration == false) || mMarksQueued)
+    {
+        return;
+    }
+
+    mMarksQueued = true;
+    QTimer::singleShot(0, this, [this]()
+    {
+        mMarksQueued = false;
+        refreshEdges();
+        refreshStateBodies();
+    });
 }
 
 void SMScene::drawForeground(QPainter* painter, const QRectF& rect)

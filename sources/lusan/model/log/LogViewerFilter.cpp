@@ -35,7 +35,7 @@ LogViewerFilter::LogViewerFilter(LoggingModelBase* model)
     setSourceModel(model);
     if (model != nullptr)
     {
-        connect(model, &LoggingModelBase::signalRefusedScopesChanged, this, [this]() { invalidateRowsFilter(); });
+        connect(model, &LoggingModelBase::signalRefusedScopesChanged, this, [this]() { invalidateRowFilter(); });
     }
 }
 

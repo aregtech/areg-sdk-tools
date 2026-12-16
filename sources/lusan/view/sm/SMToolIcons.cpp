@@ -426,6 +426,18 @@ namespace
             break;
         }
 
+        case SMToolIcons::eIcon::TimerStart:
+            // The play sign.
+            p.setBrush(color);
+            p.drawPolygon(QPolygonF({ QPointF(10.0, 8.0), QPointF(24.0, 16.0), QPointF(10.0, 24.0) }));
+            break;
+
+        case SMToolIcons::eIcon::TimerStop:
+            // The stop sign of a player.
+            p.setBrush(color);
+            p.drawRect(QRectF(10.0, 10.0, 12.0, 12.0));
+            break;
+
         case SMToolIcons::eIcon::NewAttribute:
         {
             // A name tag with its hole: a named data field.

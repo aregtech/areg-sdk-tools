@@ -22,14 +22,13 @@
 #include "lusan/app/LusanApplication.hpp"
 #include "lusan/data/log/ScopeNodes.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
+#include "lusan/model/log/OfflineLogsModel.hpp"
 #include "lusan/model/log/OfflineScopesModel.hpp"
 #include "lusan/view/common/MdiMainWindow.hpp"
 #include "lusan/view/log/LogPriorityBar.hpp"
 
 #include <QIcon>
 #include <QMessageBox>
-#include <QStandardItem>
-#include <QStandardItemModel>
 #include <QToolButton>
 #include <QTreeView>
 
@@ -122,7 +121,23 @@ void NaviOfflineLogsScopes::setLoggingModel(LoggingModelBase * model)
     ctrlPriorityBar()->setEnabled(model != nullptr);
     ctrlPriorityBar()->setIdle(model == nullptr);
 
+    const OfflineLogsModel* previous{ qobject_cast<OfflineLogsModel*>(getLoggingModel()) };
+    if (previous != nullptr)
+    {
+        disconnect(previous, &OfflineLogsModel::signalDatabaseIsOpened, this, &NaviOfflineLogsScopes::updateArchiveTools);
+        disconnect(previous, &OfflineLogsModel::signalDatabaseIsClosed, this, &NaviOfflineLogsScopes::updateArchiveTools);
+    }
+
     NaviLogScopeBase::setLoggingModel(model);
+
+    // The window gets its archive after the panel got the model of the window.
+    const OfflineLogsModel* logs{ qobject_cast<OfflineLogsModel*>(model) };
+    if (logs != nullptr)
+    {
+        connect(logs, &OfflineLogsModel::signalDatabaseIsOpened, this, &NaviOfflineLogsScopes::updateArchiveTools);
+        connect(logs, &OfflineLogsModel::signalDatabaseIsClosed, this, &NaviOfflineLogsScopes::updateArchiveTools);
+    }
+
     updateControls();
 }
 
@@ -151,68 +166,15 @@ void NaviOfflineLogsScopes::setupSignals()
 
 void NaviOfflineLogsScopes::updateControls()
 {
-    bool dbOpen = isDatabaseOpen();
-
-    ctrlCloseDatabase()->setEnabled(dbOpen);
-    ctrlRefreshDatabase()->setEnabled(dbOpen);
+    updateArchiveTools();
     restoreView();
 }
 
-void NaviOfflineLogsScopes::showDatabaseInfo()
+void NaviOfflineLogsScopes::updateArchiveTools(void)
 {
-    Q_ASSERT(false);
-    LoggingModelBase* logModel{ getLoggingModel() };
-
-    if ((logModel == nullptr) || (isDatabaseOpen() == false))
-    {
-        ctrlTable()->setModel(nullptr);
-        return;
-    }
-
-    QStandardItemModel* infoModel = new QStandardItemModel(this);
-    infoModel->setHorizontalHeaderLabels(QStringList() << tr("Database Information"));
-
-    QStandardItem* dbPathItem = new QStandardItem(tr("Database File"));
-    dbPathItem->appendRow(new QStandardItem(logModel->getLogFileName()));
-    infoModel->appendRow(dbPathItem);
-
-    QStandardItem* statusItem = new QStandardItem(tr("Status"));
-    statusItem->appendRow(new QStandardItem(tr("Connected")));
-    infoModel->appendRow(statusItem);
-
-    try
-    {
-        std::vector<areg::String> instanceNames;
-        logModel->getLogInstanceNames(instanceNames);
-
-        QStandardItem* instancesItem = new QStandardItem(tr("Instances (%1)").arg(instanceNames.size()));
-        for (const auto& name : instanceNames)
-        {
-            instancesItem->appendRow(new QStandardItem(QString::fromStdString(name.data())));
-        }
-
-        infoModel->appendRow(instancesItem);
-
-        std::vector<areg::String> threadNames;
-        logModel->getLogThreadNames(threadNames);
-
-        QStandardItem* threadsItem = new QStandardItem(tr("Threads (%1)").arg(threadNames.size()));
-        for (const auto& name : threadNames)
-        {
-            threadsItem->appendRow(new QStandardItem(QString::fromStdString(name.data())));
-        }
-
-        infoModel->appendRow(threadsItem);
-    }
-    catch (...)
-    {
-        QStandardItem* errorItem = new QStandardItem(tr("Error"));
-        errorItem->appendRow(new QStandardItem(tr("Could not retrieve database information")));
-        infoModel->appendRow(errorItem);
-    }
-
-    ctrlTable()->setModel(infoModel);
-    ctrlTable()->expandAll();
+    const bool dbOpen{ isDatabaseOpen() };
+    ctrlCloseDatabase()->setEnabled(dbOpen);
+    ctrlRefreshDatabase()->setEnabled(dbOpen);
 }
 
 void NaviOfflineLogsScopes::restoreView()
@@ -263,7 +225,7 @@ void NaviOfflineLogsScopes::onOpenDatabaseClicked()
 
 void NaviOfflineLogsScopes::onCloseDatabaseClicked()
 {
-    closeDatabase();
+    emit signalCloseArchive();
 }
 
 void NaviOfflineLogsScopes::onRefreshDatabaseClicked()
@@ -271,6 +233,7 @@ void NaviOfflineLogsScopes::onRefreshDatabaseClicked()
     LoggingModelBase* logModel{ getLoggingModel() };
     if ((logModel != nullptr) && isDatabaseOpen())
     {
+        static_cast<OfflineScopesModel*>(mScopesModel)->resetScopeFilters();
         setLoggingModel(logModel);
     }
 }

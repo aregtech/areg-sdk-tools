@@ -183,6 +183,10 @@ namespace
 
         QList<SMIssue> run();
 
+        //!< The findings on one operation list, or on the value of one parameter.
+        QList<SMIssue> runOperations(const SMOperationList& ops, const SMTransitionEntry* transition);
+        QList<SMIssue> runArgument(const SMArgumentEntry& arg, const QString& targetType, const SMTransitionEntry* transition);
+
     private:
         void add(uint32_t id, eDocElementKind kind, eSeverity sev, int rule, const QString& message, const QString& detail = QString());
 
@@ -212,8 +216,11 @@ namespace
         //!< Where a transition to a composite that holds its source belongs, as a clause to append.
         QString aboveHint(const SMStateEntry& source, const SMStateEntry& target, const SMStateEntry& above) const;
         void validateTransition(const SMStateEntry& owner, const SMStateData& level, const SMTransitionEntry& tr);
+        //!< What the stimulus of a transition brings into the scope of its operations and conditions.
+        Scope scopeOf(const SMTransitionEntry& tr) const;
         void validateOperations(const SMOperationList& ops, const Scope& scope);
         void validateArguments(uint32_t ownerId, eDocElementKind kind, const MethodBase* target, const QList<SMArgumentEntry>& args, const Scope& scope);
+        void validateArgument(uint32_t ownerId, eDocElementKind kind, const SMArgumentEntry& arg, const QString& targetType, const Scope& scope);
         void validateValueSource(uint32_t ownerId, eDocElementKind kind, eValueSource source, const QString& ref, const QString& expr, const Scope& scope, bool valuePosition);
         void validateConditions(const SMConditionList& conditions, const Scope& scope);
         void validateOperand(uint32_t ownerId, eValueSource kind, const QString& ref, const Scope& scope, bool isRhs);
@@ -949,9 +956,7 @@ namespace
 
         // The stimulus must exist in the registry its kind selects; that registry also
         // supplies the parameter names a Param reference is later checked against.
-        Scope scope;
-        scope.inTransition = true;
-        scope.stimKind = tr.getStimulusKind();
+        const Scope scope = scopeOf(tr);
         const QString& stim = tr.getStimulus();
 
         // An initial transition names no stimulus at all
@@ -960,21 +965,13 @@ namespace
             switch (tr.getStimulusKind())
             {
             case SMTransitionEntry::eStimulusKind::Trigger:
-            {
-                MethodEntry* m = mData.getMethods().findMethod(stim, NEMethod::SmTrigger);
-                if (m == nullptr)
+                if (scope.stimParams == nullptr)
                     add(id, eDocElementKind::Transition, eSeverity::Error, DocRules::RULE_UNRESOLVED_ELEMENT, vtr("Trigger '%1' is not declared").arg(stim));
-                scope.stimParams = m;
                 break;
-            }
             case SMTransitionEntry::eStimulusKind::Event:
-            {
-                SMEventEntry* e = mData.getEvents().findEvent(stim);
-                if (e == nullptr)
+                if (scope.stimParams == nullptr)
                     add(id, eDocElementKind::Transition, eSeverity::Error, DocRules::RULE_UNRESOLVED_ELEMENT, vtr("Event '%1' is not declared").arg(stim));
-                scope.stimParams = e;
                 break;
-            }
             case SMTransitionEntry::eStimulusKind::Timer:
                 if (mData.getTimers().findElement(stim) == nullptr)
                     add(id, eDocElementKind::Transition, eSeverity::Error, DocRules::RULE_UNRESOLVED_ELEMENT, vtr("Timer '%1' is not declared").arg(stim));
@@ -984,6 +981,35 @@ namespace
 
         validateOperations(tr.getOperations(), scope);
         validateConditions(tr.getConditions(), scope);
+    }
+
+    Scope Ctx::scopeOf(const SMTransitionEntry& tr) const
+    {
+        Scope scope;
+        scope.inTransition = true;
+        scope.stimKind = tr.getStimulusKind();
+        const QString& stim = tr.getStimulus();
+        if ((tr.isInitial() == false) && (stim.isEmpty() == false))
+        {
+            if (scope.stimKind == SMTransitionEntry::eStimulusKind::Trigger)
+                scope.stimParams = mData.getMethods().findMethod(stim, NEMethod::SmTrigger);
+            else if (scope.stimKind == SMTransitionEntry::eStimulusKind::Event)
+                scope.stimParams = mData.getEvents().findEvent(stim);
+        }
+
+        return scope;
+    }
+
+    QList<SMIssue> Ctx::runOperations(const SMOperationList& ops, const SMTransitionEntry* transition)
+    {
+        validateOperations(ops, (transition != nullptr) ? scopeOf(*transition) : Scope());
+        return mIssues;
+    }
+
+    QList<SMIssue> Ctx::runArgument(const SMArgumentEntry& arg, const QString& targetType, const SMTransitionEntry* transition)
+    {
+        validateArgument(0u, eDocElementKind::Operation, arg, targetType, (transition != nullptr) ? scopeOf(*transition) : Scope());
+        return mIssues;
     }
 
     void Ctx::validateOperations(const SMOperationList& ops, const Scope& scope)
@@ -1060,12 +1086,15 @@ namespace
 
         for (const SMArgumentEntry& arg : args)
         {
-            validateValueSource(ownerId, kind, arg.getSource(), arg.getValue(), arg.getExpression(), scope, true);
-
-            auto it = paramTypes.constFind(arg.getName());
-            if (it != paramTypes.constEnd())
-                checkAssignment(ownerId, kind, arg.getSource(), arg.getValue(), it.value(), scope, DocRules::RULE_ARGUMENT_TYPE);
+            validateArgument(ownerId, kind, arg, paramTypes.value(arg.getName()), scope);
         }
+    }
+
+    void Ctx::validateArgument(uint32_t ownerId, eDocElementKind kind, const SMArgumentEntry& arg, const QString& targetType, const Scope& scope)
+    {
+        validateValueSource(ownerId, kind, arg.getSource(), arg.getValue(), arg.getExpression(), scope, true);
+        // An argument without a parameter has no type to judge against.
+        checkAssignment(ownerId, kind, arg.getSource(), arg.getValue(), targetType, scope, DocRules::RULE_ARGUMENT_TYPE);
     }
 
     void Ctx::validateValueSource(uint32_t ownerId, eDocElementKind kind, eValueSource source, const QString& ref, const QString& expr, const Scope& scope, bool valuePosition)
@@ -2464,6 +2493,16 @@ QString SMValidator::explainRule(int rule, DocIssue::eSeverity severity)
                         ? vtr("The document will not generate until this is resolved.")
                         : QString();
     }
+}
+
+QList<SMIssue> SMValidator::operationIssues(const StateMachineData& data, const SMOperationList& list, const SMTransitionEntry* transition)
+{
+    return Ctx(data).runOperations(list, transition);
+}
+
+QList<SMIssue> SMValidator::argumentIssues(const StateMachineData& data, const SMArgumentEntry& arg, const QString& targetType, const SMTransitionEntry* transition)
+{
+    return Ctx(data).runArgument(arg, targetType, transition);
 }
 
 eIssueField SMValidator::fieldOfRule(int rule)

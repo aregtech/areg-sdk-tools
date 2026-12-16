@@ -42,6 +42,10 @@ public:
     QAction* actionNewImport() const;
     QAction* actionNewContainer() const;
 
+protected:
+    //!< The documents whose types are imported stay below the types of this document.
+    int rowSection(const QTreeWidgetItem& row) const override;
+
 private:
     QAction*        mActNewStruct;      //!< Adds a structure.
     QAction*        mActNewEnum;        //!< Adds an enumeration.

@@ -111,6 +111,11 @@ void SMEventList::changeEvent(QEvent* event)
     ElementListView::changeEvent(event);
 }
 
+QList<QTreeWidgetItem*> SMEventList::sortedParents(void) const
+{
+    return QList<QTreeWidgetItem*>{ mGroupEvents, mGroupTimers };
+}
+
 QTreeWidgetItem* SMEventList::ctrlGroupEvents() const
 {
     return mGroupEvents;

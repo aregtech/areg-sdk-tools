@@ -402,6 +402,8 @@ void LogViewerBase::setupWidgets()
             });
 
     connect(mLogModel, &LoggingModelBase::signalRefusedScopesChanged, this, [this]() {
+                _resetSearchResult();
+                _measureShownRows();
                 _updateChips();
                 _updateCounters();
             });

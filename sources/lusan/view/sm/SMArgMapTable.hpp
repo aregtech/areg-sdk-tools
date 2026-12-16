@@ -140,6 +140,14 @@ public:
     void setAllowedSources(const QList<SMArgumentEntry::eValueSource>& kinds);
 
     /**
+     * \brief   Judges every Compact value by the rules the document validation applies to the
+     *          arguments of an operation, and tints the name of a row that breaks one. Off by
+     *          default: the arguments of a guard have a checker of their own. Set it before
+     *          \ref bind.
+     **/
+    void setValueChecks(bool check);
+
+    /**
      * \brief   Binds the table to \p sink and shows one row per \p params, in signature
      *          order. \p transitionId is the stimulus scope (0 for an entry/exit operation);
      *          \p allowParam gates the stimulus-parameter source to a transition scope
@@ -173,7 +181,8 @@ protected:
     /**
      * \brief   Gives a value editor the two gestures: a click in the field opens
      *          its source list (rather than only the tiny drop arrow), and Esc reverts the
-     *          field to the value it held when editing began WITHOUT committing.
+     *          field to its last committed value WITHOUT committing. An editable combo keeps the
+     *          focus and the keys to itself, so both the combo and its line edit are watched.
      **/
     virtual bool eventFilter(QObject* watched, QEvent* event) override;
 
@@ -220,7 +229,14 @@ private:
     QList<SMArgumentEntry::eValueSource> compactKinds(void) const;
 
     //!< How the mapping of \p cur fits \p param, in one sentence -- a Compact cell's tooltip.
-    QString compactStatus(const Param& param, const SMArgumentEntry* cur) const;
+    //!< \p problem is the finding on the value, or an empty text when there is none.
+    QString compactStatus(const Param& param, const SMArgumentEntry* cur, const QString& problem) const;
+
+    /**
+     * \brief   Shows on a Compact row how its mapping \p cur fits: the sentence as the tooltip of
+     *          the cell, and a tint on the name when the value is missing or does not fit.
+     **/
+    void markCompactRow(const Row& row, const SMArgumentEntry* cur);
 
     /**
      * \brief   Re-points row \p row's single custom-value item at the text just committed, adding
@@ -281,6 +297,7 @@ private:
     IArgSink*           mSink;
     QList<Param>        mParams;
     QList<SMArgumentEntry::eValueSource> mAllowedSources;    //!< Detailed source filter; empty = all.
+    bool                mValueChecks;   //!< Compact only: judge the values as operation arguments.
     QWidget*            mHost;          //!< Rebuilt per style; owns the row widgets.
     QGridLayout*        mGrid;          //!< Detailed only -- the row grid inside \ref mHost.
     QList<Row>          mRows;

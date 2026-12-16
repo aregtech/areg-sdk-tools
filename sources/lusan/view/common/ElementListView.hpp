@@ -23,6 +23,8 @@
  ************************************************************************/
 #include <QWidget>
 
+#include <QHash>
+#include <QList>
 #include <QString>
 #include <QStringList>
 
@@ -34,6 +36,7 @@ class QGroupBox;
 class QMenu;
 class QToolButton;
 class QTreeWidget;
+class QTreeWidgetItem;
 
 /**
  * \brief   What one document editor page calls the list it shows.
@@ -57,6 +60,10 @@ struct ElementListConfig
  *          themselves, so a menu entry always carries the icon, the shortcut and the enabled
  *          state of the button beside it.
  *
+ *          A click on the header of the first column sorts the rows by it: ascending, descending,
+ *          then the order of the document again. Sorting changes only what is shown, never the
+ *          document. Child rows, such as fields and parameters, keep their order.
+ *
  *          The panel is controller-agnostic: it builds the widgets and hands them out through the
  *          ctrl*() accessors. The page controller owns the rows, the selection and the button
  *          states.
@@ -64,6 +71,18 @@ struct ElementListConfig
 class ElementListView : public QWidget
 {
     Q_OBJECT
+
+//////////////////////////////////////////////////////////////////////////
+// Internal types
+//////////////////////////////////////////////////////////////////////////
+public:
+    //!< The order the rows are shown in.
+    enum class eRowOrder
+    {
+          Document      //!< As the document lists them.
+        , Ascending     //!< By the first column, A to Z.
+        , Descending    //!< By the first column, Z to A.
+    };
 
 //////////////////////////////////////////////////////////////////////////
 // Constructor / Destructor
@@ -99,6 +118,37 @@ public:
     //!< True when the list offers the child row buttons.
     inline bool hasChildRows(void) const;
 
+    //!< The order the rows are shown in.
+    inline eRowOrder rowOrder(void) const;
+
+    /**
+     * \brief   Shows the rows in the given order. The selection and the open rows are kept.
+     * \param   order   The order to show.
+     **/
+    void setRowOrder(eRowOrder order);
+
+    /**
+     * \brief   Puts freshly filled rows in the order shown. The page calls it each time it has
+     *          filled the list in the order of the document.
+     **/
+    void rowsFilled(void);
+
+    /**
+     * \brief   Enables the move buttons. While the list is sorted, a sorted row cannot be moved
+     *          and the buttons stay disabled for it.
+     * \param   up      True if the document allows to move the selected row up.
+     * \param   down    True if the document allows to move the selected row down.
+     * \param   whyNotUp    The tooltip that says why the row cannot move up. Empty for the default one.
+     * \param   whyNotDown  The tooltip that says why the row cannot move down. Empty for the default one.
+     **/
+    void setMoveEnabled(bool up, bool down, const QString& whyNotUp = QString(), const QString& whyNotDown = QString());
+
+    /**
+     * \brief   Returns the row to select after the selected entry is deleted: the one shown below
+     *          it, or above it for the last one. Returns nullptr if there is no other row.
+     **/
+    QTreeWidgetItem* neighborRow(void) const;
+
     /**
      * \brief   Fills the given menu with the entries the row context menu offers for the current
      *          selection. The panel calls this itself on a right click.
@@ -127,6 +177,19 @@ protected:
      **/
     virtual void fillContextMenu(QMenu& menu);
 
+    /**
+     * \brief   Returns the rows whose direct children are sorted. By default these are the top
+     *          level rows. A list with fixed headings returns the headings.
+     **/
+    virtual QList<QTreeWidgetItem*> sortedParents(void) const;
+
+    /**
+     * \brief   Returns the section of a sorted row. Rows of a lower section are always shown
+     *          first, whatever the order is.
+     * \param   row     The row to check.
+     **/
+    virtual int rowSection(const QTreeWidgetItem& row) const;
+
 //////////////////////////////////////////////////////////////////////////
 // Hidden methods
 //////////////////////////////////////////////////////////////////////////
@@ -153,8 +216,26 @@ protected:
 private slots:
     void onContextMenuRequested(const QPoint& pos);
 
+    //!< Switches to the next order if the header of the first column is clicked.
+    void onHeaderClicked(int column);
+
 private:
     void buildUi(void);
+
+    //!< Sets the order after a cell that is still edited has handed its text over.
+    void requestRowOrder(eRowOrder order);
+
+    //!< Remembers the current position of every sorted row as its place in the document.
+    void captureDocumentOrder(void);
+
+    //!< Arranges the rows in the order shown.
+    void arrangeRows(void);
+
+    //!< The entry the selection is in: the selected row itself or the sorted row above it.
+    QTreeWidgetItem* currentEntry(void) const;
+
+    //!< Enables the move buttons as far as the order shown allows.
+    void updateMoveButtons(void);
 
     //!< Puts the cell texts of the current row on the clipboard, separated by tabs.
     void copyCurrentRow(void) const;
@@ -176,6 +257,14 @@ private:
     QToolButton*            mButtonInsertChild;  //!< Inserts a child row above the selected one.
     QToolButton*            mButtonMoveUp;       //!< Moves the selected row one position up.
     QToolButton*            mButtonMoveDown;     //!< Moves the selected row one position down.
+    eRowOrder               mRowOrder;           //!< The order the rows are shown in.
+    bool                    mCanMoveUp;          //!< The document allows to move the selected row up.
+    bool                    mCanMoveDown;        //!< The document allows to move the selected row down.
+    QString                 mTipMoveUp;          //!< The default tooltip of the move up button.
+    QString                 mTipMoveDown;        //!< The default tooltip of the move down button.
+    QString                 mWhyNotUp;           //!< Says why the selected row cannot move up, may be empty.
+    QString                 mWhyNotDown;         //!< Says why the selected row cannot move down, may be empty.
+    QHash<const QTreeWidgetItem*, int> mDocumentOrder; //!< The place of each row in the document, filled while the list is sorted.
 
 //////////////////////////////////////////////////////////////////////////
 // Forbidden calls
@@ -192,6 +281,11 @@ private:
 inline bool ElementListView::hasChildRows(void) const
 {
     return (mButtonAddChild != nullptr);
+}
+
+inline ElementListView::eRowOrder ElementListView::rowOrder(void) const
+{
+    return mRowOrder;
 }
 
 inline QGroupBox* ElementListView::ctrlGroupBox(void) const

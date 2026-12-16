@@ -2712,6 +2712,49 @@ int main(int argc, char* argv[])
         }
     }
 
+    std::printf("sect: canvas search goes to the named state before the transitions that lead to it\n");
+    {
+        StateMachineModel doc;
+        CHECK(doc.loadFromFile(QFileInfo(sourcePath).dir().filePath(QStringLiteral("FullFeature.fsml"))));
+        SMDesign page(doc);
+        page.resize(1400, 900);
+        page.show();
+        QApplication::processEvents();
+
+        // In this file a transition to the composite state stands before the state itself.
+        SearchLineEdit* box = page.findChild<SearchLineEdit*>(QStringLiteral("smCanvasSearch"));
+        SMStateEntry* target = doc.getData().findState("Operational");
+        CHECK((box != nullptr) && (target != nullptr) && target->isComposite());
+        if ((box != nullptr) && (target != nullptr))
+        {
+            for (const QString& query : { target->getName(), QString::number(target->getId()) })
+            {
+                doc.getSelectionModel().setSelection(QList<uint32_t>{});
+                box->clear();
+                box->setText(query);
+                CHECK(doc.getSelectionModel().getSelection() == QList<uint32_t>{ target->getId() });
+
+                // The first menu built after the search already offers what the state can do.
+                QMenu menu;
+                page.populateDesignMenu(menu);
+                bool offersHistory = false;
+                for (const QAction* action : menu.actions())
+                {
+                    offersHistory = offersHistory || ((action->text() == QStringLiteral("History")) && action->isEnabled());
+                }
+
+                CHECK(offersHistory);
+            }
+
+            // The transitions that lead to the state are still found, after the state.
+            box->setText(target->getName());
+            QKeyEvent enterPress(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+            QApplication::sendEvent(box, &enterPress);
+            const QList<uint32_t>& next = doc.getSelectionModel().getSelection();
+            CHECK((next.size() == 1) && (doc.getData().findStateById(next.first()) == nullptr));
+        }
+    }
+
     std::printf("sect: canvas search options (case / word / regex / exact id)\n");
     {
         StateMachineModel doc;
@@ -3578,6 +3621,29 @@ int main(int argc, char* argv[])
         }
 
         CHECK((leafEntry != nullptr) && (leafEntry->isEnabled() == false));
+
+        // A disabled entry names its real reason: a state without substates, or no state at all.
+        const QString noSubstates = (leafEntry != nullptr) ? leafEntry->text() : QString();
+        CHECK(noSubstates.contains(QStringLiteral("submachine")));
+        for (const QList<uint32_t>& selection : { QList<uint32_t>{}, QList<uint32_t>{ leaf->getTransitions().getElements().first()->getId() } })
+        {
+            doc.getSelectionModel().setSelection(selection);
+            QApplication::processEvents();
+            QMenu menu;
+            page.populateDesignMenu(menu);
+            int found = 0;
+            for (const QAction* action : menu.actions())
+            {
+                if (action->text().startsWith(QStringLiteral("History")))
+                {
+                    ++found;
+                    CHECK(action->isEnabled() == false);
+                    CHECK(action->text().contains(QStringLiteral("select a state")));
+                }
+            }
+
+            CHECK(found == 1);
+        }
 
         // The composite gets a live field, starting at the document's value.
         doc.getSelectionModel().setSelection(QList<uint32_t>{ composite->getId() });

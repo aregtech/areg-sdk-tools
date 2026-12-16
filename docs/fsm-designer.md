@@ -39,6 +39,11 @@ The editor has eight tabs, mirroring the service interface editor:
 | **Includes** | One list under three headings: `Include Files` (C++ headers the generated code must include), `Data Types` (`.dtml` documents), and `State Machines` (imported `.fsml` submachines, with their alias and pinned version). The heading a file lands under follows its extension, so `Add` never asks what kind it is |
 | **Design** | The state graph canvas |
 
+A click on the first header of a list sorts it: A to Z, Z to A, then the document order again.
+The row menu offers the same under **Sort**. Sorting changes only what you see, never the
+document. Fields and parameters keep their order, because their order matters. While a list is
+sorted its entries cannot be moved up or down; return to the document order first.
+
 Triggers, events and timers share **one name space** -- a transition names its stimulus and
 the `StimulusKind` attribute says which registry to look it up in, so the same name may not
 be used twice across the three.
@@ -155,7 +160,12 @@ button re-pins.
 - **Outline** (left) -- the hierarchy plus the registries; double-click navigates.
 - **Properties** (right) -- editors for the selected element, including the condition
   builder, the parameter-mapping grid and the operations editor. A state's transitions are
-  listed here and can be dragged to change their priority.
+  listed here and can be dragged to change their priority. The **Enter**, **Exit** and
+  **Actions** tabs end with a status line: `ok`, or what is wrong with the operations (the
+  tooltip lists every finding). A parameter without a value is highlighted in amber, a value
+  that does not fit its type in red, and one that may lose a part of itself in amber. The
+  canvas marks the same transitions and states with `(!)` or `!`. `Esc` in a value cell drops
+  the text you have not confirmed yet.
 - **Validation** -- a tab of the global output window, rebound to the active document.
   `F8` and `Shift+F8` step through the findings; activating one navigates to the element.
 

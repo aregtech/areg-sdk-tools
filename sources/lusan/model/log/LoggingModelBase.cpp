@@ -36,7 +36,10 @@
 #include <QSize>
 
 #include <algorithm>
+#include <cstring>
 #include <iterator>
+#include <unordered_map>
+#include <utility>
 
 const QStringList& LoggingModelBase::getHeaderList()
 {
@@ -595,11 +598,42 @@ void LoggingModelBase::getLogInstanceIds(std::vector<ITEM_ID>& ids)
 
 void LoggingModelBase::getLogInstances(std::vector<areg::String>&names, std::vector<std::any>& ids)
 {
-    const std::vector< areg::ConnectedInstance> & instances{getLogInstances()};
-    for (const auto& instance : instances)
+    std::vector<std::pair<ITEM_ID, const char*>> sources;
+    std::unordered_map<ITEM_ID, size_t> known;
+    const auto add = [&sources, &known](ITEM_ID id, const char* name) {
+            if (known.emplace(id, sources.size()).second)
+            {
+                sources.emplace_back(id, name);
+            }
+        };
+
+    for (const auto& instance : getLogInstances())
     {
-        names.push_back(instance.ciInstance);
-        ids.push_back(std::make_any<ITEM_ID>(instance.ciCookie));
+        add(instance.ciCookie, instance.ciInstance.c_str());
+    }
+
+    // Consecutive rows mostly come from one process, only a change is looked up.
+    const areg::LogEntry* last{ nullptr };
+    for (const areg::SharedBuffer& log : mLogs)
+    {
+        const areg::LogEntry* entry{ reinterpret_cast<const areg::LogEntry*>(log.buffer()) };
+        if ((last == nullptr) || (last->logCookie != entry->logCookie))
+        {
+            add(entry->logCookie, entry->logModule);
+            last = entry;
+        }
+    }
+
+    std::sort(sources.begin(), sources.end(), [](const auto& left, const auto& right) { return left.first < right.first; });
+
+    names.clear();
+    ids.clear();
+    names.reserve(sources.size());
+    ids.reserve(sources.size());
+    for (const auto& source : sources)
+    {
+        names.emplace_back(source.second);
+        ids.push_back(std::make_any<ITEM_ID>(source.first));
     }
 }
     
@@ -613,14 +647,42 @@ void LoggingModelBase::getLogThreads(std::vector<ITEM_ID>& ids)
     mDatabase.log_threads(ids);
 }
 
-void LoggingModelBase::getLogThreadValues(std::vector<areg::String>& names, std::vector<std::any>& ids)
+void LoggingModelBase::getLogThreadValues(std::vector<areg::String>& names, std::vector<std::any>& ids, bool sortByName)
 {
-    std::vector<ITEM_ID> tids;
-    mDatabase.log_thread_names(names);
-    mDatabase.log_threads(tids);
-    for (auto id : tids)
+    // Threads of two processes can share an ID, so an ID can carry more than one name.
+    std::vector<std::pair<ITEM_ID, const char*>> threads;
+    std::unordered_map<ITEM_ID, std::vector<const char*>> known;
+    const areg::LogEntry* last{ nullptr };
+    for (const areg::SharedBuffer& log : mLogs)
     {
-        ids.push_back(std::make_any<ITEM_ID>(id));
+        const areg::LogEntry* entry{ reinterpret_cast<const areg::LogEntry*>(log.buffer()) };
+        if ((last != nullptr) && (last->logThreadId == entry->logThreadId) && (std::strcmp(last->logThread, entry->logThread) == 0))
+            continue;
+
+        last = entry;
+        std::vector<const char*>& shared{ known[entry->logThreadId] };
+        const bool found{ std::any_of(shared.cbegin(), shared.cend(), [entry](const char* name) { return std::strcmp(name, entry->logThread) == 0; }) };
+        if (found == false)
+        {
+            shared.push_back(entry->logThread);
+            threads.emplace_back(entry->logThreadId, entry->logThread);
+        }
+    }
+
+    std::sort(threads.begin(), threads.end(), [sortByName](const auto& left, const auto& right) {
+            const int order{ std::strcmp(left.second, right.second) };
+            const bool sameFirst{ sortByName ? order == 0 : left.first == right.first };
+            return (sameFirst != sortByName ? order < 0 : left.first < right.first);
+        });
+
+    names.clear();
+    ids.clear();
+    names.reserve(threads.size());
+    ids.reserve(threads.size());
+    for (const auto& thread : threads)
+    {
+        names.emplace_back(thread.second);
+        ids.push_back(std::make_any<ITEM_ID>(thread.first));
     }
 }
 

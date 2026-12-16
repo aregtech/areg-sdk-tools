@@ -33,6 +33,7 @@
  * Dependencies
  ************************************************************************/
 class SMArgMapTable;
+class SMGuardStatusLine;
 class SMSectionChrome;
 class StateMachineModel;
 class MethodBase;
@@ -59,7 +60,8 @@ class QVBoxLayout;
  *          \ref SMArgSinkOperation, so each parameter is one row with a single editable combo:
  *          pick a stimulus parameter or a machine attribute, or type a free value.
  *          Every edit is one undoable command; the stimulus-parameter source is offered only in
- *          a transition scope. The same widget is hosted in the Properties panel's
+ *          a transition scope. A status line under the form says whether the list is sound, or
+ *          what is wrong with it. The same widget is hosted in the Properties panel's
  *          Actions tab and in the context-menu dialog.
  **/
 class SMOperationsEditor : public QWidget
@@ -128,6 +130,9 @@ private:
     void rebuildEvent();
     void rebuildTimers();
 
+    //!< Shows the findings on the bound list in the status line. An empty list shows no line.
+    void refreshStatus();
+
     /**
      * \brief   Points \p table (through \p sink) at the argument list of operation \p opId and
      *          at the callee's declared signature, or clears both when there is nothing to map.
@@ -178,6 +183,7 @@ private:
     SMArgMapTable*      mEventParams;
     QVBoxLayout*        mTimersList;
     QLabel*             mTimersEmpty;
+    SMGuardStatusLine*  mStatus;        //!< The verdict on the whole list, always in sight.
 };
 
 //////////////////////////////////////////////////////////////////////////

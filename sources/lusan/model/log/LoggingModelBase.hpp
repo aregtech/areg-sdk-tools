@@ -601,9 +601,10 @@ public:
     virtual void getLogInstanceIds(std::vector<ITEM_ID>& ids);
 
     /**
-     * \brief   Call to query and get list of names and IDs of connected instances from log database.
-     * \param   names   On output, contains the list of names of connected instances.
-     * \param   ids     On output, contains the list of IDs of connected instances.
+     * \brief   Call to get the processes a log can be filtered by: the known instances and every
+     *          process that has a loaded log, also when it is not connected any more.
+     * \param   names   On output, contains the names, one for each ID, sorted by ID.
+     * \param   ids     On output, contains the IDs, each of them once.
      **/
     virtual void getLogInstances(std::vector<areg::String>&names, std::vector<std::any>& ids);
 
@@ -620,11 +621,13 @@ public:
     virtual void getLogThreads(std::vector<ITEM_ID>& ids);
 
     /**
-     * \brief   Call to query and get list of names and IDs of threads of the connected instances from log database.
-     * \param   names   On output, contains the list of all thread names that sent messages.
-     * \param   ids     On output, contains the list of all thread IDs that sent messages.
+     * \brief   Call to get the threads that have a loaded log. Entries of the two lists at the same
+     *          position belong to the same thread.
+     * \param   names       On output, contains the thread names.
+     * \param   ids         On output, contains the thread IDs.
+     * \param   sortByName  If true, the lists are sorted by name. Otherwise, they are sorted by ID.
      **/
-    virtual void getLogThreadValues(std::vector<areg::String>& names, std::vector<std::any>& ids);
+    virtual void getLogThreadValues(std::vector<areg::String>& names, std::vector<std::any>& ids, bool sortByName);
 
     /**
      * \brief   Call to get the list of log priorities.

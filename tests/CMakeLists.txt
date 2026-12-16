@@ -146,6 +146,9 @@ lusan_add_test(theme_icon_tests TARGET lusan_theme_icon_tests LABEL ui SOURCE co
 # The argument mapping table over the argument list of an action call.
 lusan_add_test(sm_mapping_tests TARGET lusan_sm_mapping_tests LABEL ui SOURCE sm/SMArgMapTableTests.cpp)
 
+# The operations editor: the stored edits, the status line, the marked rows and the gestures.
+lusan_add_test(sm_operations_editor_tests TARGET lusan_sm_operations_editor_tests LABEL ui SOURCE sm/SMOperationsEditorTests.cpp)
+
 # The modified mark follows the first keystroke, and after a save the distance to the saved state.
 lusan_add_test(sm_dirty_mark TARGET lusan_sm_dirty_mark LABEL ui SOURCE sm/SMDirtyMarkTests.cpp
                ARGS ${LUSAN_TEST_DATA}/TrafficLight.fsml ${CMAKE_CURRENT_BINARY_DIR}/dirty-mark)
@@ -162,6 +165,15 @@ lusan_add_test(design_pages TARGET lusan_design_pages LABEL ui SOURCE common/Des
 # The log controls judged on what they paint, with a picture of each.
 lusan_add_test(log_ui_tests TARGET lusan_log_ui_tests LABEL ui SOURCE log/LogUiTests.cpp
                ARGS ${CMAKE_CURRENT_BINARY_DIR}/log-shots)
+
+# The values the log column filters offer, and the time a filter change takes.
+lusan_add_test(log_filter_tests TARGET lusan_log_filter_tests LABEL ui SOURCE log/LogFilterTests.cpp)
+
+# The priorities picked in the offline scope panel and the logs shown for them.
+lusan_add_test(offline_scopes_tests TARGET lusan_offline_scopes_tests LABEL ui SOURCE log/OfflineScopesTests.cpp)
+
+# The lists of the editor pages sorted by a click on the header.
+lusan_add_test(list_sort_tests TARGET lusan_list_sort_tests LABEL ui SOURCE common/ListSortTests.cpp)
 
 # The guarantees the main window gives its document and log windows.
 lusan_add_test(mdi_window_tests TARGET lusan_mdi_window_tests LABEL ui SOURCE common/MdiWindowTests.cpp)

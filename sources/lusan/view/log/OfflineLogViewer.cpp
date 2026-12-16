@@ -200,10 +200,19 @@ void OfflineLogViewer::setupSignals(bool doSetup)
         connect(logModel, &QAbstractItemModel::modelReset          , this, &OfflineLogViewer::updateSpan);
         connect(getSessionBar()->ctrlReload(), &QToolButton::clicked, this, &OfflineLogViewer::onReloadClicked);
         connect(getSessionBar()->ctrlClose() , &QToolButton::clicked, this, &OfflineLogViewer::onCloseClicked);
+        connect(&mMainWindow->getNaviOfflineScopes(), &NaviOfflineLogsScopes::signalCloseArchive, this, [this]()
+        {
+            // The panel serves one window at a time.
+            if (mMainWindow->getNaviOfflineScopes().getLoggingModel() == mLogModel)
+            {
+                onCloseClicked();
+            }
+        });
     }
     else
     {
         disconnect(logModel, nullptr, this, nullptr);
+        disconnect(&mMainWindow->getNaviOfflineScopes(), nullptr, this, nullptr);
         if (mSessionBar != nullptr)
         {
             disconnect(getSessionBar()->ctrlReload(), &QToolButton::clicked, this, &OfflineLogViewer::onReloadClicked);
