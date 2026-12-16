@@ -73,6 +73,13 @@ public:
 
     virtual ~OfflineScopesModel();
 
+    /**
+     * \brief   Clears every filter: all scopes are shown again, with all their priorities, and
+     *          the logs are read anew.
+     * \return  True if succeeded to reset the filters.
+     **/
+    bool resetScopeFilters(void);
+
 //////////////////////////////////////////////////////////////////////////
 // LoggingScopesModelBase overrides
 //////////////////////////////////////////////////////////////////////////

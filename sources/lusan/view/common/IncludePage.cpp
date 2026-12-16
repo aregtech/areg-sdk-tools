@@ -303,8 +303,7 @@ void IncludePage::showClean(void)
     mDetails->ctrlDeprecated()->setEnabled(false);
 
     mList->ctrlButtonRemove()->setEnabled(false);
-    mList->ctrlButtonMoveUp()->setEnabled(false);
-    mList->ctrlButtonMoveDown()->setEnabled(false);
+    mList->setMoveEnabled(false, false);
 }
 
 bool IncludePage::confirmRemove(uint32_t /*id*/)
@@ -328,15 +327,8 @@ void IncludePage::commitBrowsedLocation(uint32_t id, const QString& /*absolutePa
 
 void IncludePage::updateMoveButtons(int row, int rowCount)
 {
-    if ((row < 0) || (row >= rowCount) || mModel.isReadOnly())
-    {
-        mList->ctrlButtonMoveUp()->setEnabled(false);
-        mList->ctrlButtonMoveDown()->setEnabled(false);
-        return;
-    }
-
-    mList->ctrlButtonMoveUp()->setEnabled(row > 0);
-    mList->ctrlButtonMoveDown()->setEnabled(row < (rowCount - 1));
+    const bool valid = (row >= 0) && (row < rowCount) && (mModel.isReadOnly() == false);
+    mList->setMoveEnabled(valid && (row > 0), valid && (row < (rowCount - 1)));
 }
 
 uint32_t IncludePage::currentIncludeId(void) const
@@ -425,15 +417,7 @@ void IncludePage::onRemoveClicked(void)
     if ((id == 0) || (confirmRemove(id) == false))
         return;
 
-    const QList<IncludeEntry>& list = mModel.getIncludes();
-    const int index = mModel.findIndex(id);
-    uint32_t neighborId = 0;
-    if (list.size() > 1)
-    {
-        const int neighborIndex = ((index + 1) < list.size()) ? (index + 1) : (index - 1);
-        neighborId = list.at(neighborIndex).getId();
-    }
-
+    const uint32_t neighborId = IncludeListView::rowId(mList->neighborRow());
     mModel.deleteInclude(id);
     if (neighborId != 0)
     {
@@ -596,6 +580,7 @@ void IncludePage::refreshAll(void)
         mList->updateGroupCounts(counts[static_cast<int>(eIncludeKind::Source)]
                                  , counts[static_cast<int>(eIncludeKind::DataType)]
                                  , counts[static_cast<int>(eIncludeKind::Document)]);
+        mList->rowsFilled();
     }
 
     if ((selId == 0) || (selectInclude(selId) == false))

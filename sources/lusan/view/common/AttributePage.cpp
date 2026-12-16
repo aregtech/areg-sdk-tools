@@ -477,21 +477,13 @@ void AttributePage::showClean(void)
     mDetails->ctrlNotification()->setEnabled(false);
 
     mList->ctrlButtonRemove()->setEnabled(false);
-    mList->ctrlButtonMoveUp()->setEnabled(false);
-    mList->ctrlButtonMoveDown()->setEnabled(false);
+    mList->setMoveEnabled(false, false);
 }
 
 void AttributePage::updateMoveButtons(int row, int rowCount)
 {
-    if ((row < 0) || (row >= rowCount))
-    {
-        mList->ctrlButtonMoveUp()->setEnabled(false);
-        mList->ctrlButtonMoveDown()->setEnabled(false);
-        return;
-    }
-
-    mList->ctrlButtonMoveUp()->setEnabled(row > 0);
-    mList->ctrlButtonMoveDown()->setEnabled(row < (rowCount - 1));
+    const bool valid = (row >= 0) && (row < rowCount);
+    mList->setMoveEnabled(valid && (row > 0), valid && (row < (rowCount - 1)));
 }
 
 AttributeEntry* AttributePage::currentAttribute(void) const
@@ -593,14 +585,8 @@ void AttributePage::onRemoveClicked(void)
     if ((id == 0) || (confirmRemove(id) == false))
         return;
 
-    const QList<AttributeEntry>& list = mModel.getAttributes();
-    const int index = mModel.findIndex(id);
-    uint32_t neighborId = 0;
-    if (list.size() > 1)
-    {
-        const int neighborIndex = ((index + 1) < list.size()) ? (index + 1) : (index - 1);
-        neighborId = list.at(neighborIndex).getId();
-    }
+    const QTreeWidgetItem* neighbor = mList->neighborRow();
+    const uint32_t neighborId = (neighbor != nullptr) ? neighbor->data(static_cast<int>(AttributeListView::eColumn::ColName), Qt::ItemDataRole::UserRole).toUInt() : 0u;
 
     mModel.deleteAttribute(id);
     if (neighborId != 0)
@@ -805,6 +791,8 @@ void AttributePage::refreshAll(void)
             item->setData(static_cast<int>(AttributeListView::eColumn::ColName), Qt::ItemDataRole::UserRole, entry.getId());
             table->addTopLevelItem(item);
         }
+
+        mList->rowsFilled();
     }
 
     if ((selId == 0) || (selectAttribute(selId) == false))

@@ -1056,7 +1056,8 @@ namespace
         std::printf("    %s\n", entries.join(QStringLiteral(" | ")).toUtf8().constData());
         CHECK(entries.isEmpty() == false);
         CHECK(enabled > 0);
-        // Every toolbar command is offered, plus rename, copy and the tree commands.
+        // Every toolbar command is offered, plus sort, rename, copy and the tree commands.
+        CHECK(entries.contains(QStringLiteral("Sort")));
         CHECK(entries.size() == expectedEntries);
     }
 
@@ -1145,7 +1146,7 @@ namespace
         CHECK(list->ctrlButtonMoveDown()->isEnabled() == false);
 
         // 7. The row context menu carries the same commands as the toolbar.
-        checkContextMenu("Methods context menu", list, 12);
+        checkContextMenu("Methods context menu", list, 13);
 
         // 8. Delete removes the selected parameter, not the method that declares it.
         tree->setCurrentItem(methodRow()->child(2));
@@ -1244,7 +1245,7 @@ namespace
                 QApplication::processEvents();
                 CHECK(tree->topLevelItemCount() == (before + 2));
                 checkMoveKeepsSelection("attribute move keeps the selection", tree, list->ctrlButtonMoveUp(), list->ctrlButtonMoveDown(), tree->topLevelItem(before + 1));
-                checkContextMenu("Attributes context menu", list, 7);
+                checkContextMenu("Attributes context menu", list, 8);
                 CHECK(tree->contextMenuPolicy() == Qt::CustomContextMenu);
             }
 

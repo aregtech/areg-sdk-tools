@@ -158,6 +158,9 @@ public:
 protected:
     void changeEvent(QEvent* event) override;
 
+    //!< The entries are sorted under their headings, the headings stay in place.
+    QList<QTreeWidgetItem*> sortedParents(void) const override;
+
 private:
     void buildUi();
     void decorateGroup(QTreeWidgetItem* group);

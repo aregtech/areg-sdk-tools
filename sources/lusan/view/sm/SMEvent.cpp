@@ -547,8 +547,7 @@ void SMEvent::updateToolbar(eRowKind kind)
 
     if (hasEntry == false)
     {
-        mList->ctrlButtonMoveUp()->setEnabled(false);
-        mList->ctrlButtonMoveDown()->setEnabled(false);
+        mList->setMoveEnabled(false, false);
     }
 }
 
@@ -645,27 +644,17 @@ void SMEvent::updateParamMoveButtons(const SMEventEntry* owner, uint32_t paramId
     const bool canUp   = (owner != nullptr) && owner->canSwapParam(paramId, -1);
     const bool canDown = (owner != nullptr) && owner->canSwapParam(paramId, +1);
 
-    mList->ctrlButtonMoveUp()->setEnabled(canUp);
-    mList->ctrlButtonMoveDown()->setEnabled(canDown);
-    mList->ctrlButtonMoveUp()->setToolTip(canUp || (owner == nullptr) || (owner->findIndex(paramId) <= 0)
-                                         ? tr("Move selection up.")
-                                         : tr("A parameter with a default value cannot come before one without."));
-    mList->ctrlButtonMoveDown()->setToolTip(canDown || (owner == nullptr) || (owner->findIndex(paramId) >= (owner->getElementCount() - 1))
-                                           ? tr("Move selection down.")
-                                           : tr("A parameter without a default value cannot come after one with."));
+    const bool blockedUp   = (canUp == false) && (owner != nullptr) && (owner->findIndex(paramId) > 0);
+    const bool blockedDown = (canDown == false) && (owner != nullptr) && (owner->findIndex(paramId) < (owner->getElementCount() - 1));
+    mList->setMoveEnabled( canUp, canDown
+                         , blockedUp   ? tr("A parameter with a default value cannot come before one without.") : QString()
+                         , blockedDown ? tr("A parameter without a default value cannot come after one with.") : QString());
 }
 
 void SMEvent::updateMoveButtons(int row, int rowCount)
 {
-    if ((row < 0) || (row >= rowCount))
-    {
-        mList->ctrlButtonMoveUp()->setEnabled(false);
-        mList->ctrlButtonMoveDown()->setEnabled(false);
-        return;
-    }
-
-    mList->ctrlButtonMoveUp()->setEnabled(row > 0);
-    mList->ctrlButtonMoveDown()->setEnabled(row < (rowCount - 1));
+    const bool valid = (row >= 0) && (row < rowCount);
+    mList->setMoveEnabled(valid && (row > 0), valid && (row < (rowCount - 1)));
 }
 
 void SMEvent::focusNameField()
@@ -976,14 +965,8 @@ void SMEvent::onRemoveClicked()
         if (confirmReferencedDelete(this, mEventModel.getData(), SMReferences::eTarget::Event, event->getName(), event->getId(), tr("Event")) == false)
             break;
 
-        const QList<SMEventEntry*>& list = mEventModel.getEvents();
-        const int index = mEventModel.findIndex(event);
-        uint32_t neighborId = 0;
-        if (list.size() > 1)
-        {
-            const int neighborIndex = ((index + 1) < list.size()) ? (index + 1) : (index - 1);
-            neighborId = list.at(neighborIndex)->getId();
-        }
+        const QTreeWidgetItem* neighbor = mList->neighborRow();
+        const uint32_t neighborId = (neighbor != nullptr) ? neighbor->data(1, Qt::ItemDataRole::UserRole).toUInt() : 0u;
 
         mEventModel.deleteEvent(event->getId());
         if (neighborId != 0)
@@ -1003,14 +986,8 @@ void SMEvent::onRemoveClicked()
         if (confirmReferencedDelete(this, mTimerModel.getData(), SMReferences::eTarget::Timer, timerName, id, tr("Timer")) == false)
             break;
 
-        const QList<SMTimerEntry>& list = mTimerModel.getTimers();
-        const int index = mTimerModel.findIndex(id);
-        uint32_t neighborId = 0;
-        if (list.size() > 1)
-        {
-            const int neighborIndex = ((index + 1) < list.size()) ? (index + 1) : (index - 1);
-            neighborId = list.at(neighborIndex).getId();
-        }
+        const QTreeWidgetItem* neighbor = mList->neighborRow();
+        const uint32_t neighborId = (neighbor != nullptr) ? neighbor->data(1, Qt::ItemDataRole::UserRole).toUInt() : 0u;
 
         mTimerModel.deleteTimer(id);
         if (neighborId != 0)
@@ -1382,6 +1359,8 @@ void SMEvent::refreshAll()
                 child->setExpanded(true);
             }
         }
+
+        mList->rowsFilled();
     }
 
     bool restored = false;

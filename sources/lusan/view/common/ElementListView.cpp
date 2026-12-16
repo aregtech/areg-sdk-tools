@@ -21,16 +21,22 @@
 
 #include <QAbstractItemView>
 #include <QAction>
+#include <QActionGroup>
 #include <QApplication>
 #include <QClipboard>
+#include <QCollator>
 #include <QFrame>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QMenu>
+#include <QSignalBlocker>
 #include <QToolButton>
 #include <QTreeWidget>
+#include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 ElementListView::ElementListView(const ElementListConfig& config, QWidget* parent /*= nullptr*/)
     : QWidget            (parent)
@@ -47,6 +53,14 @@ ElementListView::ElementListView(const ElementListConfig& config, QWidget* paren
     , mButtonInsertChild (nullptr)
     , mButtonMoveUp      (nullptr)
     , mButtonMoveDown    (nullptr)
+    , mRowOrder          (eRowOrder::Document)
+    , mCanMoveUp         (false)
+    , mCanMoveDown       (false)
+    , mTipMoveUp         ( )
+    , mTipMoveDown       ( )
+    , mWhyNotUp          ( )
+    , mWhyNotDown        ( )
+    , mDocumentOrder     ( )
 {
     buildUi();
 }
@@ -110,6 +124,13 @@ void ElementListView::buildUi(void)
     mTable->setHeaderLabels(mListConfig.headers);
 
     QHeaderView* header = mTable->header();
+    header->setSectionsClickable(true);
+    header->setHighlightSections(false);
+    mTable->headerItem()->setToolTip(0, tr("Click to sort: A to Z, Z to A, document order.\nSorting changes only this list, not the document."));
+    connect(header, &QHeaderView::sectionClicked, this, &ElementListView::onHeaderClicked);
+    mTipMoveUp   = mButtonMoveUp->toolTip();
+    mTipMoveDown = mButtonMoveDown->toolTip();
+
     for (int i = 0; i < mListConfig.headers.size(); ++i)
     {
         header->setSectionResizeMode(i, (i == 0) ? QHeaderView::Stretch : QHeaderView::ResizeToContents);
@@ -238,6 +259,21 @@ void ElementListView::fillContextMenu(QMenu& menu)
     addButtonEntry(menu, mButtonMoveUp  , tr("Move Up"));
     addButtonEntry(menu, mButtonMoveDown, tr("Move Down"));
 
+    QMenu* sort = menu.addMenu(tr("Sort"));
+    QActionGroup* orders = new QActionGroup(sort);
+    const auto addOrder = [this, sort, orders](eRowOrder order, const QString& text)
+    {
+        QAction* action = sort->addAction(text);
+        action->setCheckable(true);
+        action->setChecked(mRowOrder == order);
+        orders->addAction(action);
+        connect(action, &QAction::triggered, this, [this, order]() { requestRowOrder(order); });
+    };
+
+    addOrder(eRowOrder::Document  , tr("Document Order"));
+    addOrder(eRowOrder::Ascending , tr("A to Z"));
+    addOrder(eRowOrder::Descending, tr("Z to A"));
+
     menu.addSeparator();
     QAction* rename = menu.addAction(NELusanCommon::iconRename(NELusanCommon::SizeSmall), tr("Rename"));
     rename->setShortcut(QKeySequence(Qt::Key_F2));
@@ -300,4 +336,223 @@ void ElementListView::copyCurrentRow(void) const
     }
 
     QApplication::clipboard()->setText(cells.join(QLatin1Char('\t')));
+}
+
+//////////////////////////////////////////////////////////////////////////
+// The order of the rows
+//////////////////////////////////////////////////////////////////////////
+
+void ElementListView::setRowOrder(eRowOrder order)
+{
+    if (order == mRowOrder)
+        return;
+
+    if (mRowOrder == eRowOrder::Document)
+    {
+        captureDocumentOrder();
+    }
+
+    mRowOrder = order;
+    arrangeRows();
+    if (order == eRowOrder::Document)
+    {
+        mDocumentOrder.clear();
+    }
+
+    QHeaderView* header = mTable->header();
+    header->setSortIndicatorShown(order != eRowOrder::Document);
+    if (order != eRowOrder::Document)
+    {
+        header->setSortIndicator(0, (order == eRowOrder::Ascending) ? Qt::AscendingOrder : Qt::DescendingOrder);
+    }
+
+    updateMoveButtons();
+    if (QTreeWidgetItem* current = mTable->currentItem())
+    {
+        mTable->scrollToItem(current);
+    }
+}
+
+void ElementListView::rowsFilled(void)
+{
+    if (mRowOrder != eRowOrder::Document)
+    {
+        captureDocumentOrder();
+        arrangeRows();
+    }
+}
+
+void ElementListView::setMoveEnabled(bool up, bool down, const QString& whyNotUp /*= QString()*/, const QString& whyNotDown /*= QString()*/)
+{
+    mCanMoveUp   = up;
+    mCanMoveDown = down;
+    mWhyNotUp    = whyNotUp;
+    mWhyNotDown  = whyNotDown;
+    updateMoveButtons();
+}
+
+QTreeWidgetItem* ElementListView::neighborRow(void) const
+{
+    QTreeWidgetItem* entry = currentEntry();
+    if (entry == nullptr)
+        return nullptr;
+
+    const QTreeWidgetItem* parent = (entry->parent() != nullptr) ? entry->parent() : mTable->invisibleRootItem();
+    const int index = parent->indexOfChild(entry);
+    for (int next : { index + 1, index - 1 })
+    {
+        QTreeWidgetItem* row = parent->child(next);
+        if ((row != nullptr) && (rowSection(*row) == rowSection(*entry)))
+        {
+            return row;
+        }
+    }
+
+    return nullptr;
+}
+
+QList<QTreeWidgetItem*> ElementListView::sortedParents(void) const
+{
+    return QList<QTreeWidgetItem*>{ mTable->invisibleRootItem() };
+}
+
+int ElementListView::rowSection(const QTreeWidgetItem& /*row*/) const
+{
+    return 0;
+}
+
+void ElementListView::onHeaderClicked(int column)
+{
+    if (column != 0)
+        return;
+
+    switch (mRowOrder)
+    {
+    case eRowOrder::Document:   requestRowOrder(eRowOrder::Ascending);  break;
+    case eRowOrder::Ascending:  requestRowOrder(eRowOrder::Descending); break;
+    default:                    requestRowOrder(eRowOrder::Document);   break;
+    }
+}
+
+void ElementListView::requestRowOrder(eRowOrder order)
+{
+    // The page takes the text of an edited cell by its row and on a later turn of the event loop.
+    // The rows may move only after that.
+    const QWidget* focus = QApplication::focusWidget();
+    if ((focus != nullptr) && mTable->viewport()->isAncestorOf(focus))
+    {
+        mTable->setFocus();
+    }
+
+    QMetaObject::invokeMethod(this, [this, order]() { setRowOrder(order); }, Qt::QueuedConnection);
+}
+
+void ElementListView::captureDocumentOrder(void)
+{
+    mDocumentOrder.clear();
+    for (const QTreeWidgetItem* parent : sortedParents())
+    {
+        for (int i = 0; i < parent->childCount(); ++i)
+        {
+            mDocumentOrder.insert(parent->child(i), i);
+        }
+    }
+}
+
+void ElementListView::arrangeRows(void)
+{
+    struct Row
+    {
+        QTreeWidgetItem*    item;
+        QString             name;
+        int                 section;
+        int                 place;
+    };
+
+    QCollator collator;
+    collator.setCaseSensitivity(Qt::CaseInsensitive);
+    collator.setNumericMode(true);
+
+    const QSignalBlocker blocker(mTable);
+    QTreeWidgetItem* current = mTable->currentItem();
+
+    // A row taken out of the tree folds, so the open ones are opened again afterwards.
+    QList<QTreeWidgetItem*> open;
+    for (QTreeWidgetItemIterator it(mTable); *it != nullptr; ++it)
+    {
+        if ((*it)->isExpanded())
+        {
+            open.append(*it);
+        }
+    }
+
+    for (QTreeWidgetItem* parent : sortedParents())
+    {
+        QList<Row> rows;
+        rows.reserve(parent->childCount());
+        for (int i = 0; i < parent->childCount(); ++i)
+        {
+            QTreeWidgetItem* item = parent->child(i);
+            rows.append(Row{ item, item->text(0), rowSection(*item), mDocumentOrder.value(item, parent->childCount()) });
+        }
+
+        std::stable_sort(rows.begin(), rows.end(), [this, &collator](const Row& lhs, const Row& rhs)
+        {
+            if (lhs.section != rhs.section)
+                return (lhs.section < rhs.section);
+
+            const int order = (mRowOrder == eRowOrder::Document) ? 0 : collator.compare(lhs.name, rhs.name);
+            if (order != 0)
+                return (mRowOrder == eRowOrder::Ascending) ? (order < 0) : (order > 0);
+
+            return (lhs.place < rhs.place);
+        });
+
+        QList<QTreeWidgetItem*> items;
+        items.reserve(rows.size());
+        for (const Row& row : rows)
+        {
+            items.append(row.item);
+        }
+
+        parent->takeChildren();
+        parent->addChildren(items);
+    }
+
+    for (QTreeWidgetItem* item : open)
+    {
+        item->setExpanded(true);
+    }
+
+    mTable->setCurrentItem(current);
+}
+
+QTreeWidgetItem* ElementListView::currentEntry(void) const
+{
+    const QList<QTreeWidgetItem*> parents = sortedParents();
+    QTreeWidgetItem* item = mTable->currentItem();
+    while (item != nullptr)
+    {
+        QTreeWidgetItem* parent = (item->parent() != nullptr) ? item->parent() : mTable->invisibleRootItem();
+        if (parents.contains(parent))
+        {
+            return item;
+        }
+
+        item = item->parent();
+    }
+
+    return nullptr;
+}
+
+void ElementListView::updateMoveButtons(void)
+{
+    QTreeWidgetItem* current = mTable->currentItem();
+    const bool sorted = (mRowOrder != eRowOrder::Document) && (current != nullptr) && (current == currentEntry());
+    mButtonMoveUp->setEnabled(mCanMoveUp && (sorted == false));
+    mButtonMoveDown->setEnabled(mCanMoveDown && (sorted == false));
+
+    const QString reason = tr("The list is sorted. Return to the document order to move entries.");
+    mButtonMoveUp->setToolTip(sorted ? reason : (mWhyNotUp.isEmpty() ? mTipMoveUp : mWhyNotUp));
+    mButtonMoveDown->setToolTip(sorted ? reason : (mWhyNotDown.isEmpty() ? mTipMoveDown : mWhyNotDown));
 }

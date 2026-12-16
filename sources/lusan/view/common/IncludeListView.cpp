@@ -120,6 +120,11 @@ QList<QTreeWidgetItem*> IncludeListView::groups() const
     return result;
 }
 
+QList<QTreeWidgetItem*> IncludeListView::sortedParents(void) const
+{
+    return groups();
+}
+
 void IncludeListView::updateGroupCounts(int sourceCount, int dataTypeCount, int documentCount)
 {
     // Re-applied on every refresh: removing the last child otherwise takes the expand indicator

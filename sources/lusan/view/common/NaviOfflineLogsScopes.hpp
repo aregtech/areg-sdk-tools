@@ -162,16 +162,18 @@ private:
      **/
     void updateControls();
 
-    /**
-     * \brief   Shows database information and available log data.
-     **/
-    void showDatabaseInfo();
+    //!< Enables the tools that need an open archive.
+    void updateArchiveTools(void);
 
     /**
      * \brief   Updates the data of the scope tree, restores the view from the data like expanded and
      *          selected nodes set in the logging model.
      **/
     void restoreView();
+
+signals:
+    //!< The close button is clicked. The window that shows the archive closes it.
+    void signalCloseArchive(void);
 
 private slots:
     /**

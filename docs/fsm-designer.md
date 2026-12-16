@@ -39,6 +39,11 @@ The editor has eight tabs, mirroring the service interface editor:
 | **Includes** | One list under three headings: `Include Files` (C++ headers the generated code must include), `Data Types` (`.dtml` documents), and `State Machines` (imported `.fsml` submachines, with their alias and pinned version). The heading a file lands under follows its extension, so `Add` never asks what kind it is |
 | **Design** | The state graph canvas |
 
+A click on the first header of a list sorts it: A to Z, Z to A, then the document order again.
+The row menu offers the same under **Sort**. Sorting changes only what you see, never the
+document. Fields and parameters keep their order, because their order matters. While a list is
+sorted its entries cannot be moved up or down; return to the document order first.
+
 Triggers, events and timers share **one name space** -- a transition names its stimulus and
 the `StimulusKind` attribute says which registry to look it up in, so the same name may not
 be used twice across the three.

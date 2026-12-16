@@ -169,6 +169,12 @@ lusan_add_test(log_ui_tests TARGET lusan_log_ui_tests LABEL ui SOURCE log/LogUiT
 # The values the log column filters offer, and the time a filter change takes.
 lusan_add_test(log_filter_tests TARGET lusan_log_filter_tests LABEL ui SOURCE log/LogFilterTests.cpp)
 
+# The priorities picked in the offline scope panel and the logs shown for them.
+lusan_add_test(offline_scopes_tests TARGET lusan_offline_scopes_tests LABEL ui SOURCE log/OfflineScopesTests.cpp)
+
+# The lists of the editor pages sorted by a click on the header.
+lusan_add_test(list_sort_tests TARGET lusan_list_sort_tests LABEL ui SOURCE common/ListSortTests.cpp)
+
 # The guarantees the main window gives its document and log windows.
 lusan_add_test(mdi_window_tests TARGET lusan_mdi_window_tests LABEL ui SOURCE common/MdiWindowTests.cpp)
 

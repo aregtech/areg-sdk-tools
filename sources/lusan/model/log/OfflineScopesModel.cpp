@@ -43,6 +43,32 @@ OfflineScopesModel::~OfflineScopesModel()
 {
 }
 
+bool OfflineScopesModel::resetScopeFilters(void)
+{
+    if ((mLoggingModel == nullptr) || (mLoggingModel->isOperable() == false))
+        return false;
+
+    showAllScopes();
+    for (ScopeRoot* root : mLoggingModel->getRootList())
+    {
+        root->setPriority(INIT_LOG_PRIO);
+        root->refreshPrioritiesRecursive();
+    }
+
+    for (auto inst = mMapScopeFilter.first_position(); mMapScopeFilter.is_valid_position(inst); inst = mMapScopeFilter.next_position(inst))
+    {
+        ScopeFilters& filterPrio = mMapScopeFilter.value_at(inst);
+        for (auto scope = filterPrio.first_position(); filterPrio.is_valid_position(scope); scope = filterPrio.next_position(scope))
+            filterPrio.value_at(scope) = INIT_LOG_PRIO;
+    }
+
+    if (mLoggingModel->resetFilters(areg::TARGET_ALL) == false)
+        return false;
+
+    mLoggingModel->readLogsAsynchronous(-1);
+    return true;
+}
+
 bool OfflineScopesModel::setLogPriority(const QModelIndex& index, uint32_t prio)
 {
     bool result{ false };

@@ -612,15 +612,8 @@ void DataTypePage::activateFields(bool activate)
 
 void DataTypePage::updateMoveButtons(int row, int rowCount)
 {
-    if ((row < 0) || (row >= rowCount))
-    {
-        mList->ctrlButtonMoveUp()->setEnabled(false);
-        mList->ctrlButtonMoveDown()->setEnabled(false);
-        return;
-    }
-
-    mList->ctrlButtonMoveUp()->setEnabled(row > 0);
-    mList->ctrlButtonMoveDown()->setEnabled(row < (rowCount - 1));
+    const bool valid = (row >= 0) && (row < rowCount);
+    mList->setMoveEnabled(valid && (row > 0), valid && (row < (rowCount - 1)));
 }
 
 void DataTypePage::showClean(void)
@@ -638,8 +631,7 @@ void DataTypePage::showClean(void)
     mList->ctrlButtonAddChild()->setEnabled(false);
     mList->ctrlButtonInsertChild()->setEnabled(false);
     mList->ctrlButtonRemoveChild()->setEnabled(false);
-    mList->ctrlButtonMoveUp()->setEnabled(false);
-    mList->ctrlButtonMoveDown()->setEnabled(false);
+    mList->setMoveEnabled(false, false);
 }
 
 void DataTypePage::lockDetails(bool locked)
@@ -654,8 +646,7 @@ void DataTypePage::lockDetails(bool locked)
         mList->ctrlButtonAddChild()->setEnabled(false);
         mList->ctrlButtonInsertChild()->setEnabled(false);
         mList->ctrlButtonRemoveChild()->setEnabled(false);
-        mList->ctrlButtonMoveUp()->setEnabled(false);
-        mList->ctrlButtonMoveDown()->setEnabled(false);
+        mList->setMoveEnabled(false, false);
     }
 }
 
@@ -849,6 +840,8 @@ void DataTypePage::refreshAll(void)
             row->setExpanded((entry != nullptr) ? openTypes.contains(entry->getId())
                                                 : openImports.contains(row->text(static_cast<int>(eColumn::ColName))));
         }
+
+        mList->rowsFilled();
     }
 
     populateInlineTypeNames();
@@ -1127,14 +1120,9 @@ void DataTypePage::onRemoveClicked(void)
     if (dataType == nullptr)
         return;
 
-    const QList<DataTypeCustom*>& list = mModel.getCustomDataTypes();
-    const int index = mModel.findIndex(dataType);
-    uint32_t neighborId = 0;
-    if (list.size() > 1)
-    {
-        const int neighborIndex = ((index + 1) < list.size()) ? (index + 1) : (index - 1);
-        neighborId = list.at(neighborIndex)->getId();
-    }
+    const QTreeWidgetItem* neighbor = mList->neighborRow();
+    const DataTypeCustom* next = (neighbor != nullptr) ? neighbor->data(static_cast<int>(eColumn::ColName), Qt::ItemDataRole::UserRole).value<DataTypeCustom*>() : nullptr;
+    const uint32_t neighborId = (next != nullptr) ? next->getId() : 0u;
 
     mModel.deleteDataType(dataType);
     if (neighborId != 0)

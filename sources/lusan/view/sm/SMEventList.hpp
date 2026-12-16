@@ -58,6 +58,9 @@ protected:
     //!< Re-applies the palette-derived group tint when the application theme changes.
     virtual void changeEvent(QEvent* event) override;
 
+    //!< Events and timers are sorted under their headings, the headings stay in place.
+    QList<QTreeWidgetItem*> sortedParents(void) const override;
+
 private:
     //!< Applies the section-header look (bold, span, tint) to one group node.
     void decorateGroup(QTreeWidgetItem* group);
