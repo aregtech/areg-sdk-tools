@@ -40,7 +40,7 @@
  *          committed `#kind:name` reference painted as owner glyph + colored name (the
  *          `#kind:` prefix hidden unless a same-name/different-kind collision reveals it).
  *          Because both are native text objects, the caret, selection, and
- *          clipboard treat the whole pill as ONE character (acceptance 23a); the committable
+ *          clipboard treat the whole pill as ONE character; the committable
  *          text rides in the char format's \ref PropBody property and the tree node stays the
  *          truth after commit. A chip is addressed by its INDEX among chips (nth in text
  *          order = nth reference node in pre-order), never by a cached offset.

@@ -52,6 +52,7 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QCloseEvent>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
@@ -74,6 +75,7 @@
 #include <algorithm>
 #include <QToolBar>
 #include <QPushButton>
+#include <QUrl>
 
 namespace
 {
@@ -717,7 +719,7 @@ void MdiMainWindow::setDesignWidgetPlacement(MdiMainWindow::eDesignWidget widget
 {
     placementRef(widget) = place;
 
-    // Persist so the chosen home survives restarts (issue #516).
+    // Persist so the chosen home survives restarts.
     static const char* const keys[] = { "smDesign/placeToolbar", "smDesign/placeProperties", "smDesign/placeOutline" };
     QSettings settings(QCoreApplication::organizationName(), QCoreApplication::applicationName());
     settings.setValue(QLatin1String(keys[static_cast<int>(widget)]), static_cast<int>(place));
@@ -750,7 +752,7 @@ void MdiMainWindow::setDesignWidgetPlacement(MdiMainWindow::eDesignWidget widget
 void MdiMainWindow::createDesignNavHosts()
 {
     // The Navigation Window hosts for the movable design widgets are owned by the main window,
-    // reparented into a navigation tab only while their widget is placed there (issue #516).
+    // reparented into a navigation tab only while their widget is placed there.
     mNaviToolbar = new NaviFsmToolbar(this, this);
     mNaviToolbar->hide();
     mNaviProperties = new NaviDesignPanel(NaviDesignPanel::eKind::Properties, this, this);
@@ -763,7 +765,7 @@ void MdiMainWindow::loadDesignPlacements()
 {
     QSettings settings(QCoreApplication::organizationName(), QCoreApplication::applicationName());
     const auto load = [&settings](const QString& key) {
-        // Default: all three inside the Design page, matching the Phase 1 layout (issue #516).
+        // Default: all three inside the Design page.
         return static_cast<eDesignPlace>(settings.value(key, static_cast<int>(eDesignPlace::InDesign)).toInt());
     };
 
@@ -942,7 +944,7 @@ void MdiMainWindow::syncDesignWidgets()
     }
 
     // Toolbar: the drawing toolbar always shows its buttons in the Navigation Window (disabled
-    // off the Design page), matching the Phase 1 stand-in behavior.
+    // off the Design page).
     switch (mPlaceToolbar)
     {
     case eDesignPlace::InDesign:
@@ -1028,7 +1030,7 @@ void MdiMainWindow::onFsmToolbarStyle(QAction* action)
     QSettings settings(QCoreApplication::organizationName(), QCoreApplication::applicationName());
     settings.setValue(QStringLiteral("smDesign/toolbarStyle"), static_cast<int>(style));
     // An explicit menu choice governs the Navigation Window toolbar too, replacing its Icon
-    // and Text default (issue #516 bug 6).
+    // and Text default.
     settings.setValue(QStringLiteral("smDesign/naviToolbarStyle"), static_cast<int>(style));
 
     StateMachine* stateMachine = qobject_cast<StateMachine*>(activeMdiChild());
@@ -1178,12 +1180,73 @@ QString MdiMainWindow::aboutText()
     }
 
     text += QStringLiteral("</ul>");
+
+    const QString homepage{ NEAppEdition::homepage().toHtmlEscaped() };
+    text += QStringLiteral("<p>%1<br>%2<br>%3<br>%4</p>")
+                .arg(NEAppEdition::copyright().toHtmlEscaped()
+                   , tr("Licensed under the %1.").arg(NEAppEdition::license()).toHtmlEscaped()
+                   , tr("Third-party licenses are in the licenses folder next to the application.").toHtmlEscaped()
+                   , QStringLiteral("<a href=\"%1\">%1</a>").arg(homepage));
     return text;
 }
 
 void MdiMainWindow::onHelpAbout()
 {
     QMessageBox::about(this, tr("About Lusan"), aboutText());
+}
+
+void MdiMainWindow::onHelpOpenPage()
+{
+    const QAction* action{ qobject_cast<const QAction*>(sender()) };
+    if (action == nullptr)
+        return;
+
+    const QUrl url{ action->data().toUrl() };
+    if (QDesktopServices::openUrl(url) == false)
+    {
+        // The address is selectable, so it can be copied into a browser by hand.
+        QMessageBox box(QMessageBox::Information, tr("Lusan"), tr("The web browser could not be started. The page is at:"), QMessageBox::Ok, this);
+        box.setInformativeText(url.toString());
+        box.setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
+        box.exec();
+    }
+}
+
+QAction* MdiMainWindow::_addHelpPage(const QString& text, const QString& statusTip, const QString& address)
+{
+    if (address.isEmpty())
+        return nullptr;
+
+    QAction* action{ mHelpMenu->addAction(text, this, &MdiMainWindow::onHelpOpenPage) };
+    action->setStatusTip(statusTip);
+    action->setData(QUrl(address));
+    return action;
+}
+
+void MdiMainWindow::_createHelpMenu()
+{
+    mHelpMenu = menuBar()->addMenu(tr("&Help"));
+
+    QAction* documentation{ _addHelpPage(tr("&Documentation"), tr("Open the user documentation in the web browser"), NEAppEdition::documentationUrl()) };
+    if (documentation != nullptr)
+    {
+        documentation->setShortcut(QKeySequence(Qt::Key_F1));
+    }
+
+    _addHelpPage(tr("&Getting Started"), tr("Open the guide for the first start in the web browser"), NEAppEdition::gettingStartedUrl());
+    _addHelpPage(tr("Release &Notes"), tr("Open the release notes in the web browser"), NEAppEdition::releaseNotesUrl());
+    mHelpMenu->addSeparator();
+    _addHelpPage(tr("&Report an Issue") + QChar(0x2026), tr("Open the form to report an issue in the web browser"), NEAppEdition::issuesUrl());
+    mHelpMenu->addSeparator();
+    LusanExtensions::populateMenu(NELusanExt::eAnchor::HelpEnd, *mHelpMenu, *this);
+
+    QAction* aboutQt{ mHelpMenu->addAction(tr("About &Qt"), qApp, &QApplication::aboutQt) };
+    aboutQt->setStatusTip(tr("Show the version and the license of the Qt library"));
+    aboutQt->setMenuRole(QAction::AboutQtRole);
+
+    mActHelpAbout = mHelpMenu->addAction(tr("&About Lusan"), this, &MdiMainWindow::onHelpAbout);
+    mActHelpAbout->setStatusTip(tr("Show the application's About box"));
+    mActHelpAbout->setMenuRole(QAction::AboutRole);
 }
 
 bool MdiMainWindow::hasRecentFiles()
@@ -2042,7 +2105,7 @@ void MdiMainWindow::_createMenus()
     }
 
     // The chosen style is persisted; each Design page seeds its in-page toolbar from it when
-    // built, and onFsmToolbarStyle() applies a change to the active page's toolbar (issue #516).
+    // built, and onFsmToolbarStyle() applies a change to the active page's toolbar.
     connect(modeGroup, &QActionGroup::triggered, this, &MdiMainWindow::onFsmToolbarStyle);
 
     mViewMenu->addSeparator();
@@ -2073,10 +2136,7 @@ void MdiMainWindow::_createMenus()
     connect(mWindowMenu, &QMenu::aboutToShow, this, &MdiMainWindow::onShowMenuWindow);
 
     menuBar()->addSeparator();
-    mHelpMenu = menuBar()->addMenu(tr("&Help"));
-    mActHelpAbout = mHelpMenu->addAction(tr("&About"), this, &MdiMainWindow::onHelpAbout);
-    mActHelpAbout->setStatusTip(tr("Show the application's About box"));
-    LusanExtensions::populateMenu(NELusanExt::eAnchor::HelpEnd, *mHelpMenu, *this);
+    _createHelpMenu();
 }
 
 void MdiMainWindow::_createToolBars()
@@ -2148,8 +2208,8 @@ void MdiMainWindow::_updateSchemaIndicator(MdiChild* active)
 
 void MdiMainWindow::_createDockWindows()
 {
-    // The navigation and output contents are hosted in ADS dock widgets on the shared manager
-    // (issue #516), so they float, tab, and drag together with the State Machine design panels.
+    // The navigation and output contents are hosted in ADS dock widgets on the shared manager,
+    // so they float, tab, and drag together with the State Machine design panels.
     mNaviDockWidget = new ads::CDockWidget(mDockManager, tr("Navigation"));
     mNaviDockWidget->setObjectName(QStringLiteral("NavigationDock"));
     // Insert the content directly: the default scroll area hides NavigationDock's size hints, so

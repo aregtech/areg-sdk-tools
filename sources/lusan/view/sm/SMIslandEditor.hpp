@@ -40,8 +40,8 @@ class StateMachineModel;
  * \class   SMIslandEditor
  * \brief   The island editor: header (`{} lambda -- must return bool`), the in-scope
  *          line, an \ref SMCodeEditor body with the machine's completion words, shallow
- *          warnings only (brace balance, missing `return` -- never parsed, never blocking,
- *          D4 scope), and the ladder footer (`Name it...` / `Move to handler...` / `Close`).
+ *          warnings only (brace balance, missing `return` -- never parsed, never
+ *          blocking), and the ladder footer (`Name it...` / `Move to handler...` / `Close`).
  *          The editor talks to the guard field only through signals carrying the token
  *          position; the field owns the token, the tree owns the truth.
  **/

@@ -30,7 +30,7 @@ class QScrollArea;
  * \class   SMGuardHelpCard
  * \brief   The one-screen static help card, opened by the `(?)` button or F1: what a condition
  *          decides, what a guard can use (the owner glyphs), the `you write -> it runs` mapping
- *          table including the D7 `IsCalmHours(x) -> mIsCalmHours(x)` row (named lambdas generate
+ *          table including the `IsCalmHours(x) -> mIsCalmHours(x)` row (named lambdas generate
  *          as a `std::function` member), the gestures and the operators. Since pointing at the
  *          editor explains only the symbol under the pointer, this card is where the editor
  *          itself is explained, so it has to be complete. No pages, no wizard. Shown as a

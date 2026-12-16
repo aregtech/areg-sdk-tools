@@ -13,9 +13,9 @@
  *  \file        tests/sm/SMReferenceTests.cpp
  *  \ingroup     Lusan - GUI Tool for Areg SDK
  *  \author      Artak Avetyan
- *  \brief       SM-26 unit tests: the single reference walker (where-used completeness) and
+ *  \brief       Unit tests of the single reference walker (where-used completeness) and
  *               the reference-rewrite on rename (round-trip), against a document that
- *               exercises every reference kind (AC2 data-level, AC3).
+ *               exercises every reference kind at the data level.
  *
  ************************************************************************/
 
@@ -328,7 +328,7 @@ namespace
 
 int main(int, char**)
 {
-    std::printf("SM-26 reference walker tests\n");
+    std::printf("Reference walker tests\n");
     testWhereUsedCompleteness();
     testNavigationTargets();
     testRewriteRoundTrip();

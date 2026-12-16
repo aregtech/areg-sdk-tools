@@ -103,7 +103,7 @@ namespace
         QList<SMGuardRender::Chip>          mChips;
         QSet<QString>                       mCollisions;    //!< Display names carried by >1 kind.
         bool                                mGhosts { false };//!< Emit `<name>` ghosts (display mode).
-        bool                                mLayout { false };//!< Restore user line breaks + indent (R18).
+        bool                                mLayout { false };//!< Restore user line breaks + indent.
         QList<SMGuardRender::NodeSpan>*     mNodeSpans { nullptr };
         QList<int>                          mPath;
 
@@ -306,7 +306,7 @@ namespace
         }
 
         //!< Emits a user line break before an operand (layout mode only): a newline plus the
-        //!< operand's own indent. Returns true when the break was emitted (R18).
+        //!< operand's own indent. Returns true when the break was emitted.
         bool emitBreak(const SMGuardNode& child)
         {
             if ((mLayout == false) || (child.isBreakBefore() == false))

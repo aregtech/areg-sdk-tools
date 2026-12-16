@@ -76,6 +76,20 @@ namespace
         }
     }
 
+    //!< The time the window layout is expected to take to settle.
+    constexpr int LayoutMs{ 1000 };
+
+    //!< The time after which a layout is taken as never reaching the expected state.
+    constexpr int NeverMs{ 30000 };
+
+    int gWarnings = 0;
+
+    //!< Checks that the layout reaches a state. Late is a warning, never is a failure.
+    void checkArrives(const std::function<bool()>& done, const char* what)
+    {
+        check(LusanTest::arrives(done, what, LayoutMs, NeverMs, gWarnings), what);
+    }
+
     //!< The tab bar a document window carries under its pages.
     QTabBar* pageTabs(MdiChild* child)
     {
@@ -169,14 +183,15 @@ namespace
     //!< Drags the separator on the left edge of a dock by the given distance, as a mouse does.
     void dragDockEdge(QMainWindow& page, QDockWidget& dock, int distance)
     {
+        const int before{ dock.width() };
         const QPointF from(dock.x() - 1, dock.y() + 40);
         const QPointF to(from.x() + distance, from.y());
         QMouseEvent press(QEvent::Type::MouseButtonPress, from, page.mapToGlobal(from), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(&page, &press);
         QMouseEvent move(QEvent::Type::MouseMove, to, page.mapToGlobal(to), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(&page, &move);
-        // The page moves the separator on its next event loop turn, not on the move itself.
-        settle(100);
+        // The page moves the separator on a later event loop turn, not on the move itself.
+        LusanTest::waitFor([&]() { return dock.width() != before; }, NeverMs);
         QMouseEvent release(QEvent::Type::MouseButtonRelease, to, page.mapToGlobal(to), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
         QApplication::sendEvent(&page, &release);
         settle(100);
@@ -198,18 +213,7 @@ namespace
     //!< Runs the loop until the table has rows, or until the wait is over.
     bool waitForRows(QTableView& table, int msec)
     {
-        QElapsedTimer timer;
-        timer.start();
-        while (timer.elapsed() < msec)
-        {
-            QApplication::processEvents();
-            if ((table.model() != nullptr) && (table.model()->rowCount() > 0))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return LusanTest::waitFor([&]() { return (table.model() != nullptr) && (table.model()->rowCount() > 0); }, msec);
     }
 }
 
@@ -319,7 +323,7 @@ int main(int argc, char* argv[])
             {
                 const int before{ dock->width() };
                 dragDockEdge(*page, *dock, -80);
-                check(dock->width() == (before + 80), "dragging the separator widens the Properties panel");
+                checkArrives([&]() { return dock->width() == (before + 80); }, "dragging the separator widens the Properties panel");
             }
             else
             {
@@ -350,19 +354,17 @@ int main(int argc, char* argv[])
 
                 area->setActiveSubWindow(fsm);
                 settle(100);
-                check((docked == false) || (dock->width() == panelWidth), "the Properties panel keeps the width it was given");
+                checkArrives([&]() { return (docked == false) || (dock->width() == panelWidth); }, "the Properties panel keeps the width it was given");
             }
 
             if (docked)
             {
                 const QSize full{ window.size() };
                 window.resize(700, full.height());
-                settle(200);
-                check(dock->width() < panelWidth, "a narrow main window squeezes the Properties panel");
+                checkArrives([&]() { return dock->width() < panelWidth; }, "a narrow main window squeezes the Properties panel");
 
                 window.resize(full);
-                settle(200);
-                check(dock->width() == panelWidth, "the Properties panel gets its width back when the window grows");
+                checkArrives([&]() { return dock->width() == panelWidth; }, "the Properties panel gets its width back when the window grows");
             }
         }
     }
@@ -424,7 +426,7 @@ int main(int argc, char* argv[])
         {
             live.logModel()->openDatabase(archive, true);
             live.logModel()->readLogsAsynchronous();
-            check(waitForRows(*table, 5000), "the window shows the archived rows");
+            check(waitForRows(*table, NeverMs), "the window shows the archived rows");
 
             // The window opens holding the end of the log.
             check(bar->isFollowing(), "a new live window follows the newest log");
@@ -447,6 +449,6 @@ int main(int argc, char* argv[])
         QFile::remove(archive);
     }
 
-    std::printf("%d checks, %d failures\n", gChecks, gFailures);
+    std::printf("%d checks, %d failures, %d timing warnings\n", gChecks, gFailures, gWarnings);
     return (gFailures == 0 ? 0 : 1);
 }

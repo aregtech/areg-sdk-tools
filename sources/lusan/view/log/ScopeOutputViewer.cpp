@@ -672,6 +672,7 @@ void ScopeOutputViewer::shapeLogTable()
     const int rail{ mLogModel->fromColumnToIndex(LoggingModelBase::eColumn::LogColumnRail) };
     if ((rail >= 0) && (rail < sections))
     {
+        header->setMinimumSectionSize(LoggingModelBase::RailWidth);
         header->setSectionResizeMode(rail, QHeaderView::ResizeMode::Fixed);
         table->setColumnWidth(rail, LoggingModelBase::RailWidth);
     }

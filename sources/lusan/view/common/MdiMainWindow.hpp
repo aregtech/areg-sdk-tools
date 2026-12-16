@@ -83,7 +83,7 @@ class MdiMainWindow : public QMainWindow
 //////////////////////////////////////////////////////////////////////////
 public:
     /**
-     * \brief   The three movable State Machine design widgets (issue #516).
+     * \brief   The three movable State Machine design widgets.
      **/
     enum class eDesignWidget
     {
@@ -229,7 +229,7 @@ public:
 
     /**
      * \brief   Moves one State Machine design widget (toolbar / Properties / Outline) to the
-     *          requested home and re-syncs everything (issue #516). Setting a widget to the
+     *          requested home and re-syncs everything. Setting a widget to the
      *          Design page or the Navigation Window automatically clears the other home; the
      *          menu check marks and the active Design page follow.
      **/
@@ -507,6 +507,11 @@ private slots:
     void onHelpAbout();
 
     /**
+     * \brief   Opens the page of the triggered Help entry in the web browser.
+     **/
+    void onHelpOpenPage();
+
+    /**
      * \brief   Updates the recent file actions.
      **/
     void onShowMenuRecent();
@@ -633,6 +638,20 @@ private:
     void _createMenus();
 
     /**
+     * \brief   Creates the Help menu.
+     **/
+    void _createHelpMenu();
+
+    /**
+     * \brief   Adds a Help menu entry that opens a page in the web browser.
+     * \param   text        The text of the entry.
+     * \param   statusTip   The text shown in the status bar.
+     * \param   address     The address of the page.
+     * \return  The new entry, or nullptr if the address is empty and nothing is added.
+     **/
+    QAction* _addHelpPage(const QString& text, const QString& statusTip, const QString& address);
+
+    /**
      * \brief   Creates the tool-bars for the main window.
      **/
     void _createToolBars();
@@ -675,13 +694,13 @@ private:
     /**
      * \brief   Creates the three Navigation Window host widgets (drawing toolbar, Properties,
      *          Outline stand-ins) owned by the main window and shown only while their widget
-     *          is placed in the Navigation Window (issue #516).
+     *          is placed in the Navigation Window.
      **/
     void createDesignNavHosts();
 
     /**
      * \brief   Loads the persisted design-widget placements (default: all inside the Design
-     *          page, matching the Phase 1 layout) into the placement members.
+     *          page) into the placement members.
      **/
     void loadDesignPlacements();
 
@@ -785,17 +804,17 @@ private:
     bool            mRecheckDocuments;  //!< A check of the open documents was asked for during a check.
 
     MdiArea         mMdiArea;       //!< The MDI area for managing sub-windows.
-    NavigationDock  mNaviDock;      //!< The navigation content (hosted in an ADS dock, issue #516).
-    OutputDock      mOutputDock;    //!< The output content (hosted in an ADS dock, issue #516).
+    NavigationDock  mNaviDock;      //!< The navigation content (hosted in an ADS dock).
+    OutputDock      mOutputDock;    //!< The output content (hosted in an ADS dock).
 
-    ads::CDockManager* mDockManager;    //!< The single ADS dock manager; hosts every dock (issue #516).
+    ads::CDockManager* mDockManager;    //!< The single ADS dock manager; hosts every dock.
     ads::CDockWidget*  mCentralDock;    //!< Wraps the MDI area as the non-closable central dock.
     ads::CDockAreaWidget* mCentralArea; //!< The central dock area (anchor for the design-panel docks).
     ads::CDockWidget*  mNaviDockWidget; //!< The ADS dock hosting the Navigation content.
     ads::CDockWidget*  mOutputDockWidget; //!< The ADS dock hosting the Output content.
     QHash<ads::CDockWidget*, QSize> mFloatingSizes; //!< Last known floating size per dock.
 
-    //!< The Navigation Window host widgets for the movable FSM design widgets (issue #516).
+    //!< The Navigation Window host widgets for the movable FSM design widgets.
     NaviFsmToolbar*    mNaviToolbar;    //!< Toolbar host (grouped toolbuttons) while placed in nav.
     NaviDesignPanel*   mNaviProperties; //!< Properties host while placed in nav.
     NaviDesignPanel*   mNaviOutline;    //!< Outline host while placed in nav.

@@ -4,3 +4,9 @@
 # reads a line-ending artifact as the mirror having drifted.
 *.xsd   text eol=lf
 *.xml   text eol=lf
+
+# The Lusan documents are written with LF on every platform, and the round-trip tests compare
+# the saved bytes with the checked-in fixture. A CRLF checkout would make every one of them fail.
+*.fsml  text eol=lf
+*.siml  text eol=lf
+*.dtml  text eol=lf

@@ -249,7 +249,7 @@ void SMScene::cancelActiveGesture()
 void SMScene::finishToolGesture()
 {
     // Ctrl held through the gesture repeats the tool: the arming stays for the next gesture
-    // only, so the first plain click ends the run and drops back to Select (issue #541).
+    // only, so the first plain click ends the run and drops back to Select.
     const bool repeat = mToolSticky || mToolModifiers.testFlag(Qt::ControlModifier);
     if ((repeat == false) && (getActiveTool() != NESMDesign::eCanvasTool::Select))
     {
@@ -1393,7 +1393,7 @@ bool SMScene::nudgeSelectedEdgePoint(int dx, int dy, bool coarse, bool pixel)
     }
 
     // The arrow keys move whichever of the selected edge's parts is active: an interior waypoint,
-    // the repositioned label block, or a grabbed begin/end endpoint (issue #532).
+    // the repositioned label block, or a grabbed begin/end endpoint.
     SMEdgeItem* edge = edges.first();
     if (edge->hasSelectedPoint())
     {

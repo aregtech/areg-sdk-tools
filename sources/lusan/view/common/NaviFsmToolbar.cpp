@@ -247,7 +247,7 @@ NaviFsmToolbar::NaviFsmToolbar(MdiMainWindow* wndMain, QWidget* parent /*= nullp
     layout->addWidget(mScroll);
 
     // The tab always shows the tool set: without a bound Design page these are the
-    // disabled stand-in buttons (issue #514).
+    // disabled stand-in buttons.
     rebuild();
 }
 
@@ -413,7 +413,7 @@ QToolButton* NaviFsmToolbar::buildToolButton(QAction* action)
     }
     else
     {
-        button->setIconSize(QSize(16, 16));     // small tool icons (issue #516)
+        button->setIconSize(QSize(16, 16));     // small tool icons
         button->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     }
 

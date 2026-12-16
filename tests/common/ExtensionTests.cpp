@@ -30,6 +30,7 @@
  ************************************************************************/
 
 #include "lusan/app/LusanApplication.hpp"
+#include "lusan/app/NEAppEdition.hpp"
 #include "lusan/app/NEAppThemes.hpp"
 #include "lusan/ext/IELusanExtension.hpp"
 #include "lusan/ext/LusanExtensions.hpp"
@@ -55,6 +56,7 @@
 #include <QStatusBar>
 #include <QTemporaryDir>
 #include <QToolBar>
+#include <QUrl>
 
 #include <cstdio>
 
@@ -305,6 +307,48 @@ namespace
         return counts;
     }
 
+    //!< Checks the entry of a page: present with the address, or absent if there is no address.
+    void checkHelpPage(QMenu* help, const QString& text, const QString& address)
+    {
+        const int index{ indexOf(help, text) };
+        if (address.isEmpty())
+        {
+            check(index < 0, "a Help page without an address has no entry");
+            return;
+        }
+
+        check(index >= 0, "a Help page with an address has an entry");
+        if (index >= 0)
+        {
+            const QUrl url{ help->actions().at(index)->data().toUrl() };
+            check(url == QUrl(address), "the Help entry opens the configured address");
+            check(url.isValid() && (url.scheme() == QStringLiteral("https")), "the Help page is a secure web address");
+        }
+    }
+
+    void testHelpMenu()
+    {
+        std::printf("[help menu] the pages, the shortcut and the About entries\n");
+
+        MdiMainWindow window;
+        QMenu* help{ topMenu(window, QStringLiteral("&Help")) };
+        check(help != nullptr, "the main window has a Help menu");
+        if (help == nullptr)
+            return;
+
+        checkHelpPage(help, QStringLiteral("&Documentation"), NEAppEdition::documentationUrl());
+        checkHelpPage(help, QStringLiteral("&Getting Started"), NEAppEdition::gettingStartedUrl());
+        checkHelpPage(help, QStringLiteral("Release &Notes"), NEAppEdition::releaseNotesUrl());
+        checkHelpPage(help, QStringLiteral("&Report an Issue") + QChar(0x2026), NEAppEdition::issuesUrl());
+
+        check(NEAppEdition::documentationUrl().isEmpty() == false, "the build names a documentation page");
+        const int documentation{ indexOf(help, QStringLiteral("&Documentation")) };
+        check((documentation >= 0) && (help->actions().at(documentation)->shortcut() == QKeySequence(Qt::Key_F1)), "F1 opens the documentation");
+
+        check(indexOf(help, QStringLiteral("About &Qt")) == actionCount(help) - 2, "About Qt comes before About Lusan");
+        check(indexOf(help, QStringLiteral("&About Lusan")) == actionCount(help) - 1, "About Lusan is the last entry");
+    }
+
     void testRegistry(LusanApplication& app)
     {
         std::printf("[registry] order, participation and life cycle\n");
@@ -332,6 +376,13 @@ namespace
         check(LusanExtensions::editionInfo().isEmpty(), "an empty registry names no edition");
         check(LusanExtensions::aboutDetails().isEmpty(), "an empty registry adds no About line");
         check(MdiMainWindow::aboutText().startsWith(QStringLiteral("<b>Lusan</b>")), "without an edition the About box is headed by the application name");
+        {
+            const QString about{ MdiMainWindow::aboutText() };
+            check(NEAppEdition::copyright().contains(QStringLiteral("Aregtech")), "the copyright notice names the holder");
+            check(about.contains(NEAppEdition::copyright().toHtmlEscaped()), "the About box shows the copyright notice");
+            check(about.contains(NEAppEdition::license().toHtmlEscaped()) && (NEAppEdition::license().isEmpty() == false), "the About box names the license");
+            check(about.contains(QStringLiteral("<a href=\"%1\">").arg(NEAppEdition::homepage())) && (NEAppEdition::homepage().isEmpty() == false), "the About box links the website");
+        }
         check(LusanExtensions::optionPages(dialog).isEmpty(), "an empty registry adds no settings page");
 
         check(LusanExtensions::isRegistered(alpha) == false, "an extension is not registered before it is added");
@@ -464,7 +515,7 @@ namespace
             check(indexOf(tools, anchorText(NELusanExt::eAnchor::ToolsEnd)) == actionCount(tools) - 1, "the last Tools anchor comes after Options");
 
             QMenu* help{ topMenu(window, QStringLiteral("&Help")) };
-            check(indexOf(help, anchorText(NELusanExt::eAnchor::HelpEnd)) == actionCount(help) - 1, "the Help anchor comes after About");
+            check(indexOf(help, anchorText(NELusanExt::eAnchor::HelpEnd)) == actionCount(help) - 3, "the Help anchor comes before the two About entries");
 
             QToolBar* barFile{ mainToolBar(window, QStringLiteral("File")) };
             QToolBar* barEdit{ mainToolBar(window, QStringLiteral("Edit")) };
@@ -531,6 +582,7 @@ int main(int argc, char* argv[])
     LusanApplication::setOrganizationName(QStringLiteral("AregtechTests"));
     LusanApplication::setApplicationName(QStringLiteral("lusan_extension_tests"));
 
+    testHelpMenu();
     testRegistry(app);
     testMainWindow(app);
 

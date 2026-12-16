@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <StateMachine FormatVersion="1.1.0">
     <Overview ID="1" Name="LegacyKind" Version="1.0.0" Threading="Local">
-        <Description>L2 fixture: a document written before the Transition Kind attribute existed,
+        <Description>Fixture: a document written before the Transition Kind attribute existed,
             so every transition's intent has to be recovered from which attributes are missing.
             It carries all three cases the read shim must recognize -- an initial transition out of
             a Kind="Start" wearing the StimulusKind/Stimulus placeholders, an ordinary transition

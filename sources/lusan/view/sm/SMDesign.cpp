@@ -352,7 +352,7 @@ SMDesign::SMDesign(StateMachineModel& model, QWidget* parent /*= nullptr*/)
     connect(mSearchEdit, &QLineEdit::textChanged, this, &SMDesign::onSearchTextChanged);
     connect(mSearchEdit, &SearchLineEdit::signalButtonSearchClicked, this, [this](bool) { advanceSearch(); });
     // No local Ctrl+F shortcut here: the main window's Edit > Find owns Ctrl+F and calls
-    // beginSearch(), so the two never collide into an ambiguous-shortcut no-op (issue #538).
+    // beginSearch(), so the two never collide into an ambiguous-shortcut no-op.
 
     connect(mSceneManager, &SMSceneManager::signalLevelChanged, this, &SMDesign::onLevelChanged);
     connect(mSceneManager, &SMSceneManager::signalToolChanged, this, &SMDesign::onToolChanged);
@@ -843,7 +843,7 @@ void SMDesign::setupActions()
     connect(mActRemoveSubmachine, &QAction::triggered, this, &SMDesign::removeSubmachineFromSelection);
 
     // Scrolling far from the diagram easily "loses" it; this brings it back into view
-    // without changing the zoom (issue #514).
+    // without changing the zoom.
     mActCenterMachine = new QAction(tr("Center Machine"), this);
     mActCenterMachine->setShortcut(QKeySequence(Qt::Key_Home));
     connect(mActCenterMachine, &QAction::triggered, this, &SMDesign::centerMachine);
@@ -1054,7 +1054,7 @@ void SMDesign::buildDesignToolbar()
 void SMDesign::buildDesignPanels()
 {
     // Properties on the right, top; Outline on the right, below it. Both bound to this page's
-    // model/scene manager (issue #516) and dockable to any of the page's four edges.
+    // model/scene manager and dockable to any of the page's four edges.
     mProperties = new SMPropertiesPanel(mModel);
     mProperties->bindSubmachineActions(mActEnterSubmachine, mActGoToParent, mActAddSubmachine, mActRemoveSubmachine);
     // A Ctrl+Shift click on a referenced symbol in the Conditions guard field navigates to its
@@ -3461,7 +3461,7 @@ void SMDesign::addSubstateToSelection()
     }
 
     // The nested Start is a compact marker box (same size as the root level's Start), not a
-    // full normal-state box: it must match the topmost Start/Final marker size (issue #516).
+    // full normal-state box: it must match the topmost Start/Final marker size.
     const QRectF geometry{ 64.0, 64.0, NESMDesign::MarkerStateWidth, NESMDesign::MarkerStateHeight };
     SMConvertToCompositeCommand* command =
             new SMConvertToCompositeCommand(  data, mModel.getNotifier(), stateId, name, geometry

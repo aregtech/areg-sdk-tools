@@ -477,7 +477,7 @@ namespace
             doc.getStates().createState("ParamCount", eKind::Normal)->setSubmachine("Lib");
             CHECK(hasRule(SMValidator::validate(doc), 33));
         }
-        {   // Two fixed members the machine class always declares, added 2026-08-09.
+        {   // Two fixed members the machine class always declares.
             StateMachineData doc;
             addStart(doc);
             doc.getStates().createState("CurrentStates", eKind::Normal)->setSubmachine("Lib");
@@ -517,7 +517,7 @@ namespace
             const QList<SMIssue> issues = SMValidator::validate(doc);
             CHECK((countRule(issues, 32) == 0) && (countRule(issues, 33) == 0) && (countRule(issues, 4) == 0));
         }
-        {   // OW-62: a declared timer named 'Consumer' becomes 'mTimerConsumer', which is already
+        {   // A declared timer named 'Consumer' becomes 'mTimerConsumer', which is already
             // the machine's own timer consumer member. The generator built this with zero errors.
             StateMachineData doc;
             addStart(doc);
@@ -530,7 +530,7 @@ namespace
             doc.getTimers().createTimer("Red")->setTimeout(1000);
             CHECK(countRule(SMValidator::validate(doc), 33) == 0);
         }
-        {   // OW-62: a state hosting an import named 'State' or 'ActionHandler' becomes a member
+        {   // A state hosting an import named 'State' or 'ActionHandler' becomes a member
             // that is already the machine's own bookkeeping, not merely another kind's prefix.
             StateMachineData doc;
             addStart(doc);
@@ -808,7 +808,7 @@ namespace
 }
 
 //////////////////////////////////////////////////////////////////////////
-// L1 -- Kind="Start" is a pseudo-state (10.1 rule 27)
+// Kind="Start" is a pseudo-state (rule 27)
 //////////////////////////////////////////////////////////////////////////
 
 namespace
@@ -836,7 +836,7 @@ namespace
 
     void testPseudoStartRules()
     {
-        std::printf("- L1: Kind=\"Start\" is a pseudo-state (rule 27)\n");
+        std::printf("- Kind=\"Start\" is a pseudo-state (rule 27)\n");
         const int rule = DocRules::RULE_PSEUDO_START;
 
         {   // Rule 1: a Start with an entry action is refused, and the message names the state.
@@ -956,11 +956,11 @@ namespace
         }
     }
 
-    //!< L2 rule 28: `Kind` says what a transition is, so `To` and `Stimulus` mean only what they
+    //!< Rule 28: `Kind` says what a transition is, so `To` and `Stimulus` mean only what they
     //!< say. Each case is one document with one fault, and each names the element it is on.
     void testTransitionKindRules()
     {
-        std::printf("- L2: the transition Kind contract (rule 28)\n");
+        std::printf("- the transition Kind contract (rule 28)\n");
         const int rule = DocRules::RULE_TRANSITION_KIND;
 
         {   // An External transition with no target: the unfinished edge that used to be
@@ -1070,12 +1070,12 @@ namespace
         }
     }
 
-    //!< The reachability rules of L8. Rules 3 and 4 (a Start that targets itself, a Start
+    //!< The reachability rules. Rules 3 and 4 (a Start that targets itself, a Start
     //!< nothing leaves) are rule 27's and were implemented with the pseudo-state; they are
-    //!< re-checked here under their L8 numbering so a change to either is caught by both names.
+    //!< re-checked here as reachability rules so a change to either is caught by both names.
     void testReachabilityRules()
     {
-        std::printf("- L8: reachability (override, W1, 27)\n");
+        std::printf("- reachability (override, unreachable state, 27)\n");
 
         //!< A composite `Session` holding `Step1`, both reacting to the trigger `poke` -- the
         //!< plain hierarchical override, and a legal document. The composite's transition is
@@ -1384,7 +1384,7 @@ namespace
     }
 
     //////////////////////////////////////////////////////////////////////////
-    // Rules allocated 2026-08-09: 38 (a default out of trailing position) and
+    // Rules 38 (a default out of trailing position) and
     // 139 (a condition already named like a generated function).
     //////////////////////////////////////////////////////////////////////////
     void testDefaultOrderAndCallableNames()
@@ -1907,12 +1907,12 @@ namespace
         }
     }
 
-    //!< L7 Part 1: a narrowing is a warning, a mismatch stays an error. The two are one rule with
+    //!< A narrowing is a warning, a mismatch stays an error. The two are one rule with
     //!< two verdicts -- the author may have meant the narrowing and the generator casts it, so an
     //!< error there would block a document that builds.
     void testNarrowingIsAWarning()
     {
-        std::printf("- L7: narrowing warns, mismatch errors (rules 13/17)\n");
+        std::printf("- narrowing warns, mismatch errors (rules 13/17)\n");
 
         {   // uint32 -> uint16 parameter: one warning, filed under the offset id, no error.
             StateMachineData doc;
@@ -2074,7 +2074,7 @@ namespace
 
 namespace
 {
-    // A reachable Normal state that has an outgoing transition, so it draws no W1/W2 itself.
+    // A reachable Normal state that has an outgoing transition, so it draws no an unreachable-state warning itself.
     SMStateEntry* addReachedState(StateMachineData& doc, SMStateEntry* start, const QString& name, const QString& trigger)
     {
         SMStateEntry* st = doc.getStates().createState(name, eKind::Normal);
@@ -2088,7 +2088,7 @@ namespace
     {
         std::printf("- warnings (10.2 rules 1-11)\n");
 
-        {   // W1: an unreachable Normal state; negative once a transition targets it.
+        {   // Unreachable state: an unreachable Normal state; negative once a transition targets it.
             StateMachineData doc;
             SMStateEntry* s = addStart(doc);
             doc.getStates().createState("Lost", eKind::Normal);
@@ -2098,7 +2098,7 @@ namespace
             s->getTransitions().createTransition(eStim::Trigger, "go", stateId(doc, "Lost"));
             CHECK(countWarn(SMValidator::validate(doc), 1) == 0);
         }
-        {   // W1 negative: a History marker owns no transition and is entered only by a transition
+        {   // Unreachable state negative: a History marker owns no transition and is entered only by a transition
             // coming from outside its level, so its own level never targets it and it is not orphaned.
             StateMachineData doc;
             SMStateEntry* s = addStart(doc);
@@ -2117,7 +2117,7 @@ namespace
             held->getTransitions().createTransition(eStim::Trigger, "resume", marker->getId());
             CHECK(countWarn(SMValidator::validate(doc), 1) == 0);
         }
-        {   // W2: a reachable Normal state with no outgoing transition; negative once it has one.
+        {   // a reachable Normal state with no outgoing transition; negative once it has one.
             StateMachineData doc;
             SMStateEntry* s = addStart(doc);
             SMStateEntry* work = addReachedState(doc, s, "Work", "go");
@@ -2127,7 +2127,7 @@ namespace
             work->getTransitions().createTransition(eStim::Trigger, "back", stateId(doc, "Idle"));
             CHECK(countWarn(SMValidator::validate(doc), 2) == 0);
         }
-        {   // W2 negative: a substate with no transition of its own is not trapped, because the
+        {   // Negative: a substate with no transition of its own is not trapped, because the
             // composite around it reacts to a stimulus and takes the whole subtree with it.
             StateMachineData doc;
             SMStateEntry* s = addStart(doc);
@@ -2142,7 +2142,7 @@ namespace
             outer->getTransitions().createTransition(eStim::Trigger, "back", stateId(doc, "Idle"));
             CHECK(countWarn(SMValidator::validate(doc), 2) == 0);
         }
-        {   // W2: an internal transition reacts and stays, so a state that owns nothing else is
+        {   // an internal transition reacts and stays, so a state that owns nothing else is
             // still a state the machine cannot leave.
             StateMachineData doc;
             SMStateEntry* s = addStart(doc);
@@ -2151,7 +2151,7 @@ namespace
             work->getTransitions().createTransition(eStim::Trigger, "tick", 0, eTrans::Internal);
             CHECK(hasWarn(SMValidator::validate(doc), 2));
         }
-        {   // W3: a transition shadowed by an earlier unconditional one on the same stimulus.
+        {   // a transition shadowed by an earlier unconditional one on the same stimulus.
             StateMachineData doc;
             SMStateEntry* s = addStart(doc);
             doc.getMethods().createMethod("go", NEMethod::SmTrigger);
@@ -2159,7 +2159,7 @@ namespace
             s->getTransitions().createTransition(eStim::Trigger, "go", stateId(doc, "Idle"));
             CHECK(hasWarn(SMValidator::validate(doc), 3));
         }
-        {   // Negative W3: the first transition carries a condition, so it does not shadow.
+        {   // Negative: the first transition carries a condition, so it does not shadow.
             StateMachineData doc;
             SMStateEntry* s = addStart(doc);
             doc.getMethods().createMethod("go", NEMethod::SmTrigger);
@@ -2169,7 +2169,7 @@ namespace
             s->getTransitions().createTransition(eStim::Trigger, "go", stateId(doc, "Idle"));
             CHECK(countWarn(SMValidator::validate(doc), 3) == 0);
         }
-        {   // W4: a declared constant that is never referenced. Data that nothing reads yet is
+        {   // a declared constant that is never referenced. Data that nothing reads yet is
             // legitimate at any point in a design, so it is reported as information, never a warning.
             StateMachineData doc;
             addStart(doc);
@@ -2177,7 +2177,7 @@ namespace
             CHECK(hasInfo(SMValidator::validate(doc), DocRules::RULE_UNREFERENCED));
             CHECK(infoSeverityIs(SMValidator::validate(doc), DocRules::RULE_UNREFERENCED, SMIssue::eSeverity::Info));
         }
-        {   // W4 severity, the other half: an unused ACTION is behaviour wired to nothing, and stays
+        {   // Severity, the other half: an unused ACTION is behaviour wired to nothing, and stays
             // a warning. One rule number, two severities, decided by the kind of the declaration.
             StateMachineData doc;
             addStart(doc);
@@ -2185,7 +2185,7 @@ namespace
             CHECK(hasWarn(SMValidator::validate(doc), DocRules::RULE_UNREFERENCED));
             CHECK(warnSeverityIs(SMValidator::validate(doc), DocRules::RULE_UNREFERENCED, SMIssue::eSeverity::Warning));
         }
-        {   // Negative W4, the guard path: a canonical guard binds by symbol ID, not by name, so a
+        {   // Negative, the guard path: a canonical guard binds by symbol ID, not by name, so a
             // usage scan that only walked the legacy condition rows called this attribute unused.
             StateMachineData doc;
             SMStateEntry* s = addStart(doc);
@@ -2221,7 +2221,7 @@ namespace
             tr->getGuard().setTree(SMGuardNode::makeVerbatim(SMGuardNode::eKind::Lit, "PowerState::On"));
             CHECK(countWarn(SMValidator::validate(doc), 4) == 0);
         }
-        {   // Negative W4: the constant is referenced by an AttributeSet.
+        {   // Negative: the constant is referenced by an AttributeSet.
             StateMachineData doc;
             SMStateEntry* s = addStart(doc);
             doc.getConstants().createConstant("Used")->setType("int32");
@@ -2231,7 +2231,7 @@ namespace
             set->setSource(eSource::Constant); set->setValue("Used");
             CHECK(countWarn(SMValidator::validate(doc), 4) == 0);
         }
-        {   // W5: an event sent but never reacted to; negative once a transition reacts.
+        {   // an event sent but never reacted to; negative once a transition reacts.
             StateMachineData doc;
             SMStateEntry* s = addStart(doc);
             doc.getEvents().createEvent("ping");
@@ -2241,7 +2241,7 @@ namespace
             s->getTransitions().createTransition(eStim::Event, "ping", 0u, eTrans::Internal);
             CHECK(countWarn(SMValidator::validate(doc), 5) == 0);
         }
-        {   // W6: a timer reacted to but never started; negative once a TimerStart appears.
+        {   // a timer reacted to but never started; negative once a TimerStart appears.
             StateMachineData doc;
             SMStateEntry* s = addStart(doc);
             doc.getTimers().createTimer("tick");
@@ -2251,7 +2251,7 @@ namespace
             s->getEntryList().addOperation(new SMTimerStart(0, "tick"));
             CHECK(countWarn(SMValidator::validate(doc), 6) == 0);
         }
-        {   // W7: an empty internal transition; negative once it carries an operation.
+        {   // an empty internal transition; negative once it carries an operation.
             StateMachineData doc;
             SMStateEntry* s = addStart(doc);
             doc.getTimers().createTimer("tick");
@@ -2289,7 +2289,7 @@ namespace
             doc.getAttributes().createAttribute("idle")->setType("int32");
             CHECK(countWarn(SMValidator::validate(doc), 4) == 0);
         }
-        {   // W9: a comparison of two design-time constants; negative once one side is live.
+        {   // a comparison of two design-time constants; negative once one side is live.
             StateMachineData doc;
             SMStateEntry* s = addStart(doc);
             doc.getMethods().createMethod("go", NEMethod::SmTrigger);
@@ -2304,7 +2304,7 @@ namespace
             row->setLhsKind(eSource::Attribute); row->setLhs("x");
             CHECK(countWarn(SMValidator::validate(doc), 9) == 0);
         }
-        {   // W10: history on a composite nothing re-enters. A transition out of the Start state
+        {   // History on a composite nothing re-enters. A transition out of the Start state
             // is the one-and-only entry, so it does not silence the warning; a transition from an
             // ordinary sibling does, because the machine can come back that way.
             StateMachineData doc;
@@ -2323,7 +2323,7 @@ namespace
             pause->getTransitions().createTransition(eStim::Trigger, "go", stateId(doc, "Comp"));
             CHECK(countWarn(SMValidator::validate(doc), 10) == 0);
         }
-        {   // W10 negative: a self-transition re-enters the composite through its own history.
+        {   // Negative: a self-transition re-enters the composite through its own history.
             StateMachineData doc;
             SMStateEntry* start = addStart(doc);
             SMStateEntry* comp = doc.getStates().createState("Comp", eKind::Normal);
@@ -2334,14 +2334,14 @@ namespace
             comp->getTransitions().createTransition(eStim::Trigger, "go", stateId(doc, "Comp"));
             CHECK(countWarn(SMValidator::validate(doc), 10) == 0);
         }
-        {   // W10 does not fire on a composite without history, however it is reached.
+        {   // The warning does not fire on a composite without history, however it is reached.
             StateMachineData doc;
             addStart(doc);
             SMStateEntry* comp = doc.getStates().createState("Comp", eKind::Normal);
             comp->getOrCreateNestedStates()->createState("Inner", eKind::Start);
             CHECK(countWarn(SMValidator::validate(doc), 10) == 0);
         }
-        {   // W14: a declaration the generator has no comment for. Information and never a
+        {   // A declaration the generator has no comment for. Information and never a
             // warning: an undescribed element is legal, it just generates uncommented code.
             StateMachineData doc;
             addStart(doc);
@@ -2358,7 +2358,7 @@ namespace
             action->getElements()[0].setDescription("How many");
             CHECK(countInfo(SMValidator::validate(doc), 14) == 0);
         }
-        {   // W8: an operation on a nested Final under a composite that raises OnFinal. The
+        {   // an operation on a nested Final under a composite that raises OnFinal. The
             // operation runs as the Final is entered and the composite is left only later,
             // when the queued event is dispatched. Empty Final, no finding.
             StateMachineData doc;
@@ -2376,7 +2376,7 @@ namespace
             CHECK(hasWarn(SMValidator::validate(doc), DocRules::RULE_FINAL_ENTRY_ORDER));
             CHECK(warnSeverityIs(SMValidator::validate(doc), DocRules::RULE_FINAL_ENTRY_ORDER, SMIssue::eSeverity::Warning));
         }
-        {   // W8 negative: no OnFinal on the composite, so nothing reports the level as
+        {   // Negative: no OnFinal on the composite, so nothing reports the level as
             // finished and there is no later transition to move the operation to.
             StateMachineData doc;
             addStart(doc);
@@ -2387,7 +2387,7 @@ namespace
             inner->createState("Over", eKind::Final)->getEntryList().addOperation(new SMActionCall(0, "report"));
             CHECK(countWarn(SMValidator::validate(doc), DocRules::RULE_FINAL_ENTRY_ORDER) == 0);
         }
-        {   // W8 negative: a Final of the root level ends the whole machine. It has no composite
+        {   // Negative: a Final of the root level ends the whole machine. It has no composite
             // around it, so its EntryList is the only place an operation can go.
             StateMachineData doc;
             addStart(doc);
@@ -2417,7 +2417,7 @@ namespace
 }
 
 //////////////////////////////////////////////////////////////////////////
-// Pseudo-state and per-kind name space (reported 2026-07-26)
+// Pseudo-state and per-kind name space
 //////////////////////////////////////////////////////////////////////////
 
 namespace
@@ -2876,7 +2876,7 @@ namespace
             }
         }
 
-        {   // L7 Part 2: an imported document is validated when it is OPENED, not through its host.
+        {   // An imported document is validated when it is OPENED, not through its host.
             // Its Start goes nowhere, which is rule 27 -- a real error, in that document, on an
             // element only that document contains.
             {

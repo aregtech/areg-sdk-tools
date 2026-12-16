@@ -10,16 +10,16 @@
  *  with this distribution or contact us at info[at]areg.tech.
  *
  *  \copyright   (c) 2023-2026 Aregtech (Artak Avetyan).
- *  \file        tests/sm/SML4ProofTests.cpp
+ *  \file        tests/sm/SMInternalTransitionShots.cpp
  *  \ingroup     Lusan - GUI Tool for Areg SDK
  *  \author      Artak Avetyan
- *  \brief       Task L4 acceptance: opens the converted TrafficLight document, edits the internal
- *               transition of TRAFFIC_LIGHT_RED through BOTH routes the task asks for -- the state
+ *  \brief       Internal transition shots: opens the converted TrafficLight document, edits the
+ *               internal transition of TRAFFIC_LIGHT_RED through both routes -- the state
  *               page's new Internal tab, and the `on <stimulus>` row inside the state box -- saves,
  *               reloads, and proves each change survived. Runs on the REAL platform plugin (not
  *               offscreen) so the grabbed PNGs carry real text beside the glyphs.
  *
- *               Usage: lusan_sm_l4_proof <TrafficLight.fsml> <output directory>
+ *               Usage: lusan_sm_internal_transition_shots <TrafficLight.fsml> <output directory>
  *               The document is COPIED into the output directory and the copy is what is edited,
  *               so the source tree is never written to.
  *
@@ -305,7 +305,7 @@ int main(int argc, char* argv[])
 {
     if (argc < 2)
     {
-        std::printf("usage: lusan_sm_l4_proof <TrafficLight.fsml> [output directory]\n");
+        std::printf("usage: lusan_sm_internal_transition_shots <TrafficLight.fsml> [output directory]\n");
         return 2;
     }
 
@@ -404,11 +404,11 @@ int main(int argc, char* argv[])
             check(sawEntry && sawExit, "the entry and exit bands still wear their own marks");
         }
 
-        grabGlyphSheet("l4-00-glyph-vocabulary");
-        grab(design, "l4-01-designer");
+        grabGlyphSheet("00-glyph-vocabulary");
+        grab(design, "01-designer");
         if (box != nullptr)
         {
-            grabBox(design.getScene(), *box, "l4-01-state-box");
+            grabBox(design.getScene(), *box, "01-state-box");
         }
 
         // Defect 3: the Internal tab, where the author is already looking.
@@ -445,7 +445,7 @@ int main(int argc, char* argv[])
 
         check(panel->internalEditor()->stimulusCombo()->isVisibleTo(panel), "the stimulus row stays visible");
 
-        grab(design, "l4-02-internal-tab");
+        grab(design, "02-internal-tab");
 
         SMOperationsEditor* ops = panel->internalEditor()->operations();
         check(ops != nullptr, "its Actions section is bound to that transition");
@@ -458,7 +458,7 @@ int main(int argc, char* argv[])
                        , before.toLocal8Bit().constData(), firstAction.toLocal8Bit().constData());
         }
 
-        grab(design, "l4-03-internal-tab-edited");
+        grab(design, "03-internal-tab-edited");
 
         // The canvas context menu opens the SAME editor in a dialog, beside `Enter Actions...` and
         // `Exit Actions...`, and it is offered wherever those are -- including a right-click on the
@@ -473,7 +473,7 @@ int main(int argc, char* argv[])
                  , "opened on the transition it was asked for");
             check((dialog.editor() != nullptr) && (dialog.editor()->count() == 1)
                  , "offering the same one transition the tab offers");
-            grab(dialog, "l4-03b-internal-dialog");
+            grab(dialog, "03b-internal-dialog");
         }
 
         check(model.saveToFile(work), "the document saves");
@@ -558,7 +558,7 @@ int main(int argc, char* argv[])
             check(panel->internalEditor()->currentTransition() == internalId, "on the transition the row stands for");
         }
 
-        grab(design, "l4-04-row-opened-internal-tab");
+        grab(design, "04-row-opened-internal-tab");
 
         SMOperationsEditor* ops = panel->internalEditor()->operations();
         const QString before = actionOf(internalOf(red));
@@ -571,8 +571,8 @@ int main(int argc, char* argv[])
                        , before.toLocal8Bit().constData(), secondAction.toLocal8Bit().constData());
         }
 
-        grab(design, "l4-05-row-route-edited");
-        grabBox(design.getScene(), *box, "l4-05-state-box-edited");
+        grab(design, "05-row-route-edited");
+        grabBox(design.getScene(), *box, "05-state-box-edited");
         check(model.saveToFile(work), "the document saves again");
     }
 
@@ -591,11 +591,11 @@ int main(int argc, char* argv[])
         design.getSceneManager().navigateTo(levelId);
         reloaded.getSelectionModel().setSelection(QList<uint32_t>{ red->getId() });
         QApplication::processEvents();
-        grab(design, "l4-06-reloaded");
+        grab(design, "06-reloaded");
         SMStateItem* reloadedBox = dynamic_cast<SMStateItem*>(design.getScene().findCanvasItem(red->getId()));
         if (reloadedBox != nullptr)
         {
-            grabBox(design.getScene(), *reloadedBox, "l4-06-state-box-reloaded");
+            grabBox(design.getScene(), *reloadedBox, "06-state-box-reloaded");
         }
     }
 
@@ -643,7 +643,7 @@ int main(int argc, char* argv[])
             {
                 inner->setCurrentIndex(page);
                 QApplication::processEvents();
-                grab(panel, QStringLiteral("l4-10-internal-%1-s%2").arg(tag).arg(page).toLatin1().constData());
+                grab(panel, QStringLiteral("10-internal-%1-s%2").arg(tag).arg(page).toLatin1().constData());
 
                 // Whichever editor is open, the picker, the stimulus row and BOTH tabs stay on
                 // screen. A control pushed off the bottom is one the author cannot get back to
@@ -823,7 +823,7 @@ int main(int argc, char* argv[])
         check(QSet<QString>(painted.begin(), painted.end()).size() == painted.size(), "no two box rows read alike either");
         const QString wasFirst = painted.isEmpty() ? QString() : painted.at(0);
 
-        grab(design, "l4-11-three-internals");
+        grab(design, "11-three-internals");
 
         // Adding from OUTSIDE this tab -- the canvas action, the Design menu, the toolbar -- must
         // select the new transition too. It used to leave the previous row active, so the thing the
@@ -932,7 +932,7 @@ int main(int argc, char* argv[])
         check((repainted.size() == 3) && (repainted.at(1) == expectSecond)
              , "the state box renumbered itself without being asked");
 
-        grab(design, "l4-12-after-reorder");
+        grab(design, "12-after-reorder");
 
         // ---- undo ----------------------------------------------------------
         model.getUndoStack().undo();
@@ -1027,7 +1027,7 @@ int main(int argc, char* argv[])
             }
         }
 
-        grab(design, "l4-13-internal-mapping");
+        grab(design, "13-internal-mapping");
     }
 
     std::printf("Checks: %d, Failures: %d\n", gChecks, gFailures);

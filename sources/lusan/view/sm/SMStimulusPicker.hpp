@@ -57,7 +57,7 @@ namespace SMStimulusPicker
      *          it is comes from the row's mark, never from a synthesized handler name --
      *          `on_event_<name>` / `on_timer_<name>` invented a method signature that is the code
      *          generator's to choose, not Lusan's, and it did not match what the transition then
-     *          showed on the canvas (issue #543).
+     *          showed on the canvas.
      **/
     QString displayLabel(SMTransitionEntry::eStimulusKind kind, const QString& name);
 

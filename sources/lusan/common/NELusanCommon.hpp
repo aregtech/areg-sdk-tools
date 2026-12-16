@@ -61,11 +61,6 @@ namespace NELusanCommon
     extern const QString    ORGANIZATION;
 
     /**
-     * \brief   The application version.
-     **/
-    extern const QString    VERSION;
-
-    /**
      * \brief   The options file name.
      **/
     extern const QString    OPTIONS;

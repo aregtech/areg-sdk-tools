@@ -42,7 +42,7 @@ NaviDesignPanel::NaviDesignPanel(NaviDesignPanel::eKind kind, MdiMainWindow* wnd
     mLayout->setContentsMargins(0, 0, 0, 0);
     mLayout->setSpacing(0);
 
-    // Starts empty until bound to an active Design page (issue #516).
+    // Starts empty until bound to an active Design page.
     showPlaceholder();
 }
 

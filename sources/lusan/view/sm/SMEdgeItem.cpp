@@ -2301,7 +2301,7 @@ void SMEdgeItem::mouseReleaseEvent(QGraphicsSceneMouseEvent* event)
                 commitGeometry(translate("Move endpoint"));
 
                 // Keep this endpoint the active one so the arrow keys go on moving it along the
-                // border without a re-grab (issue #532 -- "then with the keys the user may move it").
+                // border without a re-grab.
                 setActiveEnd(drag == eDrag::End ? 2 : 1);
             }
             else

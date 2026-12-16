@@ -13,7 +13,7 @@
  *  \file        tests/sm/SMArgMapTableTests.cpp
  *  \ingroup     Lusan - GUI Tool for Areg SDK
  *  \author      Artak Avetyan
- *  \brief       SM-22 parameter-mapping editor: source kinds, compatibility + widening,
+ *  \brief       Parameter-mapping editor: source kinds, compatibility + widening,
  *               resolution order, and undoable byte-exact round-trip -- driven offscreen
  *               through the real SMArgMapTable widget over an operation argument sink.
  *
@@ -254,7 +254,7 @@ int main(int argc, char* argv[])
 
     check(ed.rowCount() == 3, "one row per declared parameter");
 
-    // --- AC1: every legal source kind selectable; illegal (Param off-scope) absent. ---
+    // --- Every legal source kind selectable; illegal (Param off-scope) absent. ---
     const QSet<int> kinds = sourceKinds(ed, 0);
     check(kinds.contains(static_cast<int>(eSource::Value)),      "Value kind offered");
     check(kinds.contains(static_cast<int>(eSource::Param)),      "Param kind offered in transition scope");
@@ -268,14 +268,14 @@ int main(int argc, char* argv[])
         SMArgMapTable entryScope(model);
         entryScope.bind(0u, /*allowParam*/ false, &sink, signature());
         check(sourceKinds(entryScope, 0).contains(static_cast<int>(eSource::Param)) == false,
-              "Param kind absent outside transition scope (spec 6.8 scope rule)");
+              "Param kind absent outside transition scope (scope rule)");
     }
 
-    // --- AC3: resolution order reflected -- unmapped defaulted shows its default, else required. ---
+    // --- Resolution order reflected -- unmapped defaulted shows its default, else required. ---
     checkEq(ed.statusLabel(0)->text(), QStringLiteral("required"),        "non-defaulted unmapped parameter flagged required");
     checkEq(ed.statusLabel(1)->text(), QStringLiteral("default: false"),  "defaulted unmapped parameter shows its default");
 
-    // --- AC2: compatibility filtering + visible widening. ---
+    // --- Compatibility filtering + visible widening. ---
     // The Attribute dropdown offers what the target type has a conversion from, and nothing else.
     // IsNight:bool is offered because C++ converts bool to a number without asking -- the row then
     // marks it as narrowing. Label:String has no conversion at all and stays out.
@@ -306,7 +306,7 @@ int main(int argc, char* argv[])
     check(argByName(call->getArguments(), QStringLiteral("urgent")) == nullptr, "an unmapped parameter has no stored argument");
     checkEq(ed.statusLabel(1)->text(), QStringLiteral("default: false"), "an unmapped defaulted parameter shows its default");
 
-    // --- AC4: undoable + byte-exact round-trip (including an Expression cell). ---
+    // --- Undoable + byte-exact round-trip (including an Expression cell). ---
     // note : String  <- Expression (verbatim C++, stored byte-exact).
     const QString verbatim = QStringLiteral("QString::number(count) + \" waiting /*note*/\"");
     selectSource(ed, 2, eSource::Expression);
@@ -362,7 +362,7 @@ int main(int argc, char* argv[])
     }
 
     // ---------------------------------------------------------------------------------
-    // SM-21-01: the same widget in its Compact (Actions) shape, over a bare stub sink --
+    // The same widget in its Compact (Actions) shape, over a bare stub sink --
     // it projects rows and commits through IArgSink only, owning no argument state.
     // ---------------------------------------------------------------------------------
     StubSink       stub;
@@ -421,7 +421,7 @@ int main(int argc, char* argv[])
         check(stub.argFor(QStringLiteral("waiting")) == nullptr, "Compact: emptying a field unmaps the slot");
     }
 
-    // Esc reverts the field to its pre-edit value and commits NOTHING (spec 6, item 13).
+    // Esc reverts the field to its pre-edit value and commits NOTHING.
     {
         QComboBox* combo = compactCombo(compact, 2);
         combo->setEditText(QStringLiteral("keep me"));
@@ -459,7 +459,7 @@ int main(int argc, char* argv[])
     }
 
     // ---------------------------------------------------------------------------------
-    // The MERGED cell (2026-07-22): the Actions rows are Compact again -- one editable combo
+    // The MERGED cell: the Actions rows are Compact again -- one editable combo
     // per formal, because a parameter is bound to a source OR to a typed value, never both.
     // It lists only what exists, in one fixed order, and carries at most ONE custom value.
     // ---------------------------------------------------------------------------------
@@ -559,7 +559,7 @@ int main(int argc, char* argv[])
         }
     }
 
-    // Width (hazard 12.4): no signature length may widen the dock that hosts the table.
+    // Width: no signature length may widen the dock that hosts the table.
     check(compact.minimumSizeHint().width() == 0, "Compact: minimumSizeHint width is 0");
     check(ed.minimumSizeHint().width() == 0,      "Detailed: minimumSizeHint width is 0");
     {
@@ -572,8 +572,8 @@ int main(int argc, char* argv[])
     }
 
     // ---------------------------------------------------------------------------------
-    // SM-23: the Actions rows ARE the shared Detailed widget, restricted to the four
-    // D-SOURCES kinds (literal / param / attribute / constant) -- the condition and the
+    // The Actions rows ARE the shared Detailed widget, restricted to the four
+    // value kinds (literal / param / attribute / constant) -- the condition and the
     // verbatim-C++ kinds stay Conditions-only, so the two tabs read the same at the row.
     // ---------------------------------------------------------------------------------
     {
@@ -587,10 +587,10 @@ int main(int argc, char* argv[])
         check(ak.contains(static_cast<int>(eSource::Value)),          "Actions: literal offered");
         check(ak.contains(static_cast<int>(eSource::Param)),          "Actions: Param offered in transition scope");
         check(ak.contains(static_cast<int>(eSource::Attribute)),      "Actions: Attribute offered");
-        check(ak.contains(static_cast<int>(eSource::Constant)),       "Actions: Constant now offered (SM-23 source parity)");
+        check(ak.contains(static_cast<int>(eSource::Constant)),       "Actions: Constant now offered");
         check(ak.contains(static_cast<int>(eSource::Condition))  == false, "Actions: Condition NOT offered (Conditions-only)");
         check(ak.contains(static_cast<int>(eSource::Expression)) == false, "Actions: verbatim C++ NOT offered (Conditions-only)");
-        check(ak.size() == 4, "Actions: exactly the four D-SOURCES kinds are offered");
+        check(ak.size() == 4, "Actions: exactly the four value kinds are offered");
 
         SMArgMapTable entryScope(model);
         entryScope.setRowStyle(SMArgMapTable::eRowStyle::Detailed);
@@ -600,7 +600,7 @@ int main(int argc, char* argv[])
               "Actions: an entry/exit scope still hides the Param source");
     }
 
-    // --- SM-23 (D-ORPHAN): a stored mapping whose formal was removed renders as a red orphan
+    // --- A stored mapping whose formal was removed renders as a red orphan
     //     row that keeps its value until a remove quick-fix clears it. ---
     {
         StubSink s2;
@@ -630,7 +630,7 @@ int main(int argc, char* argv[])
         }
     }
 
-    // --- SM-23 (D-ORPHAN-CANVAS): the canvas warning severity follows the mapping -- a required
+    // --- The canvas warning severity follows the mapping -- a required
     //     argument left unmapped, or an orphan argument, warns; a fully-mapped call is clean. ---
     {
         StateMachineData d2;

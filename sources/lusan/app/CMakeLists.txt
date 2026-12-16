@@ -1,5 +1,6 @@
 list(APPEND LUSAN_SRC
     ${LUSAN}/app/LusanApplication.cpp
+    ${LUSAN}/app/NEAppEdition.cpp
     ${LUSAN}/app/NEAppThemes.cpp
     ${LUSAN}/app/main.cpp
 )

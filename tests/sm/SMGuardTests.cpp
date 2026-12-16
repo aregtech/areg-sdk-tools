@@ -13,7 +13,7 @@
  *  \file        tests/sm/SMGuardTests.cpp
  *  \ingroup     Lusan - GUI Tool for Areg SDK
  *  \author      Artak Avetyan
- *  \brief       SM-21 (U1) unit tests: the deterministic guard core -- parser resolution,
+ *  \brief       Unit tests of the deterministic guard core -- parser resolution,
  *               render round-trip, rename-by-ID, drafts, XML round-trip, codegen preview,
  *               undoable commands and the legacy read-shim. Self-contained (no framework).
  *
@@ -156,12 +156,12 @@ namespace
 }
 
 //////////////////////////////////////////////////////////////////////////
-// Parser resolution (acceptance 16, 18)
+// Parser resolution
 //////////////////////////////////////////////////////////////////////////
 
 static void testParserResolution()
 {
-    std::printf("[U1] parser resolution: bare/call forms, IDs, comparisons\n");
+    std::printf("parser resolution: bare/call forms, IDs, comparisons\n");
 
     StateMachineData data;
     const uint32_t tid = buildDoc(data);
@@ -174,7 +174,7 @@ static void testParserResolution()
     check((root != nullptr) && (root->getKind() == eKind::And) && (root->getCount() == 3), "root is a 3-child And");
     if ((root != nullptr) && (root->getCount() == 3))
     {
-        // Only IDs are stored (acceptance 16): the Attr node's id equals the declaration's id.
+        // Only IDs are stored: the Attr node's id equals the declaration's id.
         const uint32_t walkId = SMGuardSymbols::attributeId(data, QStringLiteral("WalkRequested"));
         check(root->childAt(0)->getKind() == eKind::Attr, "child 0 is Attr");
         check(root->childAt(0)->getSymbolId() == walkId, "Attr node carries the attribute's document ID");
@@ -196,12 +196,12 @@ static void testParserResolution()
     }
     delete root;
 
-    // SM-536: a bare name that resolves to no defined parameter/attribute/constant is UNDEFINED --
+    // A bare name that resolves to no defined parameter/attribute/constant is UNDEFINED --
     // an error, not silent raw C++. Attributes/parameters/constants are typed data objects that must
-    // be declared; only the explicit "raw code" mode (allowRaw) accepts unvalidated C++. (This
-    // supersedes the earlier D-RAW rule that a bare unknown name was raw by default.)
+    // be declared; only the explicit "raw code" mode (allowRaw) accepts unvalidated C++. (A bare
+    // unknown name used to be read as raw code.)
     SMGuardParser::Result bare = SMGuardParser::parse(data, tid, QStringLiteral("WalkRequsted && count > 2"));
-    check(bare.hasError(), "an unmarked unknown identifier is an error, not raw (SM-536)");
+    check(bare.hasError(), "an unmarked unknown identifier is an error, not raw");
     delete bare.tree;
 
     // The same text under the explicit "raw code" opt-in (allowRaw) is accepted without error: the
@@ -210,7 +210,7 @@ static void testParserResolution()
     check(bareRaw.hasError() == false, "the same bare name under explicit raw mode carries no error");
     delete bareRaw.tree;
 
-    // An EXPLICIT kind that does not resolve IS an error -- the user stated the kind (contrast D-RAW).
+    // An EXPLICIT kind that does not resolve IS an error -- the user stated the kind.
     SMGuardParser::Result explicitBad = SMGuardParser::parse(data, tid, QStringLiteral("#attr:WalkRequsted && count > 2"));
     check(explicitBad.hasError(), "an explicit #attr:typo is an error (a stated kind must resolve)");
     delete explicitBad.tree;
@@ -228,7 +228,7 @@ static void testParserResolution()
 
 static void testConditionWeight()
 {
-    std::printf("[U1] guard resolution weight: param > condition > attribute > constant\n");
+    std::printf("guard resolution weight: param > condition > attribute > constant\n");
 
     StateMachineData data;
     const uint32_t tid = buildDoc(data);
@@ -268,7 +268,7 @@ static void testConditionWeight()
 
 static void testParamVsCall()
 {
-    std::printf("[U1] param vs param() disambiguation + shadowing warning (acceptance 18)\n");
+    std::printf("param vs param() disambiguation + shadowing warning\n");
 
     StateMachineData data;
     const uint32_t tid = buildDoc(data);
@@ -306,7 +306,7 @@ static void testParamVsCall()
 }
 
 //////////////////////////////////////////////////////////////////////////
-// SM-21-03: the @kind:name grammar (typed == clicked), D-NOSET, named/mixed args
+// The @kind:name grammar (typed == clicked), no setter in a guard, named/mixed args
 //////////////////////////////////////////////////////////////////////////
 
 //!< Parses \p text and returns the resolved tree (caller owns), or nullptr when unresolved.
@@ -319,12 +319,12 @@ static SMGuardNode* parseOk(StateMachineData& data, uint32_t tid, const QString&
 
 static void testKindGrammar()
 {
-    std::printf("[SM-21-03] @kind:name grammar: typed == clicked, prefixes, D-NOSET\n");
+    std::printf("@kind:name grammar: typed == clicked, prefixes, no setter\n");
 
     StateMachineData data;
     const uint32_t tid = buildDoc(data);
 
-    // Typed (explicit @kind:) and clicked/bare forms resolve to IDENTICAL trees (P3).
+    // Typed (explicit @kind:) and clicked/bare forms resolve to IDENTICAL trees.
     {
         SMGuardNode* typed   = parseOk(data, tid, QStringLiteral("#attr:WalkRequested && #cond:HasWaiting(#param:count) && !#attr:IsNightMode"));
         SMGuardNode* clicked = parseOk(data, tid, QStringLiteral("WalkRequested && HasWaiting(count) && !IsNightMode"));
@@ -348,11 +348,11 @@ static void testKindGrammar()
         delete c;
     }
 
-    // SM-536: a bare unknown name is an error (not silent raw); an explicit #param:unknown is also
+    // A bare unknown name is an error (not silent raw); an explicit #param:unknown is also
     // an error. Both must resolve to a defined symbol -- only explicit "raw code" mode opts out.
     {
         SMGuardParser::Result raw = SMGuardParser::parse(data, tid, QStringLiteral("nonesuch"));
-        check(raw.hasError(), "bare unknown is an error, not raw (SM-536)");
+        check(raw.hasError(), "bare unknown is an error, not raw");
         delete raw.tree;
         SMGuardParser::Result bad = SMGuardParser::parse(data, tid, QStringLiteral("#param:nonesuch"));
         check(bad.hasError(), "#param:unknown is an error (explicit kind must resolve)");
@@ -362,7 +362,7 @@ static void testKindGrammar()
         delete badArg.tree;
     }
 
-    // D-NOSET: '=' in a guard is flagged (warning) and parsed as '==', never a setter.
+    // '=' in a guard is flagged (warning) and parsed as '==', never a setter.
     {
         SMGuardParser::Result eq = SMGuardParser::parse(data, tid, QStringLiteral("#attr:WalkRequested = #const:MIN_WAITING"));
         bool warned = false;
@@ -370,12 +370,12 @@ static void testKindGrammar()
         {
             if ((d.severity == SMGuardParser::eSeverity::Warning) && d.message.contains(QStringLiteral("=="))) { warned = true; }
         }
-        check(warned, "D-NOSET: '=' raises a 'did you mean ==' warning");
+        check(warned, "'=' raises a 'did you mean ==' warning");
         check((eq.tree != nullptr) && (eq.tree->getKind() == eKind::Cmp) && (eq.tree->getOp() == SMGuardNode::eCmpOp::Eq), "'=' is parsed as an equality comparison, not a setter");
         delete eq.tree;
     }
 
-    // Collision (D-REVEAL substrate): a param and an attribute share a name -> render emits the
+    // Collision: a param and an attribute share a name -> render emits the
     // disambiguating @kind: prefix so the tree round-trips (parse(render(tree)) == tree).
     {
         data.getAttributes().createAttribute(QStringLiteral("value"));
@@ -396,7 +396,7 @@ static void testKindGrammar()
 
 static void testCallArgGrammar()
 {
-    std::printf("[SM-21-03] call args: positional, named (#arg:), Python mixed rule (D-MIXED)\n");
+    std::printf("call args: positional, named (#arg:), Python mixed rule\n");
 
     StateMachineData data;
     const uint32_t tid = buildDoc(data);
@@ -445,7 +445,7 @@ static void testCallArgGrammar()
         delete t;
     }
 
-    // D-MIXED: a positional AFTER a named argument is a syntax error with the exact diagnostic.
+    // A positional AFTER a named argument is a syntax error with the exact diagnostic.
     {
         SMGuardParser::Result r = SMGuardParser::parse(data, tid, QStringLiteral("check3(#arg:p1 = count, 9)"));
         check(r.resolved() == false, "positional after named does not resolve");
@@ -458,7 +458,7 @@ static void testCallArgGrammar()
         delete r.tree;
     }
 
-    // Interior ghost (12.8 / D-GHOST): a value mapped after a hole renders NAMED and the tree
+    // Interior ghost: a value mapped after a hole renders NAMED and the tree
     // round-trips through the canonical text -- the ghost is display-only, never in the text.
     {
         SMGuardNode* t = parseOk(data, tid, QStringLiteral("check3(count, #arg:p3 = 9)"));
@@ -482,7 +482,7 @@ static void testCallArgGrammar()
 
 static void testRenderChips()
 {
-    std::printf("[SM-21-03] render chips: kinds/names, D-REVEAL collision reveal\n");
+    std::printf("render chips: kinds/names, collision reveal\n");
 
     StateMachineData data;
     const uint32_t tid = buildDoc(data);
@@ -517,7 +517,7 @@ static void testRenderChips()
         delete t;
     }
 
-    // D-REVEAL: a param and an attribute share the name "value" -> BOTH chips reveal, always.
+    // A param and an attribute share the name "value" -> BOTH chips reveal, always.
     {
         data.getAttributes().createAttribute(QStringLiteral("value"));
         data.getMethods().findMethod(QStringLiteral("RequestWalk"))->addParam(QStringLiteral("value"))->setType(QStringLiteral("uint16"));
@@ -533,7 +533,7 @@ static void testRenderChips()
                 if (c.reveal) { ++revealed; }
                 checkEq(c.name, QStringLiteral("value"), "both chips display the same name");
             }
-            check(revealed == 2, "D-REVEAL: every colliding chip is revealed");
+            check(revealed == 2, "every colliding chip is revealed");
         }
         delete t;
     }
@@ -541,7 +541,7 @@ static void testRenderChips()
 
 static void testInvalidReferenceChips()
 {
-    std::printf("[SM-21-03b] invalid reference chips: broken target keeps its name, typed unknown vs raw\n");
+    std::printf("invalid reference chips: broken target keeps its name, typed unknown vs raw\n");
 
     StateMachineData data;
     const uint32_t tid = buildDoc(data);
@@ -612,7 +612,7 @@ static void testInvalidReferenceChips()
 
 static void testRenderRoundTrip()
 {
-    std::printf("[U1] render round-trip: render(parse(text)) canonical; parse(render(tree))==tree\n");
+    std::printf("render round-trip: render(parse(text)) canonical; parse(render(tree))==tree\n");
 
     StateMachineData data;
     const uint32_t tid = buildDoc(data);
@@ -638,12 +638,12 @@ static void testRenderRoundTrip()
 }
 
 //////////////////////////////////////////////////////////////////////////
-// Rename by ID (acceptance 17)
+// Rename by ID
 //////////////////////////////////////////////////////////////////////////
 
 static void testRenameByID()
 {
-    std::printf("[U1] rename-by-ID: three renames, zero guard edits, re-render changes (acceptance 17)\n");
+    std::printf("rename-by-ID: three renames, zero guard edits, re-render changes\n");
 
     StateMachineData data;
     const uint32_t tid = buildDoc(data);
@@ -689,12 +689,12 @@ static void testRenameByID()
 }
 
 //////////////////////////////////////////////////////////////////////////
-// Codegen preview (acceptance 20)
+// Codegen preview
 //////////////////////////////////////////////////////////////////////////
 
 static void testCodegenPreview()
 {
-    std::printf("[U1] codegen preview: getter/handler()/m<Name>/<FsmData>:: spellings\n");
+    std::printf("codegen preview: getter/handler()/m<Name>/<FsmData>:: spellings\n");
 
     StateMachineData data;
     const uint32_t tid = buildDoc(data);
@@ -714,7 +714,7 @@ static void testCodegenPreview()
     checkEq(SMGuardCodegenPreview::expression(data, tid, *rc.tree), QStringLiteral("count >= <FsmData>::MIN_WAITING"), "constant -> <FsmData>::NAME");
     delete rc.tree;
 
-    // Typed receiver / getter forms are accepted and normalized (D6): same tree, same preview.
+    // Typed receiver / getter forms are accepted and normalized: same tree, same preview.
     SMGuardParser::Result rn = SMGuardParser::parse(data, tid, QStringLiteral("handler().HasWaiting(count) && WalkRequested()"));
     check(rn.resolved(), "typed handler().X and name() getter forms resolve");
     checkEq(SMGuardCodegenPreview::expression(data, tid, *rn.tree),
@@ -727,12 +727,12 @@ static void testCodegenPreview()
 }
 
 //////////////////////////////////////////////////////////////////////////
-// Drafts + XML round-trip (acceptance 16, 21) and byte-stability
+// Drafts + XML round-trip and byte-stability
 //////////////////////////////////////////////////////////////////////////
 
 static void testXmlRoundTrip()
 {
-    std::printf("[U1] guard XML round-trip: ok tree, draft losslessness, byte-stability, <Rendered> ignored on load\n");
+    std::printf("guard XML round-trip: ok tree, draft losslessness, byte-stability, <Rendered> ignored on load\n");
 
     StateMachineData data;
     const uint32_t tid = buildDoc(data);
@@ -757,7 +757,7 @@ static void testXmlRoundTrip()
     check(reread.writeToFile(outB), "resave reloaded document");
     check(readBytes(outA) == readBytes(outB), "guard XML is byte-stable across write/read/write");
 
-    // <Rendered> is ignored on load: strip it by hand, reload, tree/preview identical (acceptance 16).
+    // <Rendered> is ignored on load: strip it by hand, reload, tree/preview identical.
     QByteArray bytes = readBytes(outA);
     const int rs = bytes.indexOf("<Rendered>");
     const int re = bytes.indexOf("</Rendered>");
@@ -776,8 +776,8 @@ static void testXmlRoundTrip()
     }
 
     // Draft losslessness: a STRUCTURALLY unresolved guard saves its raw text and reloads
-    // verbatim (D9). A dangling comparison ('count >' with no right side) is a syntax error,
-    // so it stays a draft even under D-RAW (which only turns unknown identifiers into raw).
+    // verbatim. A dangling comparison ('count >' with no right side) is a syntax error,
+    // so it stays a draft even where unknown identifiers would be read as raw.
     SMGuard draft = SMGuardParser::parseToGuard(data, tid, QStringLiteral("WalkRequsted && count >"));
     check(draft.isDraft(), "structurally unresolved text becomes a draft");
     trans->getGuard() = draft;
@@ -793,12 +793,12 @@ static void testXmlRoundTrip()
 }
 
 //////////////////////////////////////////////////////////////////////////
-// Multi-line layout (R18): breaks + indent survive render and XML, codegen is unaffected
+// Multi-line layout: breaks + indent survive render and XML, codegen is unaffected
 //////////////////////////////////////////////////////////////////////////
 
 static void testMultiLineLayout()
 {
-    std::printf("[U1] multi-line guards: breaks/indent round-trip through render + XML; codegen single-line (R18)\n");
+    std::printf("multi-line guards: breaks/indent round-trip through render + XML; codegen single-line\n");
 
     StateMachineData data;
     const uint32_t tid = buildDoc(data);
@@ -852,7 +852,7 @@ static void testMultiLineLayout()
 
 static void testAdvisoryName()
 {
-    std::printf("[U1] advisory name (R19): written from the id on save, ignored on load, updates on rename\n");
+    std::printf("advisory name: written from the id on save, ignored on load, updates on rename\n");
 
     StateMachineData data;
     const uint32_t tid = buildDoc(data);
@@ -916,7 +916,7 @@ static void testAdvisoryName()
 
 static void testCommands()
 {
-    std::printf("[U1] guard commands: set tree, flip combinator, negate, draft, clear (undo/redo)\n");
+    std::printf("guard commands: set tree, flip combinator, negate, draft, clear (undo/redo)\n");
 
     StateMachineData data;
     DocModelNotifier notifier;
@@ -953,12 +953,12 @@ static void testCommands()
 }
 
 //////////////////////////////////////////////////////////////////////////
-// Data types in a guard (issue #542)
+// Data types in a guard
 //////////////////////////////////////////////////////////////////////////
 
 static void testScopedValues()
 {
-    std::printf("[U1] scope-qualified operands: enum values, structure fields, imported types\n");
+    std::printf("scope-qualified operands: enum values, structure fields, imported types\n");
 
     StateMachineData data;
     const uint32_t tid = buildDoc(data);
@@ -1072,13 +1072,13 @@ static void testScopedValues()
 
 static void testLegacyShim()
 {
-    std::printf("[U1] legacy <ConditionList> loads as a draft guard (read-shim)\n");
+    std::printf("legacy <ConditionList> loads as a draft guard (read-shim)\n");
 
     StateMachineData data;
     const uint32_t tid = buildDoc(data);
     SMTransitionEntry* trans = data.findTransitionById(tid);
 
-    // Build a legacy condition tree directly (the SM-21-02 form).
+    // Build a legacy condition tree directly.
     SMConditionList& conds = trans->getConditions();
     SMConditionEntry* c0 = conds.addCondition();
     c0->setLhsKind(SMArgumentEntry::eValueSource::Attribute);
@@ -1098,7 +1098,7 @@ static void testLegacyShim()
 
 int main(int /*argc*/, char** /*argv*/)
 {
-    std::printf("==== SM-21 (U1) guard core tests ====\n");
+    std::printf("==== Guard core tests ====\n");
 
     testParserResolution();
     testConditionWeight();

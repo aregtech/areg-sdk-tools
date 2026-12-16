@@ -40,7 +40,7 @@ class StateMachineModel;
  * \brief   The condition side of \ref IArgSink: commits one mapping row into a guard's Call
  *          node through an undoable `SMGuardCommands::setArgByFormal` / `clearArgByFormal`.
  *          The Call is addressed by node PATH (nth call, so `a() && a()` map independently);
- *          the formal is addressed by its document id (Option A), never its position -- so a
+ *          the formal is addressed by its document id, never its position -- so a
  *          later signature edit never re-binds a filled slot.
  *
  *          The sink owns NO argument state: it PROJECTS the Call's arg children back into a

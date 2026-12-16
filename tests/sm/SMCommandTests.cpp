@@ -13,14 +13,14 @@
  *  \file        tests/sm/SMCommandTests.cpp
  *  \ingroup     Lusan - GUI Tool for Areg SDK
  *  \author      Artak Avetyan
- *  \brief       SM-04 unit tests: the undo/redo command framework. Verifies that scripted
+ *  \brief       Unit tests of the undo/redo command framework. Verifies that scripted
  *               command sequences undo/redo to byte-identical model states (deep compare via
  *               serialization, so element IDs are compared too), that redo restores original
  *               IDs with no duplicates, that a composite delete is a single step, that layout
  *               drags coalesce, and that 100+ step histories navigate without corruption.
- *               Also covers SM-07 (DataTypeModel): the full data-type/field lifecycle
+ *               Also covers the DataTypeModel: the full data-type/field lifecycle
  *               (create/insert/rename/convert/reorder/delete) through the same undo stack.
- *               SM-07-02 extends this with container data types: basic-container object,
+ *               Container data types are covered as well: basic-container object,
  *               key and value type mutations, keyed/non-keyed switching, through the same
  *               undo stack.
  *
@@ -364,7 +364,7 @@ namespace
 }
 
 //////////////////////////////////////////////////////////////////////////
-// Scenario E: SM-07 Data Types page model -- enumeration/structure/imported
+// Scenario E: Data Types page model -- enumeration/structure/imported
 // lifecycle through DataTypeModel exactly as DataTypePage (the view) drives it,
 // undo/redo round-trip, and a category conversion composite.
 //////////////////////////////////////////////////////////////////////////
@@ -476,7 +476,7 @@ namespace
 }
 
 //////////////////////////////////////////////////////////////////////////
-// Scenario F (SM-07-02): container data types -- direct creation and conversion-from-
+// Scenario F: container data types -- direct creation and conversion-from-
 // existing both seed sensible defaults, switching basic container enables/disables and
 // clears the key, key/value are set by name through DataTypeModel, undo/redo round-trip.
 //////////////////////////////////////////////////////////////////////////
@@ -566,7 +566,7 @@ namespace
 }
 
 //////////////////////////////////////////////////////////////////////////
-// Scenario G (SM-09): Events page model (SMEventModel) -- event and payload-parameter
+// Scenario G: Events page model (SMEventModel) -- event and payload-parameter
 // lifecycle, and Timers page model (SMTimerModel) -- timer lifecycle, both through the same
 // undo stack, plus the shared stimulus name-space collision check (StateMachineData::
 // findStimulus) that the pages use for live "name already used" feedback.
@@ -638,7 +638,7 @@ namespace
 
         CHECK(tm.createTimer("T2") != nullptr);
         snap();
-        // The Continuous checkbox writes Repeat=0 (spec 6.10); 0xFFFFFFFF is also continuous.
+        // The Continuous checkbox writes Repeat=0; 0xFFFFFFFF is also continuous.
         tm.setRepeat(tm.findTimer("T2")->getId(), 0u);
         CHECK(tm.findTimer("T2")->isContinuous());
         snap();
@@ -657,7 +657,7 @@ namespace
         CHECK(tm.findTimer("T1") == nullptr);
         snap();
 
-        // Shared stimulus name space (spec 6.10): an event and a timer must not share a name.
+        // Shared stimulus name space: an event and a timer must not share a name.
         CHECK(model.getData().isStimulusName("Halted"));
         CHECK(model.getData().isStimulusName("T2"));
         CHECK(model.getData().isStimulusName("NoSuchStimulus") == false);
@@ -692,7 +692,7 @@ namespace
 }
 
 //////////////////////////////////////////////////////////////////////////
-// Scenario H: SM-13 canvas state lifecycle -- create (state + node as one step),
+// Scenario H: canvas state lifecycle -- create (state + node as one step),
 // rename, and delete removing the transitions that target the deleted state.
 //////////////////////////////////////////////////////////////////////////
 
@@ -752,13 +752,13 @@ namespace
 }
 
 //////////////////////////////////////////////////////////////////////////
-// Scenario I: SM-20 copy/paste/duplicate -- subtree paste with ID re-allocation and
+// Scenario I: copy/paste/duplicate -- subtree paste with ID re-allocation and
 // name-collision suffixes, cross-document registry merge, one-step undo/redo.
 //////////////////////////////////////////////////////////////////////////
 
 namespace
 {
-    //!< Builds the SM-20 source document: registries, a composite state with nested
+    //!< Builds the copy/paste source document: registries, a composite state with nested
     //!< states, referencing transitions and operations, plus layout and a bound note.
     void buildPasteSource(StateMachineData& doc)
     {
@@ -810,7 +810,7 @@ namespace
         SMStateEntry* worker = doc.findState("Worker");
         const uint32_t rootLevel = doc.getOverview().getId();
 
-        // --- Same-document paste of a composite subtree (AC1/AC2/AC4). ---
+        // --- Same-document paste of a composite subtree. ---
         const QString xml = SMClipboard::serialize(doc, QList<uint32_t>{ worker->getId() });
         CHECK(xml.isEmpty() == false);
         std::unique_ptr<SMClipboardContent> content = SMClipboard::parse(xml);
@@ -863,7 +863,7 @@ namespace
         CHECK(serialize(doc) == after);
 
         // --- Cross-document paste: conflicting event copied+renamed, identical timer
-        // reused, missing method added under its own name (AC3). ---
+        // reused, missing method added under its own name. ---
         StateMachineData    docB;
         DocModelNotifier    notifierB;
         QUndoStack          stackB;
@@ -926,7 +926,7 @@ namespace
 }
 
 //////////////////////////////////////////////////////////////////////////
-// Scenario J: SM-28 history mode -- one undo step per change, and the attribute
+// Scenario J: history mode -- one undo step per change, and the attribute
 // only survives a save while the state still has a submachine to remember.
 //////////////////////////////////////////////////////////////////////////
 
@@ -934,7 +934,7 @@ namespace
 {
     void testHistoryMode()
     {
-        std::printf("[SM-28] history mode: undo/redo and persistence\n");
+        std::printf("history mode: undo/redo and persistence\n");
 
         StateMachineData    doc;
         DocModelNotifier    notifier;
@@ -990,14 +990,14 @@ namespace
 
 
 //////////////////////////////////////////////////////////////////////////
-// SM-29: submachine hosting and the read-only document
+// Submachine hosting and the read-only document
 //////////////////////////////////////////////////////////////////////////
 
 namespace
 {
     void testSubmachineHosting()
     {
-        std::printf("[SM-29] submachine link/unlink and read-only refusal\n");
+        std::printf("submachine link/unlink and read-only refusal\n");
 
         StateMachineData    doc;
         DocModelNotifier    notifier;
@@ -1094,7 +1094,7 @@ namespace
 
     void testImportPreChecks()
     {
-        std::printf("[SM-29-EXT] add-time import refusals\n");
+        std::printf("add-time import refusals\n");
 
         QTemporaryDir dir;
         CHECK(dir.isValid());
@@ -1142,7 +1142,7 @@ namespace
 
     void testPatchPinAutoFix()
     {
-        std::printf("[SM-29-EXT] a patch-only pin drift is corrected silently on open\n");
+        std::printf("a patch-only pin drift is corrected silently on open\n");
 
         QTemporaryDir dir;
         CHECK(dir.isValid());
@@ -1205,7 +1205,7 @@ namespace
 
     void testRemoveComposite()
     {
-        std::printf("[SM-29-EXT] remove a painted submachine, three levels deep\n");
+        std::printf("remove a painted submachine, three levels deep\n");
 
         StateMachineData doc;
         DocModelNotifier notifier;
@@ -1281,7 +1281,7 @@ namespace
 }
 
 //////////////////////////////////////////////////////////////////////////
-// L3: loading a pre-L3 document resolves its free-text `Until` into a tree
+// Loading an older document resolves its free-text `Until` into a tree
 //////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////
@@ -1794,7 +1794,7 @@ namespace
 
 int main(int /*argc*/, char* /*argv*/[])
 {
-    std::printf("SM-04 command framework tests\n");
+    std::printf("Command framework tests\n");
     testScriptedSequence();
     testCoalescedLayoutDrag();
     testCompositeDelete();

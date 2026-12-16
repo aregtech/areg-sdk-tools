@@ -42,7 +42,7 @@ class SMTransitionEntry;
  *          **Only a method wears parentheses.** An action call and a trigger are declared
  *          methods, so they read as calls. An event is a signal and a timer is a resource:
  *          neither is invoked, so neither takes `(...)` -- empty brackets on `evGo()` claimed a
- *          call that does not exist (issue #543). Their payload is not spelled inline; the
+ *          call that does not exist. Their payload is not spelled inline; the
  *          Properties panel and the guard completer are where a payload is inspected.
  **/
 namespace SMOperationSummary

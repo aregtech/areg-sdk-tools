@@ -1998,7 +1998,7 @@ namespace
     {
         using eOp = SMOperationBase::eOperation;
 
-        // Usage sets, filled by one document-wide walk; W4/W5/W6 are decided against them.
+        // Usage sets, filled by one document-wide walk; the unused-element warnings are decided against them.
         QSet<QString> triggersUsed, eventsReacted, eventsSent, timersReacted, timersStarted, timersStopped;
         QSet<QString> actionsUsed, conditionsUsed, attrsRead, attrsWritten, constsUsed, importsUsed, typesUsed;
 

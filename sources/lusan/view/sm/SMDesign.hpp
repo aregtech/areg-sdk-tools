@@ -66,7 +66,7 @@ enum class eDocElementKind;
  * \brief   The Design page: a QMainWindow whose central widget is the breadcrumb of the
  *          machine-level path and the graphics viewport over the displayed level's scene.
  *          It hosts, inside the page, its own drawing toolbar (a real QToolBar, movable to
- *          the page's edges) plus the Properties and Outline dock panels (issue #516). The
+ *          the page's edges) plus the Properties and Outline dock panels. The
  *          viewport, grid, editing, and level-navigation commands are exposed as actions so
  *          the toolbar, Design menu, and context menus dispatch to the same set. Each level's
  *          zoom and scroll is persisted in its View layout entry and restored on return.
@@ -129,7 +129,7 @@ public:
 
     /**
      * \brief   Shows or hides the in-page Properties / Outline dock panels. Driven by the
-     *          global widget placement (issue #516): when a panel is moved to the Navigation
+     *          global widget placement: when a panel is moved to the Navigation
      *          Window or hidden, its in-page dock is hidden so it never shows in both places.
      **/
     void setPropertiesVisible(bool visible);
@@ -228,7 +228,7 @@ public:
 
     /**
      * \brief   Returns the document facade. Exposed so the main window can bind the global
-     *          Outline/Properties docks to the active Design page's model (issue #516).
+     *          Outline/Properties docks to the active Design page's model.
      **/
     inline StateMachineModel& getModel() const;
 
@@ -369,7 +369,7 @@ public:
      * \brief   Builds the same group/action structure as toolGroups(), but with fresh,
      *          disabled display-only actions parented to \p owner. The navigation dock's
      *          Design Toolbar tab shows these while no State Machine document is active,
-     *          so the toolbar always presents its buttons (issue #514).
+     *          so the toolbar always presents its buttons.
      **/
     static QList<ToolGroup> placeholderToolGroups(QObject& owner);
 
@@ -410,7 +410,7 @@ signals:
 
     /**
      * \brief   Emitted by the canvas context menu's View submenu; the owning window moves the
-     *          given design widget to the requested home (issue #516). The arguments match
+     *          given design widget to the requested home. The arguments match
      *          MdiMainWindow's eDesignWidget / eDesignPlace ints (widget: 0 toolbar, 1
      *          Properties, 2 Outline; place: 1 in Design page, 2 in Navigation Window).
      **/
@@ -512,7 +512,7 @@ private slots:
     /**
      * \brief   Mirrors the armed canvas tool on its action (checked) and on the canvas
      *          cursor, so the user sees which tool is active no matter which surface armed
-     *          it -- toolbar, Design menu, context menu, or shortcut (issue #541).
+     *          it -- toolbar, Design menu, context menu, or shortcut.
      **/
     void onToolChanged(NESMDesign::eCanvasTool tool);
 
@@ -542,7 +542,7 @@ private:
     /**
      * \brief   Builds the in-page Properties (right, top) and Outline (right, below) dock
      *          panels, bound to this page's model and scene manager, and wires the outline's
-     *          rename/delete context actions to this page's own actions (issue #516).
+     *          rename/delete context actions to this page's own actions.
      **/
     void buildDesignPanels();
 
@@ -666,7 +666,7 @@ private:
     void removeSubmachineFromSelection();
 
     /**
-     * \brief   Brings the level's painted content back into view (issue #514): centers it
+     * \brief   Brings the level's painted content back into view: centers it
      *          when it fits the viewport, otherwise anchors its top-left near the viewport's
      *          top-left corner (about 64 device pixels in), keeping the current zoom.
      **/

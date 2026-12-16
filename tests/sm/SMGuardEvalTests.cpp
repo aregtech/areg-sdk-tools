@@ -13,7 +13,7 @@
  *  \file        tests/sm/SMGuardEvalTests.cpp
  *  \ingroup     Lusan - GUI Tool for Areg SDK
  *  \author      Artak Avetyan
- *  \brief       SM-21 (U4) unit tests: the guard what-if evaluator -- three-valued
+ *  \brief       Unit tests of the guard what-if evaluator -- three-valued
  *               logic, stub sites, effective values, sibling priority, stub display.
  *
  ************************************************************************/
@@ -125,7 +125,7 @@ namespace
 
 static void testEvaluateExampleB()
 {
-    std::printf("[U4] evaluate: example B with values and stubs\n");
+    std::printf("evaluate: example B with values and stubs\n");
 
     StateMachineData data;
     const uint32_t tid = buildDoc(data);
@@ -190,7 +190,7 @@ static void testEvaluateExampleB()
 
 static void testValuesAndDisplay()
 {
-    std::printf("[U4] effective values, referenced ids, stub display\n");
+    std::printf("effective values, referenced ids, stub display\n");
 
     StateMachineData data;
     const uint32_t tid = buildDoc(data);
@@ -233,7 +233,7 @@ static void testValuesAndDisplay()
 
 static void testIslandAndRawStubs()
 {
-    std::printf("[U4] islands and raw fragments stub like calls\n");
+    std::printf("islands and raw fragments stub like calls\n");
 
     StateMachineData data;
     const uint32_t tid = buildDoc(data);
@@ -274,7 +274,7 @@ static void testIslandAndRawStubs()
 
 static void testGuardTruthAndSiblings()
 {
-    std::printf("[U4] guard truth (empty/draft) and sibling transitions\n");
+    std::printf("guard truth (empty/draft) and sibling transitions\n");
 
     StateMachineData data;
     const uint32_t tid = buildDoc(data);
@@ -310,12 +310,12 @@ static void testGuardTruthAndSiblings()
 }
 
 //////////////////////////////////////////////////////////////////////////
-// Document validation (B12 / S15)
+// Document validation
 //////////////////////////////////////////////////////////////////////////
 
 static void testValidationFindings()
 {
-    std::printf("[U4] validation: drafts, raw audit, shadowing, broken refs, re-bind\n");
+    std::printf("validation: drafts, raw audit, shadowing, broken refs, re-bind\n");
 
     using VSev  = SMGuardValidation::eSeverity;
     using VKind = SMGuardValidation::eKind;
@@ -417,7 +417,7 @@ static void testValidationFindings()
 
 int main(int /*argc*/, char** /*argv*/)
 {
-    std::printf("SM-21 U4 guard evaluator tests\n");
+    std::printf("Guard evaluator tests\n");
 
     testEvaluateExampleB();
     testValuesAndDisplay();
