@@ -219,10 +219,10 @@ All three surfaces do the same thing and each change is **one undo step**, so `C
 previous mode back. Switching from `Shallow` to `Deep` is a second step, not an edit of the
 first.
 
-> **Known issue:** the **Design** menu can show **History** greyed on the *first* opening
-> straight after the selection was made from the canvas search box; opening the menu again
-> shows it correctly. The right-click menu and the Properties panel are not affected. Use
-> either of those if you hit it.
+> **Tip:** the **Design** menu acts on the selected state. To reach a state quickly, type its
+> name or its ID into the canvas search box: the state is selected, and **History** is ready to
+> use. Press `Enter` to step to the next match, the transitions that lead to the state come
+> after it.
 
 ---
 
@@ -268,6 +268,7 @@ Quick diagnosis:
 | Field greyed, `Kind: Normal` | The state has no submachine | **Add Substate (Painted)**, then `Backspace` back up and re-select |
 | Field greyed, `Kind: Start` or `Final` | These kinds can never hold substates | Put the history on the composite that *contains* this state, if that is what you meant |
 | Menu reads `History (needs a submachine)` | Same thing, said in the menu | As above |
+| Menu reads `History (select a state)` | Nothing is selected, or a transition is | Select the state, then open the menu again |
 | Field live but you cannot find the state | You are inside the submachine, not on the state | `Backspace` goes up one level |
 
 ---

@@ -2277,7 +2277,8 @@ void SMDesign::addHistoryMenu(QMenu& menu, uint32_t stateId)
     const SMStateEntry* state = (stateId != 0u) ? mModel.getData().findStateById(stateId) : nullptr;
     const bool composite = (state != nullptr) && state->isComposite();
 
-    QMenu* history = menu.addMenu(composite ? tr("History") : tr("History (needs a submachine)"));
+    QMenu* history = menu.addMenu(composite ? tr("History")
+                                            : ((state != nullptr) ? tr("History (needs a submachine)") : tr("History (select a state)")));
     history->setEnabled(composite);
     history->setToolTipsVisible(true);
     if (state == nullptr)
@@ -3058,6 +3059,10 @@ void SMDesign::onSearchTextChanged()
         // Any edit away from the seed name reverts to the free-text name/ID scan.
         mSeedActive = false;
         collectSearchHits(query, mModel.getData().getStates(), mSceneManager->getRootLevel(), mSearchHits);
+
+        // A transition also matches by the name of its target and can stand before it in the
+        // document, so the states go first.
+        std::stable_partition(mSearchHits.begin(), mSearchHits.end(), [](const SearchHit& hit) { return hit.isState; });
     }
 
     if (mSearchHits.isEmpty())

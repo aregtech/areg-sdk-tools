@@ -443,7 +443,7 @@ void LogTableHeader::fillFilterData(LoggingModelBase::eColumn column)
         break;
 
     case LoggingModelBase::eColumn::LogColumnThread:
-        mModel->getLogThreadValues(names, values);
+        mModel->getLogThreadValues(names, values, true);
         item->setFilterData(names, values);
         break;
 
@@ -453,7 +453,7 @@ void LogTableHeader::fillFilterData(LoggingModelBase::eColumn column)
         break;
 
     case LoggingModelBase::eColumn::LogColumnThreadId:
-        mModel->getLogThreadValues(names, values);
+        mModel->getLogThreadValues(names, values, false);
         item->setFilterData(names, values);
         break;
 

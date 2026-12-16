@@ -32,19 +32,16 @@
 class MethodBase;
 class SMArgumentEntry;
 class StateMachineData;
-class SMOperationList;
 
 /**
  * \class   SMOperationValidation
- * \brief   Headless checker for the argument mapping of a state's or transition's operations.
- *          An `ActionCall` / `EventSend` whose callee still exists but that leaves a required
- *          formal unmapped, or that keeps a stored argument for a formal since removed on the
- *          Methods page (an orphan), is an incomplete mapping. The canvas keys its warning
- *          glyph off the worst severity so a developer sees which transitions and states a
- *          method edit broke, without opening each Properties panel.
+ * \brief   Headless checker for the operations of a state or a transition. The canvas keys its
+ *          warning glyph off the worst severity, so a developer sees which transitions and states
+ *          an edit of a declaration broke, without opening each Properties panel.
  *
  *          It is the operation-side counterpart of `SMGuardValidation`; the edge label and the
- *          state box tint combine both severities.
+ *          state box tint combine both severities. The findings themselves come from
+ *          \ref SMValidator, so the glyph and the results list never disagree.
  **/
 class SMOperationValidation
 {
@@ -52,24 +49,6 @@ class SMOperationValidation
 // Types
 //////////////////////////////////////////////////////////////////////////
 public:
-    /**
-     * \brief   The mapping findings of one operation list, each with the message that says
-     *          which formal is unmapped or which stored argument is orphaned. This is the
-     *          SINGLE implementation of the argument-mapping check: the document-wide run
-     *          (\ref SMValidator) and the canvas per-element queries below both call it, so
-     *          a glyph on an edge and a row in the results list can never disagree.
-     *          A callee that does not resolve is skipped -- that is a reference fault, which
-     *          the reference rules report, not a mapping fault.
-     * \param   ownerId     The element the findings navigate to.
-     * \param   kind        The owning element's kind (page routing).
-     * \param   location    The owner in the document's own words, for the results list.
-     **/
-    static QList<DocIssue> listIssues( const StateMachineData& data
-                                     , const SMOperationList& list
-                                     , uint32_t ownerId
-                                     , eDocElementKind kind
-                                     , const QString& location);
-
     /**
      * \brief   The mapping findings of one argument list against one callee's formals: an
      *          argument naming no formal (an orphan), and a formal without a default that no
@@ -84,13 +63,13 @@ public:
                                          , const QString& location);
 
     /**
-     * \brief   The worst mapping severity of a transition's operation list. False when the
-     *          mapping is clean, matching \ref SMGuardValidation::worstSeverity so the canvas
+     * \brief   The worst severity of a transition's operation list. False when the
+     *          list is clean, matching \ref SMGuardValidation::worstSeverity so the canvas
      *          asks both checkers the same way.
      **/
     static bool worstForTransition(const StateMachineData& data, uint32_t transitionId, DocIssue::eSeverity& worst);
 
-    //!< The worst mapping severity of a state's entry, do AND exit lists.
+    //!< The worst severity of a state's entry and exit lists.
     static bool worstForState(const StateMachineData& data, uint32_t stateId, DocIssue::eSeverity& worst);
 };
 

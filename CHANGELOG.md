@@ -31,7 +31,7 @@ Requires **Qt 6.4+**, **CMake 3.25+** and **Areg SDK 2.0.0** (fetched by the bui
 
 ### ⚠️ Known limitations
 
-- Filtering a very large log (hundreds of thousands of entries) runs on the UI thread and can pause the window for a moment.
+- Filtering a log of a million entries or more by text can pause the window for a moment.
 - Builds are not code-signed yet: Windows SmartScreen and macOS Gatekeeper may ask for confirmation on first start.
 - No installer yet: build from sources, or use the archives attached to the release.
 

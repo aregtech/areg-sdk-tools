@@ -199,7 +199,8 @@ public:
     void setDataList(const std::vector<NELusanCommon::FilterData>& data) override;
 
     /**
-     * \brief   Fills the list with the values of the column.
+     * \brief   Fills the list with the values of the column. The picked values stay picked, also
+     *          when the column does not have them any more.
      * \param   items   The names of the values.
      * \param   data    The value behind each name, in the same order.
      **/
@@ -254,8 +255,8 @@ private:
     //!< Writes how many entries of the list are picked.
     void updateSummary();
 
-    //!< Returns the text of every entry the reader has picked.
-    QSet<QString> checkedLabels() const;
+    //!< Returns true if both entries hold the same identifier or the same priority.
+    static bool isSameValue(const NELusanCommon::AnyData& left, const NELusanCommon::AnyData& right);
 
 //////////////////////////////////////////////////////////////////////////
 // Member variables

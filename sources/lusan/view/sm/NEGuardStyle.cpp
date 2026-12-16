@@ -71,6 +71,12 @@ QColor NEGuardStyle::unmappedTint()
     return isDark() ? QColor(0x5A, 0x48, 0x1C) : QColor(0xFB, 0xEE, 0xC8);
 }
 
+QColor NEGuardStyle::mismatchTint()
+{
+    // A soft red wash, told apart from the amber of a formal that has no value at all.
+    return isDark() ? QColor(0x5C, 0x2E, 0x2A) : QColor(0xFB, 0xDF, 0xDB);
+}
+
 QString NEGuardStyle::ownerGlyph(eOwner owner)
 {
     switch (owner)

@@ -77,6 +77,9 @@ namespace NEGuardStyle
     //!< The background tint of a formal that carries no binding yet (guard.unmapped) -- amber.
     QColor unmappedTint();
 
+    //!< The background tint of a formal whose value does not fit its type (guard.mismatch): red.
+    QColor mismatchTint();
+
     //!< The ASCII glyph for an owner/kind cue used by the catalog, pills and hovers.
     QString ownerGlyph(eOwner owner);
 

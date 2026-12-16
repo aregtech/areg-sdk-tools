@@ -19,9 +19,12 @@
 
 #include "lusan/view/sm/SMArgMapTable.hpp"
 
+#include "lusan/common/NELusanCommon.hpp"
+#include "lusan/data/sm/StateMachineData.hpp"
 #include "lusan/model/common/LiteralValidator.hpp"
 #include "lusan/model/sm/SMMappingSources.hpp"
 #include "lusan/model/sm/SMTypeCompat.hpp"
+#include "lusan/model/sm/SMValidator.hpp"
 #include "lusan/model/sm/StateMachineModel.hpp"
 
 #include "lusan/view/sm/IArgSink.hpp"
@@ -181,6 +184,7 @@ SMArgMapTable::SMArgMapTable(StateMachineModel& model, QWidget* parent /*= nullp
     , mSink             (nullptr)
     , mParams           ( )
     , mAllowedSources   ( )
+    , mValueChecks      (false)
     , mHost             (nullptr)
     , mGrid             (nullptr)
     , mRows             ( )
@@ -219,6 +223,11 @@ void SMArgMapTable::setAllowedSources(const QList<SMArgumentEntry::eValueSource>
             scheduleRebuild();
         }
     }
+}
+
+void SMArgMapTable::setValueChecks(bool check)
+{
+    mValueChecks = check;
 }
 
 void SMArgMapTable::bind(uint32_t transitionId, bool allowParam, IArgSink* sink, const QList<Param>& params)
@@ -425,16 +434,9 @@ void SMArgMapTable::buildCompactRow(int index)
         ? tr("default: %1").arg(param.defaultText)
         : tr("value, or pick a source"));
 
-    // How the current mapping fits, on the cell itself: a Compact row has no status column, so the
+    // How the current mapping fits, on the row itself: a Compact row has no status column, so the
     // verdict (required / converts / narrows / mismatch) rides the tooltip and the name tint.
-    row.compact->setToolTip(compactStatus(param, cur));
-
-    // A formal with no binding, literal or default gets an amber wash on its name cell, so a
-    // parameter freshly added to a referenced condition reads as still needing a mapping.
-    if (row.committed.isEmpty() && (param.hasDefault == false))
-    {
-        row.name->setStyleSheet(QStringLiteral("background-color: %1;").arg(NEGuardStyle::unmappedTint().name()));
-    }
+    markCompactRow(row, cur);
 
     static_cast<QFormLayout*>(mHost->layout())->addRow(row.name, row.compact);
     mRows.append(row);
@@ -444,6 +446,7 @@ void SMArgMapTable::buildCompactRow(int index)
     connect(row.compact, QOverload<int>::of(&QComboBox::activated), this, [this, index](int) { onCompactCommitted(index); });
     connect(row.compact->lineEdit(), &QLineEdit::editingFinished, this, [this, index]() { onCompactCommitted(index); });
     watchEditor(row.compact->lineEdit());
+    row.compact->installEventFilter(this);
 }
 
 void SMArgMapTable::buildCompactOrphanRow(int index)
@@ -472,9 +475,8 @@ void SMArgMapTable::buildCompactOrphanRow(int index)
     value->setStyleSheet(redStyle);
     cellBox->addWidget(value, 1);
 
-    QToolButton* remove = new QToolButton(cell);
-    remove->setText(tr("x"));
-    remove->setToolTip(tr("The mapped parameter no longer exists; remove the stale binding"));
+    QToolButton* remove = NELusanCommon::createToolButton(cell, QStringLiteral(":/icons/entry delete")
+                                                         , tr("The mapped parameter no longer exists; remove the stale binding"), QKeySequence());
     cellBox->addWidget(remove);
 
     static_cast<QFormLayout*>(mHost->layout())->addRow(row.name, cell);
@@ -522,7 +524,34 @@ QList<SMArgumentEntry::eValueSource> SMArgMapTable::compactKinds(void) const
     return kinds;
 }
 
-QString SMArgMapTable::compactStatus(const Param& param, const SMArgumentEntry* cur) const
+void SMArgMapTable::markCompactRow(const Row& row, const SMArgumentEntry* cur)
+{
+    QColor tint;
+    QString problem;
+    if (row.committed.isEmpty() && (row.param.hasDefault == false))
+    {
+        tint = NEGuardStyle::unmappedTint();
+    }
+    else if (mValueChecks && (cur != nullptr))
+    {
+        const StateMachineData& data = mModel.getData();
+        const SMTransitionEntry* transition = (mTransId != 0u) ? data.findTransitionById(mTransId) : nullptr;
+        const QList<SMIssue> issues = SMValidator::argumentIssues(data, *cur, row.param.type, transition);
+        if (issues.isEmpty() == false)
+        {
+            const bool isError = (worstOf(issues, DocIssue::eSeverity::Info) == DocIssue::eSeverity::Error);
+            tint    = isError ? NEGuardStyle::mismatchTint() : NEGuardStyle::unmappedTint();
+            problem = issues.first().message;
+        }
+    }
+
+    const QString status = compactStatus(row.param, cur, problem);
+    row.compact->setToolTip(status);
+    row.name->setToolTip(tint.isValid() ? status : QString());
+    row.name->setStyleSheet(tint.isValid() ? QStringLiteral("background-color: %1;").arg(tint.name()) : QString());
+}
+
+QString SMArgMapTable::compactStatus(const Param& param, const SMArgumentEntry* cur, const QString& problem) const
 {
     if (cur == nullptr)
     {
@@ -533,7 +562,7 @@ QString SMArgMapTable::compactStatus(const Param& param, const SMArgumentEntry* 
 
     if (cur->getSource() == eSource::Value)
     {
-        const QString err = LiteralValidator::validate(param.type, cur->getValue());
+        const QString err = problem.isEmpty() ? LiteralValidator::validate(param.type, cur->getValue()) : problem;
         return err.isEmpty() ? tr("A fixed value of type %1").arg(param.type) : err;
     }
 
@@ -551,7 +580,7 @@ QString SMArgMapTable::compactStatus(const Param& param, const SMArgumentEntry* 
         return tr("%1 %2 (%3) does not fit %4").arg(kind, cur->getValue(), srcType, param.type);
 
     default:
-        return tr("%1 %2").arg(kind, cur->getValue());
+        return problem.isEmpty() ? tr("%1 %2").arg(kind, cur->getValue()) : problem;
     }
 }
 
@@ -591,7 +620,7 @@ void SMArgMapTable::updateCompactCustom(int row)
     const int found = text.isEmpty() ? 0 : r.compact->findText(text);
     r.compact->setCurrentIndex((found >= 0) ? found : 0);
     r.compact->setEditText(text);
-    r.compact->setToolTip(compactStatus(r.param, argFor(row)));
+    markCompactRow(r, argFor(row));
 }
 
 void SMArgMapTable::buildDetailedRow(int index)
@@ -757,9 +786,8 @@ void SMArgMapTable::buildOrphanRow(int index)
     row.status = new QLabel(tr("orphaned"), mHost);
     row.status->setStyleSheet(redStyle);
 
-    QToolButton* remove = new QToolButton(mHost);
-    remove->setText(tr("x"));
-    remove->setToolTip(tr("The mapped parameter no longer exists; remove the stale binding"));
+    QToolButton* remove = NELusanCommon::createToolButton(mHost, QStringLiteral(":/icons/entry delete")
+                                                         , tr("The mapped parameter no longer exists; remove the stale binding"), QKeySequence());
 
     mGrid->addWidget(row.name,   gridRow, 0);
     mGrid->addWidget(row.type,   gridRow, 1);
@@ -1064,6 +1092,26 @@ bool SMArgMapTable::eventFilter(QObject* watched, QEvent* event)
                     owner->lineEdit()->selectAll();
                 }
 
+                return true;
+            }
+        }
+    }
+
+    if ((event->type() == QEvent::KeyPress) && (static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape))
+    {
+        for (const Row& row : mRows)
+        {
+            if ((row.compact != nullptr) && ((watched == row.compact) || (watched == row.compact->lineEdit())))
+            {
+                // Esc drops the text that is not committed yet. With nothing to drop, the key goes on
+                // to the window that hosts the table.
+                if (row.compact->currentText() == row.committed)
+                {
+                    return QWidget::eventFilter(watched, event);
+                }
+
+                const QSignalBlocker block(row.compact->lineEdit());
+                row.compact->setEditText(row.committed);
                 return true;
             }
         }

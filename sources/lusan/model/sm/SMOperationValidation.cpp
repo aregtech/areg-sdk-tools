@@ -22,13 +22,10 @@
 
 #include "lusan/data/common/MethodBase.hpp"
 #include "lusan/model/sm/SMValidator.hpp"
-#include "lusan/data/sm/SMEventData.hpp"
-#include "lusan/data/sm/SMMethodKind.hpp"
 #include "lusan/data/sm/SMOperation.hpp"
 #include "lusan/data/sm/SMState.hpp"
 #include "lusan/data/sm/SMTransition.hpp"
 #include "lusan/data/sm/StateMachineData.hpp"
-#include "lusan/model/sm/SMDocumentIndex.hpp"
 
 #include <QObject>
 #include <QSet>
@@ -36,31 +33,18 @@
 
 namespace
 {
-    using eOp = SMOperationBase::eOperation;
-
-    //!< The declared callee of an action/event operation, and its stored argument list, or a null
-    //!< callee when the operation is neither an action nor an event, or its callee does not resolve.
-    const MethodBase* calleeOf(const SMDocumentIndex& index, SMOperationBase* op, const QList<SMArgumentEntry>*& args)
+    //!< The worst severity of the findings. False when there is none.
+    bool worstSeverity(const QList<DocIssue>& issues, DocIssue::eSeverity& worst)
     {
-        args = nullptr;
-        if (op->getOperationType() == eOp::ActionCall)
+        if (issues.isEmpty())
         {
-            SMActionCall* call = static_cast<SMActionCall*>(op);
-            args = &call->getArguments();
-            // By kind: a trigger sharing the action's name is a different declaration.
-            return index.method(call->getAction(), NEMethod::SmAction);
-        }
-        else if (op->getOperationType() == eOp::EventSend)
-        {
-            SMEventSend* send = static_cast<SMEventSend*>(op);
-            args = &send->getArguments();
-            return index.event(send->getEvent());
+            return false;
         }
 
-        return nullptr;
+        worst = worstOf(issues, DocIssue::eSeverity::Info);
+        return true;
     }
 }
-
 
 QList<DocIssue> SMOperationValidation::argumentIssues( const MethodBase& callee
                                                     , const QList<SMArgumentEntry>& args
@@ -123,64 +107,19 @@ QList<DocIssue> SMOperationValidation::argumentIssues( const MethodBase& callee
     return issues;
 }
 
-QList<DocIssue> SMOperationValidation::listIssues( const StateMachineData& data
-                                                 , const SMOperationList& list
-                                                 , uint32_t ownerId
-                                                 , eDocElementKind kind
-                                                 , const QString& location)
-{
-    QList<DocIssue> issues;
-    const SMDocumentIndex index(data);
-    for (SMOperationBase* op : list.getOperations())
-    {
-        const QList<SMArgumentEntry>* args = nullptr;
-        const MethodBase* callee = calleeOf(index, op, args);
-        if ((callee == nullptr) || (args == nullptr))
-        {
-            continue;   // unresolved callee (the picker shows it blank): not a mapping fault here.
-        }
-
-        issues += argumentIssues(*callee, *args, ownerId, kind, location);
-    }
-
-    return issues;
-}
-
 bool SMOperationValidation::worstForTransition(const StateMachineData& data, uint32_t transitionId, DocIssue::eSeverity& worst)
 {
-    const SMTransitionEntry* transition = data.findTransitionById(transitionId);
-    if (transition == nullptr)
-    {
-        return false;
-    }
-
     // Scoped to one transition on purpose: the canvas asks per item while it repaints, so this
     // must stay proportional to that transition, never to the document.
-    const QList<DocIssue> issues = listIssues(data, transition->getOperations(), transitionId, eDocElementKind::Transition, QString());
-    if (issues.isEmpty())
-    {
-        return false;
-    }
-
-    worst = worstOf(issues, DocIssue::eSeverity::Info);
-    return true;
+    const SMTransitionEntry* transition = data.findTransitionById(transitionId);
+    return (transition != nullptr)
+        && worstSeverity(SMValidator::operationIssues(data, transition->getOperations(), transition), worst);
 }
 
 bool SMOperationValidation::worstForState(const StateMachineData& data, uint32_t stateId, DocIssue::eSeverity& worst)
 {
     const SMStateEntry* state = data.findStateById(stateId);
-    if (state == nullptr)
-    {
-        return false;
-    }
-
-    QList<DocIssue> issues = listIssues(data, state->getEntryList(), stateId, eDocElementKind::State, QString());
-    issues += listIssues(data, state->getExitList(), stateId, eDocElementKind::State, QString());
-    if (issues.isEmpty())
-    {
-        return false;
-    }
-
-    worst = worstOf(issues, DocIssue::eSeverity::Info);
-    return true;
+    return (state != nullptr)
+        && worstSeverity(SMValidator::operationIssues(data, state->getEntryList(), nullptr)
+                       + SMValidator::operationIssues(data, state->getExitList(), nullptr), worst);
 }

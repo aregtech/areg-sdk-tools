@@ -887,7 +887,7 @@ private:
 
     /**
      * \brief   Collects the matches of \p query over state names, transition stimuli, and
-     *          transition targets, recursing into painted submachines. A local name scan
+     *          transition targets in document order, recursing into painted submachines. A local name scan
      *          until a shared search index lands (one index, two surfaces).
      **/
     void collectSearchHits(const QString& query, const SMStateData& level, uint32_t levelId, QList<SearchHit>& out) const;

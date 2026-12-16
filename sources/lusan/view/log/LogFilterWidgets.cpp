@@ -270,20 +270,18 @@ QString LogComboFilterBase::itemLabel(const QString& name, const NELusanCommon::
     return name;
 }
 
-QSet<QString> LogComboFilterBase::checkedLabels() const
+bool LogComboFilterBase::isSameValue(const NELusanCommon::AnyData& left, const NELusanCommon::AnyData& right)
 {
-    QSet<QString> picked;
-    const QListWidget* list{ listWidget() };
-    for (int i = 0; i < list->count(); ++i)
-    {
-        const QListWidgetItem* item{ list->item(i) };
-        if (item->checkState() == Qt::CheckState::Checked)
-        {
-            picked.insert(item->text());
-        }
-    }
+    // The list carries an identifier for a source or a thread, and a priority bit for the
+    // priorities. Anything else is not a value a row can be matched by.
+    if ((left.has_value() == false) || (left.type() != right.type()))
+        return false;
+    else if (left.type() == typeid(ITEM_ID))
+        return std::any_cast<ITEM_ID>(left) == std::any_cast<ITEM_ID>(right);
+    else if (left.type() == typeid(uint16_t))
+        return std::any_cast<uint16_t>(left) == std::any_cast<uint16_t>(right);
 
-    return picked;
+    return false;
 }
 
 void LogComboFilterBase::setDataList(const std::vector<NELusanCommon::FilterData>& data)
@@ -319,24 +317,47 @@ void LogComboFilterBase::setDataList(const std::vector<NELusanCommon::FilterData
 void LogComboFilterBase::setDataItems(const QStringList& items, const NELusanCommon::AnyList& data)
 {
     const int count{ static_cast<int>(qMin(static_cast<qsizetype>(items.size()), static_cast<qsizetype>(data.size()))) };
-    const QSet<QString> before{ checkedLabels() };
+    QList<NELusanCommon::FilterData> picked{ getSelectedData() };
+    for (NELusanCommon::FilterData& pick : picked)
+    {
+        pick.active = false;
+    }
 
     std::vector<NELusanCommon::FilterData> entries;
-    entries.reserve(static_cast<size_t>(count));
+    entries.reserve(static_cast<size_t>(count + picked.size()));
+    QSet<QString> labels;
     for (int i = 0; i < count; ++i)
     {
-        const QString label{ itemLabel(items.at(i), data[static_cast<size_t>(i)]) };
-        entries.push_back(NELusanCommon::FilterData{ label, data[static_cast<size_t>(i)], before.contains(label) });
+        const NELusanCommon::AnyData& value{ data[static_cast<size_t>(i)] };
+        const QString label{ itemLabel(items.at(i), value) };
+        if (labels.contains(label))
+            continue;
+
+        labels.insert(label);
+        bool active{ false };
+        for (NELusanCommon::FilterData& pick : picked)
+        {
+            if (isSameValue(pick.data, value))
+            {
+                pick.active = true;
+                active = true;
+            }
+        }
+
+        entries.push_back(NELusanCommon::FilterData{ label, value, active });
+    }
+
+    // The column still filters by a picked value that is gone from the log. It stays in the
+    // list, so that the reader sees it and can unpick it.
+    for (const NELusanCommon::FilterData& pick : picked)
+    {
+        if (pick.active == false)
+        {
+            entries.push_back(NELusanCommon::FilterData{ pick.text, pick.data, true });
+        }
     }
 
     setDataList(entries);
-
-    // A value the reader had picked can be gone from the list now, and the column then
-    // filters by something else than it did a moment ago.
-    if (checkedLabels() != before)
-    {
-        emit signalFiltersChanged(this);
-    }
 }
 
 QList<NELusanCommon::FilterData> LogComboFilterBase::getSelectedData() const
@@ -361,26 +382,12 @@ bool LogComboFilterBase::pickValue(const NELusanCommon::AnyData& value, bool exc
     if (value.has_value() == false)
         return false;
 
-    // The list carries an identifier for a source or a thread, and a priority bit for the
-    // priorities. Anything else is not a value a row can be matched by.
-    const auto same = [&value](const NELusanCommon::AnyData& entry) -> bool
-        {
-            if ((entry.has_value() == false) || (entry.type() != value.type()))
-                return false;
-            else if (entry.type() == typeid(ITEM_ID))
-                return std::any_cast<ITEM_ID>(entry) == std::any_cast<ITEM_ID>(value);
-            else if (entry.type() == typeid(uint16_t))
-                return std::any_cast<uint16_t>(entry) == std::any_cast<uint16_t>(value);
-
-            return false;
-        };
-
     QListWidget* list{ listWidget() };
     const int count{ qMin(list->count(), static_cast<int>(mData.size())) };
     int found{ -1 };
     for (int i = 0; (found < 0) && (i < count); ++i)
     {
-        if (same(mData[i].data))
+        if (isSameValue(mData[i].data, value))
         {
             found = i;
         }

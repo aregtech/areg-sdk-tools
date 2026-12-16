@@ -348,7 +348,7 @@ bool ScopeLogViewerFilter::toggleFold(const QModelIndex& index)
         mFolded.insert(srcRow);
     }
 
-    invalidateRowsFilter();
+    invalidateRowFilter();
     return true;
 }
 
@@ -369,14 +369,14 @@ void ScopeLogViewerFilter::setAutoFold(bool enable)
         }
     }
 
-    invalidateRowsFilter();
+    invalidateRowFilter();
 }
 
 void ScopeLogViewerFilter::setInterestingOnly(bool enable, uint32_t slowUs)
 {
     mInteresting = enable;
     mSlowUs = slowUs;
-    invalidateRowsFilter();
+    invalidateRowFilter();
 }
 
 void ScopeLogViewerFilter::setRelativeTime(bool enable)

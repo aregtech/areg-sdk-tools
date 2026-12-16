@@ -32,6 +32,9 @@
 /************************************************************************
  * Dependencies
  ************************************************************************/
+class SMArgumentEntry;
+class SMOperationList;
+class SMTransitionEntry;
 class StateMachineData;
 
 /**
@@ -66,6 +69,21 @@ public:
      *          order (states and levels first, then the registries).
      **/
     static QList<SMIssue> validate(const StateMachineData& data);
+
+    /**
+     * \brief   The findings on one operation list: names that are not declared, required
+     *          parameters without a value, arguments without a parameter, and values that do not
+     *          fit the type of their parameter. These are the checks \ref validate runs over the
+     *          list, so a surface that shows a single list agrees with the results list.
+     * \param   transition  The transition that owns the list, or nullptr when a state owns it.
+     **/
+    static QList<SMIssue> operationIssues(const StateMachineData& data, const SMOperationList& list, const SMTransitionEntry* transition);
+
+    /**
+     * \brief   The findings on the value bound to one parameter of the type \p targetType, judged
+     *          the way \ref operationIssues judges it.
+     **/
+    static QList<SMIssue> argumentIssues(const StateMachineData& data, const SMArgumentEntry& arg, const QString& targetType, const SMTransitionEntry* transition);
 
     /**
      * \brief   The field a finding blames, for the checks that know it. Takes the rule id as

@@ -25,6 +25,7 @@
  *                    closing another window keeps the active one, also after a tab move.
  *                 4. The live log window stops following the newest log as soon as the
  *                    user picks a row, and follows again when the end button is pressed.
+ *                 5. Hiding a scope keeps the picked row and starts the search again.
  *
  *  Usage: lusan_mdi_window_tests
  *
@@ -34,6 +35,7 @@
 #include "lusan/model/log/LoggingModelBase.hpp"
 #include "lusan/view/common/MdiChild.hpp"
 #include "lusan/view/common/MdiMainWindow.hpp"
+#include "lusan/view/common/SearchLineEdit.hpp"
 #include "lusan/view/log/LiveLogViewer.hpp"
 #include "lusan/view/log/LogSessionBar.hpp"
 
@@ -48,6 +50,7 @@
 #include <QElapsedTimer>
 #include <QHash>
 #include <QItemSelectionModel>
+#include <QLabel>
 #include <QMainWindow>
 #include <QMdiArea>
 #include <QMdiSubWindow>
@@ -130,7 +133,7 @@ namespace
             entry.logCookie      = 1u;
             entry.logModuleId    = 1u;
             entry.logThreadId    = 2u;
-            entry.logScopeId     = 3u;
+            entry.logScopeId     = 3u + static_cast<uint32_t>(i % 2);
             entry.logSessionId   = 0u;
             entry.logTimestamp   = 1000 + i;
             entry.logReceived    = 1000 + i;
@@ -166,6 +169,12 @@ namespace
         LoggingModelBase* logModel(void)
         {
             return mLogModel;
+        }
+
+        //!< Starts the search of the text in the search box.
+        void search(void)
+        {
+            onSearchClicked(true);
         }
     };
 
@@ -442,6 +451,44 @@ int main(int argc, char* argv[])
                 toEnd->click();
                 QApplication::processEvents();
                 check(bar->isFollowing(), "the end button takes the follow back");
+            }
+
+            std::printf("[live logs] hiding a scope keeps the picked row and starts the search again\n");
+            SearchLineEdit* search{ live.findChild<SearchLineEdit*>() };
+            QLabel* counter{ search != nullptr ? search->findChild<QLabel*>(QStringLiteral("searchCounter")) : nullptr };
+            check(counter != nullptr, "the search box carries a counter");
+            if (counter != nullptr)
+            {
+                const int rows{ table->model()->rowCount() };
+                search->setText(QStringLiteral("line 2"));
+                live.search();
+                QApplication::processEvents();
+                check(counter->text().isEmpty() == false, "the search reports its hits");
+
+                // The odd lines are written by the scope 4 and the even ones by the scope 3.
+                int picked{ -1 };
+                int hidden{ 0 };
+                const int message{ static_cast<int>(live.logModel()->getActiveColumns().indexOf(LoggingModelBase::eColumn::LogColumnMessage)) };
+                for (int row = 0; row < live.logModel()->rowCount(); ++row)
+                {
+                    const areg::LogEntry* entry{ live.logModel()->getLogData(row) };
+                    hidden += (entry->logScopeId == 4u) ? 1 : 0;
+                    picked = (std::strcmp(entry->logMessage, "line 30") == 0) ? row : picked;
+                }
+
+                check(hidden == 20, "half of the lines belong to the scope to hide");
+                table->selectRow(picked);
+                live.logModel()->setScopesRefused(1u, QSet<uint32_t>{ 4u }, true, 0);
+                QApplication::processEvents();
+
+                const QModelIndexList selected{ table->selectionModel()->selectedRows(message) };
+                check(table->model()->rowCount() == (rows - hidden), "only the rows of the scope are hidden");
+                check((selected.size() == 1) && (selected.first().data().toString() == QStringLiteral("line 30")), "the picked row stays picked");
+                check(counter->text().isEmpty(), "a search walked before the change starts again");
+
+                live.logModel()->setScopesRefused(1u, QSet<uint32_t>{ 4u }, false, 0);
+                QApplication::processEvents();
+                check(table->model()->rowCount() == rows, "the rows come back with the scope");
             }
         }
 

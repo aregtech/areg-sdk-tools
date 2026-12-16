@@ -155,7 +155,12 @@ button re-pins.
 - **Outline** (left) -- the hierarchy plus the registries; double-click navigates.
 - **Properties** (right) -- editors for the selected element, including the condition
   builder, the parameter-mapping grid and the operations editor. A state's transitions are
-  listed here and can be dragged to change their priority.
+  listed here and can be dragged to change their priority. The **Enter**, **Exit** and
+  **Actions** tabs end with a status line: `ok`, or what is wrong with the operations (the
+  tooltip lists every finding). A parameter without a value is highlighted in amber, a value
+  that does not fit its type in red, and one that may lose a part of itself in amber. The
+  canvas marks the same transitions and states with `(!)` or `!`. `Esc` in a value cell drops
+  the text you have not confirmed yet.
 - **Validation** -- a tab of the global output window, rebound to the active document.
   `F8` and `Shift+F8` step through the findings; activating one navigates to the element.
 

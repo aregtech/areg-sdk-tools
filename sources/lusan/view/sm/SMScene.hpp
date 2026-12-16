@@ -541,6 +541,13 @@ private:
     void refreshEdges();
 
     /**
+     * \brief   Queues one refresh of the edges and the state bodies when \p kind is a declaration
+     *          their operations depend on: an attribute, a constant, a data type, an event or a
+     *          timer. Several changes in a row refresh the level once.
+     **/
+    void scheduleMarkRefresh(eDocElementKind kind);
+
+    /**
      * \brief   Re-reads every composite state box (the submachine miniature goes stale
      *          when elements of a nested level change).
      **/
@@ -584,6 +591,7 @@ private:
                                     mDragOrigins;   //!< Where each dragged item stood when the drag
                                                     //!< started, taken at its first position change.
     bool                            mSyncSelection; //!< Guards the two-way selection sync.
+    bool                            mMarksQueued;   //!< A refresh of the operation marks is pending.
     SMSubmachinePeek*               mPeek;          //!< The submachine quick view, built on first use.
 };
 

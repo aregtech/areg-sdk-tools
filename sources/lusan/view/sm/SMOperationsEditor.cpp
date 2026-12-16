@@ -19,6 +19,7 @@
 
 #include "lusan/view/sm/SMOperationsEditor.hpp"
 
+#include "lusan/common/NELusanCommon.hpp"
 #include "lusan/data/common/MethodBase.hpp"
 #include "lusan/data/sm/SMEventData.hpp"
 #include "lusan/data/sm/SMMethodKind.hpp"
@@ -28,8 +29,10 @@
 #include "lusan/model/common/DocModelNotifier.hpp"
 #include "lusan/model/sm/SMArgumentCommands.hpp"
 #include "lusan/model/sm/SMOperationCommands.hpp"
+#include "lusan/model/sm/SMValidator.hpp"
 #include "lusan/model/sm/StateMachineModel.hpp"
 #include "lusan/view/sm/SMArgMapTable.hpp"
+#include "lusan/view/sm/SMGuardStatusLine.hpp"
 #include "lusan/view/sm/SMSectionChrome.hpp"
 #include "lusan/view/sm/SMToolIcons.hpp"
 
@@ -96,6 +99,7 @@ SMOperationsEditor::SMOperationsEditor(StateMachineModel& model, QWidget* parent
     , mEventParams      (nullptr)
     , mTimersList       (nullptr)
     , mTimersEmpty      (nullptr)
+    , mStatus           (nullptr)
 {
     buildUi();
 
@@ -146,6 +150,7 @@ void SMOperationsEditor::buildUi()
     // binds to a source or to a typed value, never both, and the narrow dock keeps a column.
     mActionParams->setRowStyle(SMArgMapTable::eRowStyle::Compact);
     mActionParams->setAllowedSources(kActionSources());
+    mActionParams->setValueChecks(true);
     actionBox->addWidget(mActionParams);
     mChrome->addSection(SMToolIcons::icon(SMToolIcons::eIcon::NewAction), tr("Action"), actionBody
                        , tr("The action call this operation runs"));
@@ -160,6 +165,7 @@ void SMOperationsEditor::buildUi()
     mEventParams = new SMArgMapTable(mModel, eventBody);
     mEventParams->setRowStyle(SMArgMapTable::eRowStyle::Compact);    // the same merged cell
     mEventParams->setAllowedSources(kActionSources());
+    mEventParams->setValueChecks(true);
     eventBox->addWidget(mEventParams);
     mChrome->addSection(SMToolIcons::icon(SMToolIcons::eIcon::NewEvent), tr("Event"), eventBody
                        , tr("The event this operation sends"));
@@ -169,14 +175,24 @@ void SMOperationsEditor::buildUi()
     QVBoxLayout* timerBox = new QVBoxLayout(timerBody);
     timerBox->setContentsMargins(6, 6, 6, 6);
     QHBoxLayout* timerButtons = new QHBoxLayout();
-    QToolButton* addStart = new QToolButton(timerBody);
-    addStart->setText(tr("+ Start timer"));
-    addStart->setToolButtonStyle(Qt::ToolButtonTextOnly);
-    connect(addStart, &QToolButton::clicked, this, [this]() { addTimer(true); });
-    QToolButton* addStop = new QToolButton(timerBody);
-    addStop->setText(tr("+ Stop timer"));
-    addStop->setToolButtonStyle(Qt::ToolButtonTextOnly);
-    connect(addStop, &QToolButton::clicked, this, [this]() { addTimer(false); });
+    const auto addButton = [this, timerBody](const QString& name, SMToolIcons::eIcon icon, const QString& text, const QString& tip, bool start)
+    {
+        QToolButton* button = new QToolButton(timerBody);
+        button->setObjectName(name);
+        button->setIcon(SMToolIcons::icon(icon));
+        button->setText(text);
+        button->setToolTip(tip);
+        button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        button->setAutoRaise(true);
+        button->setCursor(Qt::PointingHandCursor);
+        connect(button, &QToolButton::clicked, this, [this, start]() { addTimer(start); });
+        return button;
+    };
+
+    QToolButton* addStart = addButton(QStringLiteral("smTimerStart"), SMToolIcons::eIcon::TimerStart
+                                     , tr("Start timer"), tr("Add a timer that this operation starts"), true);
+    QToolButton* addStop  = addButton(QStringLiteral("smTimerStop"), SMToolIcons::eIcon::TimerStop
+                                     , tr("Stop timer"), tr("Add a timer that this operation stops"), false);
     timerButtons->addWidget(addStart);
     timerButtons->addWidget(addStop);
     timerButtons->addStretch(1);
@@ -199,6 +215,12 @@ void SMOperationsEditor::buildUi()
     box->addWidget(mChrome);
     box->addStretch(1);
     scroll->setWidget(content);
+
+    // Below the scroll area, so the verdict stays in sight whatever section is open.
+    mStatus = new SMGuardStatusLine(this, QStringLiteral("smOperationsStatus"));
+    mStatus->setContentsMargins(6, 2, 6, 4);
+    mStatus->clearStatus();
+    outer->addWidget(mStatus);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -252,6 +274,7 @@ void SMOperationsEditor::rebuild()
     rebuildEvent();
     rebuildTimers();
     mApplying = false;
+    refreshStatus();
 }
 
 void SMOperationsEditor::rebuildAction()
@@ -315,9 +338,8 @@ void SMOperationsEditor::rebuildTimers()
             combo->setProperty("opId", opId);
             connect(combo, &QComboBox::activated, this, [this, opId, combo](int) { setTimerName(opId, combo->currentText()); });
 
-            QToolButton* remove = new QToolButton(row);
-            remove->setText(tr("x"));
-            remove->setToolTip(tr("Remove timer"));
+            QToolButton* remove = NELusanCommon::createToolButton(row, QStringLiteral(":/icons/entry delete"), tr("Remove timer"), QKeySequence());
+            remove->setObjectName(QStringLiteral("smTimerRemove"));
             connect(remove, &QToolButton::clicked, this, [this, opId]() { removeTimer(opId); });
 
             rowBox->addWidget(kind);
@@ -328,6 +350,42 @@ void SMOperationsEditor::rebuildTimers()
     }
 
     mTimersEmpty->setVisible(count == 0);
+}
+
+void SMOperationsEditor::refreshStatus()
+{
+    if ((mList == nullptr) || (mList->getCount() == 0))
+    {
+        mStatus->clearStatus();
+        return;
+    }
+
+    const StateMachineData& data = mModel.getData();
+    const SMTransitionEntry* transition = (mScopeTransition != 0u) ? data.findTransitionById(mScopeTransition) : nullptr;
+    const QList<SMIssue> issues = SMValidator::operationIssues(data, *mList, transition);
+    const DocIssue::eSeverity worst = worstOf(issues, DocIssue::eSeverity::Info);
+
+    // The line shows the first of the worst findings, the tooltip lists them all.
+    QString verdict;
+    QStringList details;
+    for (const SMIssue& issue : issues)
+    {
+        details.append(issue.message);
+        if (verdict.isEmpty() && (issue.severity == worst))
+        {
+            verdict = issue.message;
+        }
+    }
+
+    if (issues.isEmpty())
+    {
+        mStatus->setStatus(NEGuardStyle::eSeverity::Ok, tr("Nothing to correct"), QString(), QStringList());
+    }
+    else
+    {
+        mStatus->setStatus((worst == DocIssue::eSeverity::Error) ? NEGuardStyle::eSeverity::Err : NEGuardStyle::eSeverity::Warn
+                          , verdict, QString(), QStringList(), details.join(QLatin1Char('\n')));
+    }
 }
 
 void SMOperationsEditor::bindParamRows(SMArgMapTable* table, SMArgSinkOperation& sink, uint32_t opId, bool isEvent)
@@ -652,7 +710,12 @@ void SMOperationsEditor::scheduleRebuild()
     QTimer::singleShot(0, this, [this]()
     {
         mRebuildQueued = false;
-        if (isEditing() == false)
+        if (isEditing())
+        {
+            // The fields keep the caret, the verdict still follows every edit.
+            refreshStatus();
+        }
+        else
         {
             rebuild();
         }

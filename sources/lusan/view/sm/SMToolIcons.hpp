@@ -79,6 +79,8 @@ namespace SMToolIcons
         , NewCondition
         , NewEvent
         , NewTimer
+        , TimerStart        //!< An operation that starts a timer (the play sign).
+        , TimerStop         //!< An operation that stops a timer (the stop sign).
         , NewAttribute
         , NewConstant
         , NewDataType
