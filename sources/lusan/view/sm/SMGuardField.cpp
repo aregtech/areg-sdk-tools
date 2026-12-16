@@ -2529,8 +2529,8 @@ void SMGuardField::leaveEvent(QEvent* event)
 
 QMimeData* SMGuardField::createMimeDataFromSelection() const
 {
-    // The clipboard receives the EXPANDED text: an island copies as `{body}` byte-exact
-    // (acceptance 23a), so a paste anywhere -- including outside Lusan -- keeps the code.
+    // The clipboard receives the EXPANDED text: an island copies as `{body}` byte-exact,
+    // so a paste anywhere -- including outside Lusan -- keeps the code.
     const QTextCursor cursor = textCursor();
     const int from = cursor.selectionStart();
     const int to = cursor.selectionEnd();

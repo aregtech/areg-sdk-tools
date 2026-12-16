@@ -125,25 +125,25 @@ public:
 public:
     /**
      * \brief   The canonical text of a node sub-tree. With \p layout set, user line breaks and
-     *          indent are restored (R18); the default single-line form is unchanged, so every
+     *          indent are restored; the default single-line form is unchanged, so every
      *          caller that wants inline text (caches, argument projections) is byte-stable.
      **/
     static QString text(const StateMachineData& data, uint32_t transitionId, const SMGuardNode& node, bool layout = false);
 
-    //!< The canonical text plus span list of a node sub-tree; \p layout restores line breaks (R18).
+    //!< The canonical text plus span list of a node sub-tree; \p layout restores line breaks.
     static Rendered render(const StateMachineData& data, uint32_t transitionId, const SMGuardNode& node, bool layout = false);
 
-    //!< The text range of every node of the sub-tree; \p layout must match the displayed text (R18).
+    //!< The text range of every node of the sub-tree; \p layout must match the displayed text.
     static QList<NodeSpan> nodeSpans(const StateMachineData& data, uint32_t transitionId, const SMGuardNode& node, bool layout = false);
 
     /**
      * \brief   The display text of a whole guard: the rendered tree (ok), the raw draft text
-     *          (draft), or an empty string (empty). \p layout restores multi-line guards (R18).
+     *          (draft), or an empty string (empty). \p layout restores multi-line guards.
      **/
     static QString guardText(const StateMachineData& data, uint32_t transitionId, const SMGuard& guard, bool layout = false);
 
     /**
-     * \brief   Refreshes the advisory display name (R19) cached on every refid node of the
+     * \brief   Refreshes the advisory display name cached on every refid node of the
      *          sub-tree from its symbol id, using the current declarations. Called just before a
      *          save so the human-readable `name` written to `.fsml` is never stale -- the name is
      *          never read back, resolution is always by id. A symbol that no longer resolves

@@ -13,7 +13,7 @@
  *  \file        tests/sm/SMSymbolIndexTests.cpp
  *  \ingroup     Lusan - GUI Tool for Areg SDK
  *  \author      Artak Avetyan
- *  \brief       SM-21-06 unit tests: verbatim-code symbol assistance -- in-scope
+ *  \brief       Unit tests of verbatim-code symbol assistance -- in-scope
  *               completion words, the used-symbols scan, and verbatim where-used.
  *
  ************************************************************************/
@@ -102,11 +102,11 @@ namespace
     };
 
     //////////////////////////////////////////////////////////////////////////
-    // AC1: completion offers the correct in-scope identifiers
+    // Completion offers the correct in-scope identifiers
     //////////////////////////////////////////////////////////////////////////
     void testCompletionScope()
     {
-        std::printf("[SM-21-06] completion offers in-scope identifiers\n");
+        std::printf("completion offers in-scope identifiers\n");
         Fixture fx;
 
         const QStringList scoped = SMSymbolIndex::completionWords(fx.data, fx.transitionId, true);
@@ -128,11 +128,11 @@ namespace
     }
 
     //////////////////////////////////////////////////////////////////////////
-    // AC2: the used-symbols scan lists known refs and ignores the rest
+    // The used-symbols scan lists known refs and ignores the rest
     //////////////////////////////////////////////////////////////////////////
     void testUsedSymbols()
     {
-        std::printf("[SM-21-06] used-symbols scan ignores unknown tokens, literals, comments\n");
+        std::printf("used-symbols scan ignores unknown tokens, literals, comments\n");
         Fixture fx;
 
         const QSet<QString> known = SMSymbolIndex::machineSymbolNames(fx.data);
@@ -152,11 +152,11 @@ namespace
     }
 
     //////////////////////////////////////////////////////////////////////////
-    // AC3: verbatim where-used resolves a reference (even to a deleted element)
+    // Verbatim where-used resolves a reference (even to a deleted element)
     //////////////////////////////////////////////////////////////////////////
     void testFindReferences()
     {
-        std::printf("[SM-21-06] verbatim where-used resolves references by block\n");
+        std::printf("verbatim where-used resolves references by block\n");
         Fixture fx;
 
         // Speed is referenced by the condition row, the embedded body, and the operation expression.
@@ -164,7 +164,7 @@ namespace
         CHECK(speedRefs.size() == 3);
 
         // An undeclared identifier (a "deleted" element) still resolves to the block that
-        // mentions it -- the answer SM-24/25/26 consume.
+        // mentions it -- the answer where-used consumes.
         const QList<SMSymbolIndex::VerbatimRef> ghost = SMSymbolIndex::findReferences(fx.data, "GhostAttr");
         CHECK(ghost.size() == 1);
         CHECK((ghost.isEmpty() == false) && (ghost.first().elementId == fx.exprOpId));
@@ -180,7 +180,7 @@ namespace
 
 int main(int /*argc*/, char** /*argv*/)
 {
-    std::printf("==== SM symbol-index tests (SM-21-06) ====\n");
+    std::printf("==== SM symbol-index tests ====\n");
 
     testCompletionScope();
     testUsedSymbols();

@@ -58,6 +58,7 @@
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QInputDialog>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
@@ -65,7 +66,6 @@
 #include <QPlainTextEdit>
 #include <QSet>
 #include <QSettings>
-#include <QShortcut>
 #include <QStyle>
 #include <QTimer>
 #include <QToolButton>
@@ -363,11 +363,6 @@ SMGuardBar::SMGuardBar(StateMachineModel& model, QWidget* parent /*= nullptr*/)
     connect(mClear, &QToolButton::clicked, this, &SMGuardBar::onClearClicked);
     connect(mHelpBtn, &QToolButton::clicked, this, &SMGuardBar::onHelpClicked);
 
-    // F1 anywhere in the Conditions tab opens the help card.
-    QShortcut* helpKey = new QShortcut(QKeySequence(Qt::Key_F1), this);
-    helpKey->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(helpKey, &QShortcut::activated, this, &SMGuardBar::onHelpClicked);
-
     // ---- Island wiring ----------------------------------------------------
     connect(mField, &SMGuardField::islandEditRequested, this, [this](int islandIndex, const QString& body)
     {
@@ -541,6 +536,27 @@ void SMGuardBar::onClearClicked()
     {
         mModel.getUndoStack().push(command);
     }
+}
+
+bool SMGuardBar::event(QEvent* event)
+{
+    // F1 anywhere in the Conditions tab opens the help card, ahead of the F1 of the Help menu.
+    if ((event->type() == QEvent::ShortcutOverride) || (event->type() == QEvent::KeyPress))
+    {
+        const QKeyEvent* key{ static_cast<const QKeyEvent*>(event) };
+        if ((key->key() == Qt::Key_F1) && (key->modifiers() == Qt::NoModifier))
+        {
+            if (event->type() == QEvent::KeyPress)
+            {
+                onHelpClicked();
+            }
+
+            event->accept();
+            return true;
+        }
+    }
+
+    return QWidget::event(event);
 }
 
 void SMGuardBar::onHelpClicked()

@@ -13,7 +13,7 @@
  *  \file        tests/sm/SMGuardLadderTests.cpp
  *  \ingroup     Lusan - GUI Tool for Areg SDK
  *  \author      Artak Avetyan
- *  \brief       SM-21 (U3) unit tests: the promotion ladder composites, grid<->tree edit
+ *  \brief       Unit tests of the promotion ladder composites, grid<->tree edit
  *               semantics (one undo restores both views), node spans, type ranking,
  *               where-used, and the island text round-trip. Self-contained (no display).
  *
@@ -189,7 +189,7 @@ static void testNodeSpans()
     delete result.tree;
 }
 
-//!< Grid<->tree semantics (23b, model side): a replace-arg edit changes the rendered
+//!< Grid<->tree semantics (model side): a replace-arg edit changes the rendered
 //!< text, and ONE undo restores both the tree and the text.
 static void testGridEditOneUndo()
 {
@@ -219,7 +219,7 @@ static void testGridEditOneUndo()
     checkEq(preview(data, trans1), QStringLiteral("if (handler().HasWaiting(count))"), "and the preview");
 }
 
-//!< The island body round-trips parse -> render byte-exact (23a, model side).
+//!< The island body round-trips parse -> render byte-exact (model side).
 static void testIslandRoundTrip()
 {
     std::printf("[ RUN  ] islandRoundTrip\n");
@@ -290,7 +290,7 @@ static void testLadderRoundTrip()
     }
 
     checkEq(guardText(data, trans1), QStringLiteral("WalkRequested && IsBusy(count)"), "the island became a mapped call");
-    checkEq(preview(data, trans1), QStringLiteral("if (WalkRequested() && mIsBusy(count))"), "lambda preview is the std::function member (D7)");
+    checkEq(preview(data, trans1), QStringLiteral("if (WalkRequested() && mIsBusy(count))"), "lambda preview is the std::function member");
 
     // ---- the named lambda is called from a second transition ----
     setGuardText(data, notifier, stack, trans2, QStringLiteral("IsBusy(count)"));
@@ -398,7 +398,7 @@ static void testGatesAndWhereUsed()
 
 int main(int /*argc*/, char** /*argv*/)
 {
-    std::printf("SM-21 (U3) guard ladder tests\n");
+    std::printf("Guard ladder tests\n");
 
     testTypeRank();
     testNodeSpans();

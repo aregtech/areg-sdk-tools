@@ -13,13 +13,13 @@
  *  \file        tests/sm/SMModelTests.cpp
  *  \ingroup     Lusan - GUI Tool for Areg SDK
  *  \author      Artak Avetyan
- *  \brief       SM-01 unit tests: FSML in-memory document model construction, name-based
+ *  \brief       Unit tests of the FSML in-memory document model construction, name-based
  *               lookups, the shared stimulus name space, document-order preservation, and
  *               document-wide monotonic, collision-free ID allocation (including notes).
  *
  *  This is a self-contained test program (no external test framework) so it introduces no
  *  new dependency. It builds a hierarchical machine mirroring the structure of the
- *  `TrafficLight.fsml` reference document and asserts the SM-01 acceptance criteria.
+ *  `TrafficLight.fsml` reference document and checks the model built from it.
  *
  ************************************************************************/
 
@@ -182,7 +182,7 @@ namespace
 {
     // Builds a machine mirroring the structure of TrafficLight.fsml: registries, a
     // recursive StateList with internal and external transitions and every operation
-    // kind, plus a layout note. Every element type of spec 7.2 is represented.
+    // kind, plus a layout note. Every element type of the format is represented.
     void buildTrafficLightLike(StateMachineData& doc)
     {
         SMOverviewData& ov = doc.getOverview();
@@ -319,7 +319,7 @@ namespace
         CHECK(doc.findImportByAlias("PedestrianCrossing") != nullptr);
         CHECK(doc.getDataTypes().findCustomDataType("eDirection") != nullptr);
 
-        // State lookup is document-wide, including nested levels (spec 6.2.3).
+        // State lookup is document-wide, including nested levels.
         CHECK(doc.findState("Function") != nullptr);
         CHECK(doc.findState("LightOff") != nullptr);
         CHECK(doc.findState("Ghost") == nullptr);
@@ -365,7 +365,7 @@ namespace
         CHECK(timers.at(1).getName() == QString("YellowGreen"));
         CHECK(timers.at(2).getName() == QString("VehicleWait"));
 
-        // Transitions keep insertion order (document order = priority order, spec 6.6.7).
+        // Transitions keep insertion order (document order = priority order).
         const SMStateEntry* func = doc.findState("Function");
         CHECK(func != nullptr);
         const QList<SMTransitionEntry*>& trans = func->getTransitions().getElements();
@@ -422,7 +422,7 @@ namespace
 
 int main(int /*argc*/, char* /*argv*/[])
 {
-    std::printf("=== SM-01 FSML in-memory document model tests ===\n");
+    std::printf("=== FSML in-memory document model tests ===\n");
 
     testConstructionAndRepresentation();
     testRegistryLookups();

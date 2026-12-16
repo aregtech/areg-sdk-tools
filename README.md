@@ -27,7 +27,7 @@ Lusan provides a unified visual workspace where developers can:
 Even when used *only* for logging, **Lusan still requires integration of the Areg library**.  
 This is intentional: Areg’s logging system is tightly coupled with its runtime model and enables capabilities that generic log viewers cannot provide.
 
-💡 **Use Lusan when:** developing or debugging any Areg-based system on Linux or Windows  
+💡 **Use Lusan when:** developing or debugging any Areg-based system on Windows, Linux or macOS  
 ⚠️ **Do not use Lusan when:** working with non-Areg applications
 
 > [!NOTE]
@@ -40,15 +40,25 @@ This is intentional: Areg’s logging system is tightly coupled with its runtime
 
 ### 1. Visual Service Interface Designer
 
-- Create and edit Areg service interface definition files
+- Create and edit Areg service interface definition files (`.siml`)
 - Visualize **data types, requests, responses, broadcasts, and attributes**
 - Validate interface consistency before code generation
 
 **This eliminates manual interface maintenance and prevents structural errors early.**
 
+Guide: [**Service Interface Designer**](https://github.com/aregtech/areg-sdk/blob/master/docs/wiki/06e-lusan-service-interface.md).
+
 ---
 
-### 2. Visual State Machine Designer
+### 2. Visual Data Type Designer
+
+- Keep shared data types (structures, enumerations, containers) in their own `.dtml` documents
+- Import them into any service interface or state machine instead of declaring them twice
+- The same live validation as the other designers
+
+---
+
+### 3. Visual State Machine Designer
 
 - Design finite state machines as `.fsml` documents: a deterministic, diff-friendly XML format
 - Paint hierarchical state graphs with unlimited nesting, prioritized transitions, guards, and typed operations
@@ -61,7 +71,7 @@ Full guide: [**State Machine Designer**](./docs/fsm-designer.md).
 
 ---
 
-### 3. Multi-Instance Real-Time Log Viewer & Analyzer
+### 4. Multi-Instance Real-Time Log Viewer & Analyzer
 
 - **Real-time log aggregation** from multiple processes and machines
 - **Runtime filtering by scope, priority, module, and source**
@@ -70,18 +80,22 @@ Full guide: [**State Machine Designer**](./docs/fsm-designer.md).
 
 **Logs are filtered at the source, not after the fact.**
 
+Guide: [**Live Logging**](https://github.com/aregtech/areg-sdk/blob/master/docs/wiki/06f-lusan-live-logging.md).
+
 ---
 
-### 4. Offline Log Viewer & Performance Analyzer
+### 5. Offline Log Viewer & Performance Analyzer
 
 - Open and inspect saved `.sqlog` files
 - Apply advanced filters and text search
 - Measure execution timing and performance characteristics
 - Analyze failures that cannot be reproduced live
 
+Guide: [**Offline Logging**](https://github.com/aregtech/areg-sdk/blob/master/docs/wiki/06g-lusan-offline-logging.md).
+
 ---
 
-### 5. Live Log Collector Integration
+### 6. Live Log Collector Integration
 
 To enable live logging:
 
@@ -100,48 +114,74 @@ This enables **system-wide logging control without restarting applications**.
 
 ---
 
-## Getting the Sources
+## Download
 
-Lusan is built with **Qt 6.x**.
-
-Create a directory (any name)  
-```bash
-mkdir areg-sdk-tools
-cd areg-sdk-tools
-```
-
-Clone the repository
-```bash
-git clone https://github.com/aregtech/areg-sdk-tools.git .
-````
+Ready-to-run archives for Windows, Linux and macOS are attached to every [**release**](https://github.com/aregtech/areg-sdk-tools/releases). The Linux archive uses the Qt 6 runtime of the system.
+What changed in each version is in [`CHANGELOG.md`](CHANGELOG.md).
 
 ---
 
-## Build Instructions
+## Build from Sources
 
 ### Requirements
 
-* **Qt 6.x**
-* **QtCreator 15+**
-* **CMake 3.25+**
-* **Compilers:** MSVC, GCC, Clang, MinGW
+| | |
+|---|---|
+| **Qt** | 6.4 or newer (Widgets, LinguistTools) |
+| **CMake** | 3.25 or newer |
+| **Compiler** | C++17: MSVC 2022, GCC, Clang, Apple Clang |
+| **Areg SDK** | 2.0.0. Fetched automatically when it is not installed |
+| **Network** | the first configure fetches the Areg SDK and the Qt Advanced Docking System |
 
-### Build with QtCreator
+### Build with CMake
 
-1. Open `areg-sdk-tools` in **QtCreator**
-2. Select a Qt 6.x Kit
-3. Configure CMake
-4. Build the project
+```bash
+git clone https://github.com/aregtech/areg-sdk-tools.git
+cd areg-sdk-tools
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=<path-to-Qt>/6.x/<kit>
+cmake --build build -j
+```
 
-> [!NOTE]
-> Command-line and advanced build workflows will be documented separately.
+`CMAKE_PREFIX_PATH` is needed only when Qt is not found on its own, for example `C:/Qt/6.8.1/msvc2022_64`.
+
+### Build with Qt Creator
+
+1. Open `CMakeLists.txt` of `areg-sdk-tools` in **Qt Creator**
+2. Select a Qt 6 kit
+3. Configure and build
+
+More options and troubleshooting: [**Building Lusan**](https://github.com/aregtech/areg-sdk/blob/master/docs/wiki/06c-build-lusan.md).
+
+### Run the tests
+
+```bash
+cmake -B build -DLUSAN_BUILD_TESTS=ON
+cmake --build build -j
+ctest --test-dir build -j 8             # everything
+ctest --test-dir build -j 8 -L unit     # documents, models and rules only, a few seconds
+```
+
+The labels are `unit`, `ui` (widgets and windows) and `slow` (long runs).
+
+### Run and install
+
+| Platform | Result of the build |
+|---|---|
+| 🪟 **Windows** | `build/bin` is the complete application: `lusan.exe`, the Qt runtime, the Areg libraries and tools (`logcollector`, `mtrouter`), `config/`, `schema/` and `licenses/`. Run it from there or copy the folder anywhere |
+| 🍎 **macOS** | `build/bin/lusan.app`, a self-contained bundle |
+| 🐧 **Linux** | `build/bin/lusan`, using the system Qt. Install with `cmake --install build --prefix <dir>` (default `/usr/local`): the application, the Areg runtime, the desktop entry and the icons |
+
+First steps after the build, the `lusan.init` file and the connection to `logcollector`: [**Setting up Lusan**](https://github.com/aregtech/areg-sdk/blob/master/docs/wiki/06d-setup-lusan.md).
 
 ---
 
 ## Included Tools
 
 * **Service Interface Designer**
-  Visual design and validation of Areg service interfaces
+  Visual design and validation of Areg service interfaces (`.siml`)
+
+* **Data Type Designer**
+  Shared data types (`.dtml`) for interfaces and state machines
 
 * **State Machine Designer**
   Visual design and validation of hierarchical state machines (`.fsml`)
@@ -151,6 +191,12 @@ git clone https://github.com/aregtech/areg-sdk-tools.git .
 
 * **Multi-Instance Offline Log Viewer & Analyzer**
   Load `.sqlog` files, analyze failures, and measure performance
+
+---
+
+## Documentation
+
+All guides are listed in [`docs/README.md`](docs/README.md).
 
 ---
 

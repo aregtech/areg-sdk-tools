@@ -178,7 +178,7 @@ public:
     /**
      * \brief   Called by the active tool when its gesture completed; single-shot
      *          tools revert to Select. Holding Ctrl through the gesture repeats the
-     *          tool once more (issue #541) without arming it sticky.
+     *          tool once more without arming it sticky.
      **/
     void finishToolGesture();
 
@@ -487,7 +487,7 @@ private:
 
     /**
      * \brief   When a single transition edge is selected and one of its interior waypoints is
-     *          the active point, moves that waypoint by one keyboard step (issue #516 bug 4).
+     *          the active point, moves that waypoint by one keyboard step.
      * \param   dx      The horizontal direction: -1, 0, or +1.
      * \param   dy      The vertical direction: -1, 0, or +1.
      * \param   coarse  True for the 10-unit coarse step (Ctrl held).

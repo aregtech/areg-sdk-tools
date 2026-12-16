@@ -55,7 +55,7 @@ namespace
         int     len   { 0 };
         QString refKind;            //!< For a Ref token: the `#kind` (param/attr/const/cond/arg), no sigil.
         QString refName;            //!< For a Ref token: the symbol/formal name after the ':'.
-        bool    brk   { false };    //!< A line break precedes this token in the source (R18 layout).
+        bool    brk   { false };    //!< A line break precedes this token in the source.
         int     indent{ 0 };        //!< The leading spaces on the token's line when \ref brk is set.
     };
 
@@ -338,7 +338,7 @@ namespace
         }
 
         //!< Carries a break/indent that preceded an operand (captured before it was parsed) onto
-        //!< the resulting node, so the renderer can restore the line the user opened (R18).
+        //!< the resulting node, so the renderer can restore the line the user opened.
         static void carryLayout(SMGuardNode* node, bool brk, int indent)
         {
             if ((node != nullptr) && brk)

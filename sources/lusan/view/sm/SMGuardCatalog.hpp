@@ -82,13 +82,13 @@ struct SMGuardSymbol
     QString mention() const;
 
     //!< The human noun for this kind ("attribute" | "constant" | "parameter" | "condition"),
-    //!< used by the W1 collision advisory ("there is an attribute named 'x'").
+    //!< used by the raw-collision advisory ("there is an attribute named 'x'").
     QString kindNoun() const;
 };
 
 /**
  * \struct  SMGuardRawCollision
- * \brief   One W1 raw-collision hit: a \ref SMGuardNode::eKind::Raw node whose whole text is a
+ * \brief   One raw-collision hit: a \ref SMGuardNode::eKind::Raw node whose whole text is a
  *          bare identifier that EXACTLY matches one or more in-scope symbol names. The
  *          committed guard kept the name as raw C++ (it resolved to nothing when it was typed),
  *          but a symbol of that name now exists -- so the editor offers a one-click "bind as
@@ -134,7 +134,7 @@ namespace SMGuardCatalog
     QHash<uint32_t, int> useCounts(const SMGuardNode* tree);
 
     /**
-     * \brief   The W1 raw-collision hits over one committed guard \p tree: every
+     * \brief   The raw-collision hits over one committed guard \p tree: every
      *          \ref SMGuardNode::eKind::Raw node whose WHOLE (trimmed) text is a single bare
      *          identifier that exactly matches at least one in-scope symbol name for
      *          \p transitionId. Text that is not a bare identifier -- operators, calls, literals,

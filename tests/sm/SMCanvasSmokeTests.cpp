@@ -13,7 +13,7 @@
  *  \file        tests/sm/SMCanvasSmokeTests.cpp
  *  \ingroup     Lusan - GUI Tool for Areg SDK
  *  \author      Artak Avetyan
- *  \brief       SM-13 smoke tests: drives the design canvas offscreen with synthetic
+ *  \brief       Canvas smoke tests: drives the design canvas offscreen with synthetic
  *               mouse/key events through the real SMDesign/SMScene/SMStateItem stack --
  *               state rendering, placement tool, inline rename validation, move,
  *               resize, collapse, and undo of each. Saves widget grabs as PNG when an
@@ -297,7 +297,7 @@ int main(int argc, char* argv[])
         QDir().mkpath(gGrabDir);
     }
 
-    std::printf("SM-13 canvas smoke tests\n");
+    std::printf("Canvas smoke tests\n");
 
     StateMachineModel model;
     CHECK(model.loadFromFile(QString::fromLocal8Bit(argv[1])));
@@ -604,7 +604,7 @@ int main(int argc, char* argv[])
     CHECK(model.getSelectionModel().isSelected(lightOff->getId()));
     grab(design, "g6-selected");
 
-    std::printf("sect: SM-14 edges render\n");
+    std::printf("sect: edges render\n");
     // --- Edge items exist for the root-level external transitions ---
     SMStateEntry* onState = data.findState("LightOn");
     CHECK(onState != nullptr);
@@ -615,7 +615,7 @@ int main(int argc, char* argv[])
     CHECK(dynamic_cast<SMEdgeItem*>(scene.findCanvasItem(29)) != nullptr);   // auto-anchored (no layout)
     grab(design, "g7-edges");
 
-    std::printf("sect: SM-14 waypoints\n");
+    std::printf("sect: waypoints\n");
     // --- Waypoint insert then remove on edge 27, double-clicking its true midpoint ---
     // Raise it above the antiparallel edge 29 so the double-click routes to it.
     edgeItem27->setZValue(10.0);
@@ -640,7 +640,7 @@ int main(int argc, char* argv[])
     edgeItem27->setZValue(-1.0);
     grab(design, "g9-waypoints");
 
-    std::printf("sect: SM-14 create transition\n");
+    std::printf("sect: create transition\n");
     // --- Add Transition tool: click source, click target ---
     scene.clearSelection();
     QApplication::processEvents();
@@ -972,7 +972,7 @@ int main(int argc, char* argv[])
     scene.clearSelection();
     QApplication::processEvents();
 
-    std::printf("sect: SM-14 stimulus\n");
+    std::printf("sect: stimulus\n");
     // --- Stimulus assignment over the shared registry ---
     const uint32_t createdTx = lightOff->getTransitions().getElements().last()->getId();
     model.getUndoStack().push(new SMSetStimulusCommand(  data, model.getNotifier(), createdTx
@@ -980,13 +980,13 @@ int main(int argc, char* argv[])
                                                        , QStringLiteral("set stimulus")));
     CHECK(data.findTransitionById(createdTx)->getStimulus() == QStringLiteral("power_on"));
 
-    std::printf("sect: SM-14 arc geometry\n");
+    std::printf("sect: arc geometry\n");
     // --- Arc renders from two points + bulge (apex bows off the chord) ---
     const QList<QPointF> arc = NESMDesign::arcPolyline(QPointF(0.0, 0.0), QPointF(100.0, 0.0), 0.4, NESMDesign::EdgeArcSamples);
     CHECK(arc.size() == NESMDesign::EdgeArcSamples + 1);
     CHECK(std::abs(arc.at(arc.size() / 2).y()) > 1.0);
 
-    std::printf("sect: SM-14 priority round-trip\n");
+    std::printf("sect: priority round-trip\n");
     // --- Priority reorder changes document order and survives save/load ---
     SMStateEntry* yellow = data.findState("Yellow");
     CHECK((yellow != nullptr) && (yellow->getTransitions().getElementCount() >= 2));
@@ -996,14 +996,14 @@ int main(int argc, char* argv[])
                                                                                        , QStringLiteral("reorder")));
     const uint32_t firstToAfter = yellow->getTransitions().getElements().at(0)->getToId();
     CHECK(firstToAfter != firstToBefore);
-    const QString roundtripPath = QDir::tempPath() + QStringLiteral("/sm14_roundtrip.fsml");
+    const QString roundtripPath = QDir::tempPath() + QStringLiteral("/canvas_roundtrip.fsml");
     CHECK(model.saveToFile(roundtripPath));
     StateMachineModel reloaded;
     CHECK(reloaded.loadFromFile(roundtripPath));
     SMStateEntry* yellowReloaded = reloaded.getData().findState("Yellow");
     CHECK((yellowReloaded != nullptr) && (yellowReloaded->getTransitions().getElements().at(0)->getToId() == firstToAfter));
 
-    std::printf("sect: SM-14 reconnect (target + source)\n");
+    std::printf("sect: reconnect (target + source)\n");
     // --- Target-endpoint reconnection retargets `To`, undoable ---
     const uint32_t lightOffId  = data.findState("LightOff")->getId();
     const uint32_t to27Before  = data.findTransitionById(27)->getToId();
@@ -1025,7 +1025,7 @@ int main(int argc, char* argv[])
     CHECK(lightOff->getTransitions().findElement(createdTx) != nullptr);         // restored under its old ID
     CHECK(onState->getTransitions().getElementCount() == onCountBefore);
 
-    std::printf("sect: SM-15 level path\n");
+    std::printf("sect: level path\n");
     SMSceneManager& manager = design.getSceneManager();
     const uint32_t rootLevel = manager.getRootLevel();
     CHECK(manager.getCurrentLevel() == rootLevel);
@@ -1035,7 +1035,7 @@ int main(int argc, char* argv[])
     CHECK(data.getLevelPath(function->getId()) == (QList<uint32_t>{ rootLevel, onState->getId(), function->getId() }));
     CHECK(data.getLevelPath(9999u).isEmpty());
 
-    std::printf("sect: SM-15 enter via double-click\n");
+    std::printf("sect: enter via double-click\n");
     // --- Double-click a painted composite descends; the breadcrumb shows the path ---
     design.getScene().clearSelection();
     SMStateItem* compositeItem = design.getScene().stateItem(onState->getId());
@@ -1051,7 +1051,7 @@ int main(int argc, char* argv[])
     CHECK(crumbs.first()->text() == QStringLiteral("TrafficLight"));
     grab(design, "g10-sublevel");
 
-    std::printf("sect: SM-15 enter via Enter key\n");
+    std::printf("sect: enter via Enter key\n");
     design.getScene().clearSelection();
     SMStateItem* functionItem = design.getScene().stateItem(function->getId());
     CHECK(functionItem != nullptr);
@@ -1060,7 +1060,7 @@ int main(int argc, char* argv[])
     CHECK(manager.getCurrentLevel() == function->getId());
     CHECK(design.getBreadcrumb()->findChildren<QToolButton*>().size() == 2); // two clickable ancestors
 
-    std::printf("sect: SM-15 per-level viewport\n");
+    std::printf("sect: per-level viewport\n");
     // --- The zoom set here persists into the level's View entry and restores on re-entry ---
     view.setZoom(150);
     QApplication::processEvents();
@@ -1075,7 +1075,7 @@ int main(int argc, char* argv[])
     CHECK(view.getZoom() == 150);                                            // restored on re-entry
 
     // Persisted across save/reload.
-    const QString viewportPath = QDir::tempPath() + QStringLiteral("/sm15_viewport.fsml");
+    const QString viewportPath = QDir::tempPath() + QStringLiteral("/canvas_viewport.fsml");
     CHECK(model.saveToFile(viewportPath));
     {
         StateMachineData reopened;
@@ -1084,7 +1084,7 @@ int main(int argc, char* argv[])
         CHECK((reopenedView != nullptr) && (reopenedView->zoom == 150));
     }
 
-    std::printf("sect: SM-15 leave via Alt+double-click and breadcrumb\n");
+    std::printf("sect: leave via Alt+double-click and breadcrumb\n");
     dblClickScene(view, QPointF(-4000.0, -4000.0), Qt::AltModifier);         // empty canvas
     CHECK(manager.getCurrentLevel() == onState->getId());
     QList<QToolButton*> rootCrumbs = design.getBreadcrumb()->findChildren<QToolButton*>();
@@ -1094,7 +1094,7 @@ int main(int argc, char* argv[])
     CHECK(manager.getCurrentLevel() == rootLevel);
     CHECK(design.actionGoToParent()->isEnabled() == false);                  // root has no parent
 
-    std::printf("sect: SM-15 add substate (painted)\n");
+    std::printf("sect: add substate (painted)\n");
     // --- Convert a plain state: nested list + auto Start + Node layout, one undo step ---
     // Start and Final states can never become composite.
     // The Start is the level's pseudo-state, not the first ordinary state: this used to name
@@ -1136,7 +1136,7 @@ int main(int argc, char* argv[])
     CHECK(standby->hasNestedStates());
     CHECK(standby->getNestedStates()->getStartState()->getId() == standbyStartId); // same ID replayed
 
-    std::printf("sect: SM-15 arbitrary depth\n");
+    std::printf("sect: arbitrary depth\n");
     // --- Convert a state inside the new submachine: depth grows, one Start per level ---
     manager.enterSubmachine(standby->getId());
     SMCreateStateCommand* createDeep = new SMCreateStateCommand(  data, model.getNotifier(), *standby->getNestedStates()
@@ -1157,7 +1157,7 @@ int main(int argc, char* argv[])
     CHECK(design.actionGoToParent()->isEnabled());
     grab(design, "g11-deep-level");
 
-    std::printf("sect: SM-15 recursive composite delete\n");
+    std::printf("sect: recursive composite delete\n");
     // --- Deleting the composite removes its painted subtree as one undo step ---
     manager.navigateTo(rootLevel);
     const int statesBefore = data.getStateCount();
@@ -1207,10 +1207,10 @@ int main(int argc, char* argv[])
 
     const QString sourcePath{ QString::fromLocal8Bit(argv[1]) };
 
-    std::printf("sect: SM-16 layout round-trip\n");
+    std::printf("sect: layout round-trip\n");
     {
-        const QString savedOnce{ QDir::tempPath() + QStringLiteral("/sm16_once.fsml") };
-        const QString savedTwice{ QDir::tempPath() + QStringLiteral("/sm16_twice.fsml") };
+        const QString savedOnce{ QDir::tempPath() + QStringLiteral("/canvas_once.fsml") };
+        const QString savedTwice{ QDir::tempPath() + QStringLiteral("/canvas_twice.fsml") };
 
         StateMachineModel first;
         CHECK(first.loadFromFile(sourcePath));
@@ -1260,7 +1260,7 @@ int main(int argc, char* argv[])
         CHECK(viewsMatch);
     }
 
-    std::printf("sect: SM-16 auto-placement of a stripped document\n");
+    std::printf("sect: auto-placement of a stripped document\n");
     {
         QByteArray text{ fileBytes(sourcePath) };
         const int begin = text.indexOf("<Layout");
@@ -1268,7 +1268,7 @@ int main(int argc, char* argv[])
         CHECK((begin > 0) && (end > begin));
         text.remove(begin, end + 9 - begin);
 
-        const QString strippedPath{ QDir::tempPath() + QStringLiteral("/sm16_stripped.fsml") };
+        const QString strippedPath{ QDir::tempPath() + QStringLiteral("/canvas_stripped.fsml") };
         CHECK(writeBytes(strippedPath, text));
 
         StateMachineModel stripped;
@@ -1310,10 +1310,10 @@ int main(int argc, char* argv[])
         CHECK(stripped.isDirty() == false);
     }
 
-    std::printf("sect: SM-16 delete/undo layout identity\n");
+    std::printf("sect: delete/undo layout identity\n");
     {
-        const QString baseline{ QDir::tempPath() + QStringLiteral("/sm16_baseline.fsml") };
-        const QString resaved{ QDir::tempPath() + QStringLiteral("/sm16_resaved.fsml") };
+        const QString baseline{ QDir::tempPath() + QStringLiteral("/canvas_baseline.fsml") };
+        const QString resaved{ QDir::tempPath() + QStringLiteral("/canvas_resaved.fsml") };
 
         StateMachineModel doc;
         CHECK(doc.loadFromFile(sourcePath));
@@ -1336,7 +1336,7 @@ int main(int argc, char* argv[])
         CHECK(fileBytes(baseline) == fileBytes(resaved));
     }
 
-    std::printf("sect: SM-17 notes\n");
+    std::printf("sect: notes\n");
     {
         StateMachineModel doc;
         CHECK(doc.loadFromFile(sourcePath));
@@ -1430,7 +1430,7 @@ int main(int argc, char* argv[])
         const SMLayoutNote* restoredNote = pageData.getLayout().findNote(noteId);
         CHECK((restoredNote != nullptr) && (restoredNote->text == QStringLiteral("line one\nline two")));
 
-        const QString savedNotes{ QDir::tempPath() + QStringLiteral("/sm17_notes.fsml") };
+        const QString savedNotes{ QDir::tempPath() + QStringLiteral("/canvas_notes.fsml") };
         CHECK(doc.saveToFile(savedNotes));
         StateMachineModel reloadedNotes;
         CHECK(reloadedNotes.loadFromFile(savedNotes));
@@ -1465,7 +1465,7 @@ int main(int argc, char* argv[])
         }
     }
 
-    std::printf("sect: SM-17 colors\n");
+    std::printf("sect: colors\n");
     {
         StateMachineModel doc;
         CHECK(doc.loadFromFile(sourcePath));
@@ -1523,7 +1523,7 @@ int main(int argc, char* argv[])
         }
     }
 
-    std::printf("sect: SM-17 align and distribute\n");
+    std::printf("sect: align and distribute\n");
     {
         StateMachineModel doc;
         CHECK(doc.loadFromFile(sourcePath));
@@ -1611,9 +1611,9 @@ int main(int argc, char* argv[])
         grab(page, "g15-aligned");
     }
 
-    std::printf("sect: SM-17 grid settings persist\n");
+    std::printf("sect: grid settings persist\n");
     {
-        const QString savedGrid{ QDir::tempPath() + QStringLiteral("/sm17_grid.fsml") };
+        const QString savedGrid{ QDir::tempPath() + QStringLiteral("/canvas_grid.fsml") };
 
         StateMachineModel doc;
         CHECK(doc.loadFromFile(sourcePath));
@@ -1651,7 +1651,7 @@ int main(int argc, char* argv[])
         CHECK(page.actionToggleGrid()->isChecked() == !originalVisible);
     }
 
-    std::printf("sect: SM-18 toolbar/menu/shortcut parity\n");
+    std::printf("sect: toolbar/menu/shortcut parity\n");
     {
         StateMachineModel doc;
         CHECK(doc.loadFromFile(sourcePath));
@@ -1661,7 +1661,7 @@ int main(int argc, char* argv[])
         QApplication::processEvents();
 
         // Every canvas action exists exactly once and is reachable without the toolbar:
-        // hiding it must not remove any action from the page (spec 9.3 rule 3).
+        // hiding it must not remove any action from the page.
         CHECK(page.isToolbarVisible());
         page.setToolbarVisible(false);
         CHECK(page.isToolbarVisible() == false);
@@ -1675,7 +1675,7 @@ int main(int argc, char* argv[])
         page.setToolbarVisible(true);
         CHECK(page.isToolbarVisible());
 
-        // Toolbar-free operation (spec 9.3): every toolbar command must also be in the Design
+        // Toolbar-free operation: every toolbar command must also be in the Design
         // menu. Undo/Redo/Cut/Copy/Paste/Select All belong to the Edit menu, and the toolbar's
         // selection-aware "Set Color..." is presented there as its three explicit variants.
         {
@@ -1742,7 +1742,7 @@ int main(int argc, char* argv[])
         }
     }
 
-    std::printf("sect: SM-19 issue #514 toolbar order, markers, center machine\n");
+    std::printf("sect: toolbar order, markers, center machine\n");
     {
         StateMachineModel doc;
         CHECK(doc.loadFromFile(sourcePath));
@@ -1837,7 +1837,7 @@ int main(int argc, char* argv[])
         CHECK(found.intersects(pageScene.contentBounds()));
     }
 
-    std::printf("sect: issue #541 the armed tool is visible, and Ctrl repeats it\n");
+    std::printf("sect: the armed tool is visible, and Ctrl repeats it\n");
     // --- Picking a drawing tool must be visible wherever it was picked from: the placement
     // actions are checkable and the toolbar, the Design menu and the context menu share the
     // very same action objects, so one checked flag lights all three. The canvas cursor
@@ -1963,7 +1963,7 @@ int main(int argc, char* argv[])
         CHECK(pageScene.getActiveTool() == NESMDesign::eCanvasTool::Select);
         CHECK(checkedOnly(nullptr));
 
-        // A double-clicked toolbar button pins the tool (issue #516); the check must survive
+        // A double-clicked toolbar button pins the tool; the check must survive
         // the finished gesture that Ctrl-repeat would only have survived once.
         page.armStickyTool(NESMDesign::eCanvasTool::AddState);
         QApplication::processEvents();
@@ -1982,7 +1982,7 @@ int main(int argc, char* argv[])
         CHECK(pageView.cursor().shape() == Qt::ArrowCursor);
     }
 
-    std::printf("sect: SM-19 grid dots startup sync\n");
+    std::printf("sect: grid dots startup sync\n");
     {
         // The stored dotted-grid preference must reach the scene at page construction, so
         // the canvas and the checked Dotted Grid button agree from the very first paint.
@@ -2012,7 +2012,7 @@ int main(int argc, char* argv[])
         QCoreApplication::setApplicationName(QString());
     }
 
-    std::printf("sect: SM-19 outline and properties panels\n");
+    std::printf("sect: outline and properties panels\n");
     {
         StateMachineModel doc;
         CHECK(doc.loadFromFile(sourcePath));
@@ -2024,13 +2024,13 @@ int main(int argc, char* argv[])
         StateMachineData& d = doc.getData();
 
         // The Outline and Properties panels are now global ADS docks the main window creates for
-        // the active Design page (issue #516); they are no longer owned by SMDesign. A headless
+        // the active Design page; they are no longer owned by SMDesign. A headless
         // test drives standalone instances bound to the same document + scene manager -- exactly
         // what MdiMainWindow::updateDesignPanels() constructs per active Design page.
         SMOutlinePanel outlinePanel(doc, page.getSceneManager());
         SMPropertiesPanel propsPanel(doc);
 
-        // issue #542: how narrow the user may drag the right dock column is the WORST minimum in
+        // How narrow the user may drag the right dock column is the WORST minimum in
         // it, so both docks are held to the panel contract -- otherwise one of them silently
         // becomes the floor for the other and the separator stops moving.
         QDockWidget* propsDock = page.findChild<QDockWidget*>(QStringLiteral("SMPropertiesDock"));
@@ -2075,7 +2075,7 @@ int main(int argc, char* argv[])
         CHECK(normal != nullptr);
         CHECK(firstTxId != 0);
 
-        // AC1: selecting a state is reflected in the properties page and the outline.
+        // Selecting a state is reflected in the properties page and the outline.
         doc.getSelectionModel().setSelection(QList<uint32_t>{ normal->getId() });
         QApplication::processEvents();
         grab(page, "g19-panels");
@@ -2119,7 +2119,7 @@ int main(int argc, char* argv[])
             }
         }
 
-        // AC3: editing the name in properties is the same atomic, undoable rename as canvas F2.
+        // Editing the name in properties is the same atomic, undoable rename as canvas F2.
         const int undoBeforeRename = doc.getUndoStack().count();
         props->stateNameEdit()->setText(QStringLiteral("RenamedByPanel"));
         QMetaObject::invokeMethod(props->stateNameEdit(), "editingFinished");
@@ -2128,7 +2128,7 @@ int main(int argc, char* argv[])
         doc.getUndoStack().undo();
         CHECK(d.findState("RenamedByPanel") == nullptr);
 
-        // AC3: an invalid identifier is rejected inline (no command, the field reverts).
+        // An invalid identifier is rejected inline (no command, the field reverts).
         doc.getSelectionModel().setSelection(QList<uint32_t>{ normal->getId() });
         const int undoBeforeReject = doc.getUndoStack().count();
         props->stateNameEdit()->setText(QStringLiteral("9 invalid"));
@@ -2141,7 +2141,7 @@ int main(int argc, char* argv[])
         QApplication::processEvents();
         CHECK(props->transitionList()->count() == d.findStateById(ownerWithTxId)->getTransitions().getElementCount());
 
-        // AC1: selecting a transition switches the properties page to the transition editor.
+        // Selecting a transition switches the properties page to the transition editor.
         doc.getSelectionModel().setSelection(QList<uint32_t>{ firstTxId });
         QApplication::processEvents();
         CHECK(props->currentPage() == SMPropertiesPanel::PageTransition);
@@ -2198,7 +2198,7 @@ int main(int argc, char* argv[])
             QApplication::processEvents();
         }
 
-        // AC2: a priority reorder keeps the properties list in sync and is undoable. (The drag
+        // A priority reorder keeps the properties list in sync and is undoable. (The drag
         // gesture builds the same reorder command; here it is issued directly.)
         if (d.findStateById(ownerWithTxId)->getTransitions().getElementCount() >= 2)
         {
@@ -2568,7 +2568,7 @@ int main(int argc, char* argv[])
         }
     }
 
-    std::printf("sect: SM-20 copy/paste/duplicate/cut\n");
+    std::printf("sect: copy/paste/duplicate/cut\n");
     {
         StateMachineModel doc;
         CHECK(doc.loadFromFile(sourcePath));
@@ -2644,7 +2644,7 @@ int main(int argc, char* argv[])
         CHECK(doc.getData().findStateById(source->getId()) != nullptr);
     }
 
-    std::printf("sect: SM-21-08 canvas search / go-to\n");
+    std::printf("sect: canvas search / go-to\n");
     {
         StateMachineModel doc;
         CHECK(doc.loadFromFile(sourcePath));
@@ -2712,7 +2712,7 @@ int main(int argc, char* argv[])
         }
     }
 
-    std::printf("sect: SM-26 canvas search options (case / word / regex / exact id)\n");
+    std::printf("sect: canvas search options (case / word / regex / exact id)\n");
     {
         StateMachineModel doc;
         CHECK(doc.loadFromFile(sourcePath));
@@ -2743,7 +2743,7 @@ int main(int argc, char* argv[])
                 return doc.getSelectionModel().getSelection().contains(off->getId());
             };
 
-            // A purely numeric query matches the element carrying exactly that id (spec 11).
+            // A purely numeric query matches the element carrying exactly that id.
             box->setText(QString::number(off->getId()));
             QApplication::processEvents();
             CHECK(status->text() != noMatch);
@@ -2781,7 +2781,7 @@ int main(int argc, char* argv[])
         }
     }
 
-    std::printf("sect: issue #542 editing a condition never resizes the Properties panel\n");
+    std::printf("sect: editing a condition never resizes the Properties panel\n");
     {
         StateMachineModel doc;
         CHECK(doc.loadFromFile(sourcePath));
@@ -2868,7 +2868,7 @@ int main(int argc, char* argv[])
         }
     }
 
-    std::printf("sect: issue #543 kind marks -- an event is not a method, a band mark keeps its row\n");
+    std::printf("sect: kind marks -- an event is not a method, a band mark keeps its row\n");
     // --- The three surfaces that name a stimulus or an operation (state box, edge label,
     // Properties picker) must agree on ONE vocabulary: a declared method wears parentheses, an
     // event and a timer wear a mark, and nothing wears a name Lusan synthesized. ---
@@ -3105,7 +3105,7 @@ int main(int argc, char* argv[])
         CHECK(toolView.viewport()->cursor().shape() == Qt::ArrowCursor);
     }
 
-    std::printf("sect: issue #546 design panel placement survives a close\n");
+    std::printf("sect: design panel placement survives a close\n");
     {
         StateMachineModel doc;
         CHECK(doc.loadFromFile(sourcePath));
@@ -3162,7 +3162,7 @@ int main(int argc, char* argv[])
         CHECK(page.createPopupMenu() == nullptr);
     }
 
-    std::printf("sect: SM-26 verify -- the Validation dock has a way back, and the no-document menu matches\n");
+    std::printf("sect: verify -- the Validation dock has a way back, and the no-document menu matches\n");
     {
         StateMachineModel doc;
         CHECK(doc.loadFromFile(sourcePath));
@@ -3541,7 +3541,7 @@ int main(int argc, char* argv[])
         }
     }
 
-    std::printf("sect: SM-28 history mode -- offered only on a composite, badge survives a collapse\n");
+    std::printf("sect: history mode -- offered only on a composite, badge survives a collapse\n");
     {
         StateMachineModel doc;
         CHECK(doc.loadFromFile(sourcePath));
@@ -3915,9 +3915,9 @@ int main(int argc, char* argv[])
         }
     }
 
-    // --- SM-29-EXT: one control, three meanings, and the label says which ---
+    // --- One control, three meanings, and the label says which ---
     {
-        std::printf("[SM-29-EXT] the enter/add button renames itself with the selection\n");
+        std::printf("the enter/add button renames itself with the selection\n");
 
         QAction* enterAction = design.actionEnterSubmachine();
         CHECK(enterAction != nullptr);
@@ -4053,10 +4053,10 @@ int main(int argc, char* argv[])
     }
 
     //////////////////////////////////////////////////////////////////////////
-    // L1: the Start pseudo-state offers nothing to act with
+    // The Start pseudo-state offers nothing to act with
     //////////////////////////////////////////////////////////////////////////
     {
-        std::printf("[L1] the Start pseudo-state offers no operations, and its transition no stimulus\n");
+        std::printf("the Start pseudo-state offers no operations, and its transition no stimulus\n");
 
         StateMachineModel lmodel;
         CHECK(lmodel.loadFromFile(QString::fromLocal8Bit(argv[1])));
@@ -4127,14 +4127,14 @@ int main(int argc, char* argv[])
             }
         }
 
-        grab(ldesign, "l1-pseudo-start");
+        grab(ldesign, "pseudo-start");
     }
 
     //////////////////////////////////////////////////////////////////////////
-    // L2: a transition's kind is a visible, editable property
+    // A transition's kind is a visible, editable property
     //////////////////////////////////////////////////////////////////////////
     {
-        std::printf("[L2] the transition Kind is shown and editable, and the canvas follows it\n");
+        std::printf("the transition Kind is shown and editable, and the canvas follows it\n");
 
         StateMachineModel kmodel;
         CHECK(kmodel.loadFromFile(QString::fromLocal8Bit(argv[1])));
@@ -4211,15 +4211,15 @@ int main(int argc, char* argv[])
             }
         }
 
-        grab(kdesign, "l2-transition-kind");
+        grab(kdesign, "transition-kind");
     }
 
     //////////////////////////////////////////////////////////////////////////
-    // L4: one glyph per concept, and the internal transition is editable where
+    // One glyph per concept, and the internal transition is editable where
     //     the author is looking
     //////////////////////////////////////////////////////////////////////////
     {
-        std::printf("[L4] cause and effect wear different marks, and the Internal tab edits in place\n");
+        std::printf("cause and effect wear different marks, and the Internal tab edits in place\n");
 
         StateMachineModel imodel;
         CHECK(imodel.loadFromFile(QString::fromLocal8Bit(argv[1])));
@@ -4320,7 +4320,7 @@ int main(int argc, char* argv[])
         CHECK(host != nullptr);
         if ((host != nullptr) && (ipanel != nullptr))
         {
-            CHECK(idata.getTimers().createTimer(QStringLiteral("L4Timer")) != nullptr);
+            CHECK(idata.getTimers().createTimer(QStringLiteral("InternalTimer")) != nullptr);
             imodel.getSelectionModel().setSelection(QList<uint32_t>{ host->getId() });
             QApplication::processEvents();
 
@@ -4349,7 +4349,7 @@ int main(int argc, char* argv[])
                 int timerRow = -1;
                 for (int row = 1; (picker != nullptr) && (row < picker->count()); ++row)
                 {
-                    if (picker->itemData(row, Qt::UserRole + 1).toString() == QStringLiteral("L4Timer"))
+                    if (picker->itemData(row, Qt::UserRole + 1).toString() == QStringLiteral("InternalTimer"))
                     {
                         timerRow = row;
                     }
@@ -4361,7 +4361,7 @@ int main(int argc, char* argv[])
                     picker->setCurrentIndex(timerRow);
                     QMetaObject::invokeMethod(ipanel->internalEditor(), "onStimulusCommit");
                     QApplication::processEvents();
-                    CHECK(idata.findTransitionById(internalId)->getStimulus() == QStringLiteral("L4Timer"));
+                    CHECK(idata.findTransitionById(internalId)->getStimulus() == QStringLiteral("InternalTimer"));
                     CHECK(idata.findTransitionById(internalId)->getStimulusKind() == SMTransitionEntry::eStimulusKind::Timer);
                 }
 
@@ -4461,7 +4461,7 @@ int main(int argc, char* argv[])
             }
         }
 
-        grab(idesign, "l4-internal-and-glyphs");
+        grab(idesign, "internal-and-glyphs");
     }
 
     std::printf("sect: issue-550 parallel move, edge nudge, sticky anchors, collapse\n");

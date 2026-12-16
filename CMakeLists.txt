@@ -1,14 +1,12 @@
 cmake_minimum_required(VERSION 3.25)
 
 set(PROJECT_NAME    lusan)
-set(PROJECT_VERSION_MAJOR 1)
-set(PROJECT_VERSION_MINOR 0)
-set(PROJECT_VERSION_PATCH 0)
-set(PROJECT_VERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}")
 set(APP_NAME lusan)
 
+# The version of the free edition. The About box, the Windows file properties and the macOS
+# bundle read it from here.
 project("${PROJECT_NAME}"
-        VERSION "${PROJECT_VERSION}"
+        VERSION 1.0.0
         DESCRIPTION "The user interface tools for Areg communication framework"
         HOMEPAGE_URL "https://areg.tech"
         LANGUAGES CXX

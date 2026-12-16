@@ -18,6 +18,7 @@
  ************************************************************************/
 
 #include "lusan/app/LusanApplication.hpp"
+#include "lusan/app/NEAppEdition.hpp"
 #include "areg/appbase/Application.hpp"
 
 #include <QLocale>
@@ -31,7 +32,6 @@ namespace
 {
     const QString _organization {"Aregtech"};   //!< Name of organization
     const QString _application  {"lusan"};      //!< Name of applicatin
-    const QString _version      {"1.0.0"};      //!< Application version
 }
 
 int main(int argc, char *argv[])
@@ -39,7 +39,7 @@ int main(int argc, char *argv[])
     LusanApplication a(argc, argv);
     LusanApplication::setOrganizationName(_organization);
     LusanApplication::setApplicationName(_application);
-    LusanApplication::setApplicationVersion(_version);
+    LusanApplication::setApplicationVersion(NEAppEdition::version());
 
     // Window and taskbar icon. The PNG set is baked from res/logo/lusan.svg; the .exe and .app
     // bundle icons are wired in the top-level CMakeLists.txt.

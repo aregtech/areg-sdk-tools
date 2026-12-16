@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <StateMachine FormatVersion="1.1.0">
     <Overview ID="1" Name="GuardDemo" Version="1.0.0" Threading="Local">
-        <Description>SM-21 (U2) guard-editor demo machine. Carries the running-example symbol
+        <Description>Guard-editor demo machine. Carries the running-example symbol
             universe (attributes, a constant, a stimulus with a parameter, a handler condition
             and a named lambda) plus my_condition(limit:uint32, delta:int32) whose parameter
             types each have a unique exact-type attribute, so auto-map fills both slots.</Description>

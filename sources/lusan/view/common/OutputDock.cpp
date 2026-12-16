@@ -83,7 +83,7 @@ OutputDock::OutputDock(MdiMainWindow* parent)
     mTabs.setTabPosition(QTabWidget::South);
 
     // The tab widget is this content widget's whole body; the hosting ADS dock provides the
-    // title bar and frame (issue #516).
+    // title bar and frame.
     QVBoxLayout* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);

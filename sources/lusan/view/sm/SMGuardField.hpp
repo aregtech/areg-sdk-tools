@@ -54,7 +54,7 @@ enum class eDocElementKind;
  * \brief   The editable guard surface: a single-line code editor (visually wraps to at
  *          most four lines) that parses and resolves as the user types (150 ms debounce),
  *          colors by owner, squiggles unresolved names, and commits the resolved tree on Enter
- *          / focus-out via \ref SMGuardCommands (the D9 commit gate: a resolved tree commits,
+ *          / focus-out via \ref SMGuardCommands (the commit gate: a resolved tree commits,
  *          an unresolved edit persists as a draft, Esc reverts to the last committed text).
  *          Completion (\ref SMRefCompleter), the signature card (\ref SMSignatureCard) and
  *          mapping slots ride on top; the container owns the status line and fix bar and wires
@@ -103,7 +103,7 @@ public:
      *          Insert-button path): `#kind:name` for a value, or `#cond:name()` with the caret
      *          between the parens and signature help for a call. Identical to accepting the
      *          symbol in the completer, so a catalog insert and a typed reference commit the
-     *          same tree (P3). A no-op when no transition is bound.
+     *          same tree. A no-op when no transition is bound.
      **/
     void insertReference(const SMGuardSymbol& symbol);
 

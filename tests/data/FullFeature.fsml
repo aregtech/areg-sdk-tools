@@ -2,7 +2,7 @@
 <StateMachine FormatVersion="1.1.0">
     <Overview ID="1" Name="VendingMachine" Version="2.1.0" Threading="Shared">
         <Description>Coverage document for the `.fsml` format: every element and attribute the
-            editor can persist appears at least once. It is the determinism fixture (SM-27) and
+            editor can persist appears at least once. It is the determinism fixture and
             the worked reference for authoring agents. Keep it loadable and keep it complete --
             when the format gains an element, add it here in the same commit.</Description>
     </Overview>

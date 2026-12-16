@@ -13,6 +13,8 @@ name: Build Lusan
 on:
   push:
     branches: [ main ]
+    # A version tag also publishes the archives as a draft release (see the last job).
+    tags: [ "v*" ]
   pull_request:
     # branches: [ main, "feature/**", "bugfix/**" ]
     branches: [ main ]
@@ -62,13 +64,18 @@ jobs:
       - name: Build
         run: cmake --build build -j12
 
-      - name: Upload lusan.exe
+      # The bin folder is the runnable application: lusan.exe, the Qt and docking runtime,
+      # the Areg libraries and tools, config, schema and license notices.
+      - name: Package
+        shell: pwsh
+        run: Compress-Archive -Path build/bin/* -DestinationPath lusan-windows-x64.zip
+
+      - name: Upload archive
         uses: actions/upload-artifact@v7
         with:
-          name: lusan-windows-qt68
-          path: |
-            build/**/lusan.exe
-          if-no-files-found: warn
+          name: lusan-windows-x64
+          path: lusan-windows-x64.zip
+          if-no-files-found: error
 
   # ---------------------------------------------------------------------------
   # 2. Linux -- Ubuntu + Qt 6.8 (aqt)
@@ -109,14 +116,19 @@ jobs:
       - name: Build
         run: cmake --build build -j12
 
-      - name: Upload lusan binary
+      # Installs into a staging prefix with the project's own install rules. The archive needs
+      # the Qt 6 runtime of the target system.
+      - name: Package
+        run: |
+          cmake --install build --prefix stage
+          tar -czf lusan-linux-x64.tar.gz -C stage .
+
+      - name: Upload archive
         uses: actions/upload-artifact@v7
         with:
-          name: lusan-linux-qt68
-          path: |
-            build/**/lusan
-            build/**/lusan.elf
-          if-no-files-found: warn
+          name: lusan-linux-x64
+          path: lusan-linux-x64.tar.gz
+          if-no-files-found: error
 
   # ---------------------------------------------------------------------------
   # 3. Linux -- Ubuntu 24.04 + Qt 6.4.2 (distro apt packages)
@@ -156,10 +168,8 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: lusan-linux-qt64
-          path: |
-            build/**/lusan
-            build/**/lusan.elf
-          if-no-files-found: warn
+          path: build/bin/lusan
+          if-no-files-found: error
 
   # ---------------------------------------------------------------------------
   # 4. macOS -- Apple Clang + Qt 6.11 (aqt) to support macos-latest (macOS 26). 
@@ -189,10 +199,50 @@ jobs:
       - name: Build
         run: cmake --build build -j12
 
-      - name: Upload lusan.app
+      # tar keeps the symbolic links and permissions of the frameworks inside the bundle.
+      - name: Package
+        run: tar -czf lusan-macos.tar.gz -C build/bin .
+
+      - name: Upload archive
         uses: actions/upload-artifact@v7
         with:
-          name: lusan-macos-qt611
-          path: |
-            build/**/lusan.app/**
+          name: lusan-macos
+          path: lusan-macos.tar.gz
           if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # 5. Draft release -- only for a version tag. The owner reviews and publishes it.
+  # ---------------------------------------------------------------------------
+  release:
+    name: Draft release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ windows-msvc, linux-qt68, macos-qt611 ]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download archives
+        uses: actions/download-artifact@v7
+        with:
+          pattern: lusan-*-x64
+          path: dist
+          merge-multiple: true
+
+      - name: Download macOS archive
+        uses: actions/download-artifact@v7
+        with:
+          name: lusan-macos
+          path: dist
+
+      # The notes are the section of CHANGELOG.md for this version.
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${TAG#v}"
+          awk -v head="## [$VERSION]" 'index($0, head) == 1 {on = 1; next} /^## \[/ {on = 0} on' CHANGELOG.md > notes.md
+          gh release create "$TAG" dist/* --draft --title "Lusan $VERSION" --notes-file notes.md

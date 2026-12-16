@@ -10,7 +10,7 @@
  *  with this distribution or contact us at info[at]areg.tech.
  *
  *  \copyright   (c) 2023-2026 Aregtech (Artak Avetyan).
- *  \file        tests/sm/SML8ProofTests.cpp
+ *  \file        tests/sm/SMEdgeParityTests.cpp
  *  \ingroup     Lusan - GUI Tool for Areg SDK
  *  \author      Artak Avetyan
  *  \brief       The canvas draws the graph the document contains, and a transition into a Start
@@ -28,7 +28,7 @@
  *                 3. A document that already contains one -- only a hand-edited or imported file
  *                    can -- is reported as an error rather than silently drawn.
  *
- *               Run as: lusan_sm_l8_proof <FullFeature.fsml> [screenshot directory]
+ *               Run as: lusan_sm_edge_parity <FullFeature.fsml> [screenshot directory]
  *
  ************************************************************************/
 
@@ -235,7 +235,7 @@ namespace
 
         StateMachineData& data = model.getData();
         int audited = auditLevel(design, "root");
-        grab(design, "l8-root");
+        grab(design, "edge-parity-root");
 
         // Every painted sublevel, entered the way the user enters it.
         for (const SMStateEntry* state : data.findLevel(design.getScene().getLevelId())->getElements())
@@ -247,7 +247,7 @@ namespace
             design.getSceneManager().enterSubmachine(compositeId);
             QApplication::processEvents();
             audited += auditLevel(design, state->getName().toLatin1().constData());
-            grab(design, "l8-nested");
+            grab(design, "edge-parity-nested");
             design.getSceneManager().navigateTo(design.getSceneManager().getRootLevel());
             QApplication::processEvents();
         }
@@ -323,7 +323,7 @@ namespace
         clickScene(view, startItem->getBoxGeometry().center());
         CHECK(start->getTransitions().getElementCount() == transitionsBefore);
         CHECK(model.getUndoStack().count() == undoBefore);
-        grab(design, "l8-start-refused");
+        grab(design, "edge-parity-start-refused");
         scene.setActiveTool(NESMDesign::eCanvasTool::Select);
 
         // ...and so is any other state's edge aimed at it: a Start is a marker the machine passes
@@ -409,7 +409,7 @@ int main(int argc, char* argv[])
         QDir().mkpath(gGrabDir);
     }
 
-    std::printf("=== L8: reachability and unrouted edges ===\n");
+    std::printf("=== Reachability and unrouted edges ===\n");
 
     testEdgeParity(path);
     testStartCannotBeTargeted(path);

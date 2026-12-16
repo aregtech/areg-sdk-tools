@@ -55,7 +55,7 @@ SMGuardStatusLine::SMGuardStatusLine(QWidget* parent /*= nullptr*/)
     // policy makes the label ask for no width. The text elides and the tooltip keeps it whole.
     mStatus->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     // LinksAccessibleByMouse is required in addition to the selectable flag: without it the
-    // recovery hyperlink renders but never fires linkActivated (R20).
+    // recovery hyperlink renders but never fires linkActivated.
     mStatus->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::LinksAccessibleByMouse);
     connect(mStatus, &QLabel::linkActivated, this, [this](const QString& href)
     {

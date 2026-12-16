@@ -40,8 +40,8 @@ class MdiChild;
 
 /**
  * \brief   The OutputDock class is the output-window content (a tab widget of analysis views).
- *          It is a plain content widget hosted inside a Qt-Advanced-Docking-System dock widget
- *          (issue #516); the ADS dock provides the title bar, floating, and drag/tab behavior.
+ *          It is a plain content widget hosted inside a Qt-Advanced-Docking-System dock widget;
+ *          the ADS dock provides the title bar, floating, and drag/tab behavior.
  **/
 class OutputDock : public QWidget
 {

@@ -164,12 +164,12 @@ public:
     inline bool isBreakBefore() const;
     inline void setBreakBefore(bool breakBefore);
 
-    //!< Layout hint: the leading spaces the renderer restores on the line this operand opens (R18).
+    //!< Layout hint: the leading spaces the renderer restores on the line this operand opens.
     inline int getIndent() const;
     inline void setIndent(int indent);
 
     /**
-     * \brief   The advisory display name of the symbol this node references (R19). It exists
+     * \brief   The advisory display name of the symbol this node references. It exists
      *          ONLY so a human can read the `.fsml`: it is refreshed from the symbol id on
      *          every save and is NEVER read back -- resolution is always by \ref getSymbolId.
      *          Meaningful only on a node that carries a refid (Call / Attr / Const / Param);
@@ -229,9 +229,9 @@ private:
     eCmpOp                  mOp;        //!< The comparison operator (Cmp only).
     uint32_t                mSymbolId;  //!< The referenced symbol's document ID (Call/Attr/Const/Param).
     uint32_t                mArgFormalId;//!< The bound formal parameter's ID (a Call's arg child only; 0 = positional).
-    bool                    mBreakBefore;//!< Layout: a user line break precedes this operand (R18).
-    int                     mIndent;    //!< Layout: leading spaces on this operand's line (R18).
-    QString                 mCacheName; //!< Advisory display name of the referenced symbol; write-only (R19).
+    bool                    mBreakBefore;//!< Layout: a user line break precedes this operand.
+    int                     mIndent;    //!< Layout: leading spaces on this operand's line.
+    QString                 mCacheName; //!< Advisory display name of the referenced symbol; write-only.
     QString                 mText;      //!< The verbatim bytes (Lit/Lambda/Raw).
     QList<SMGuardNode*>     mChildren;  //!< The owned child nodes, in operand order.
 };

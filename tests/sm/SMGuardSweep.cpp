@@ -10,14 +10,14 @@
  *  with this distribution or contact us at info[at]areg.tech.
  *
  *  \copyright   (c) 2023-2026 Aregtech (Artak Avetyan).
- *  \file        tests/sm/SMGuardU4Sweep.cpp
+ *  \file        tests/sm/SMGuardSweep.cpp
  *  \ingroup     Lusan - GUI Tool for Areg SDK
  *  \author      Artak Avetyan
- *  \brief       SM-21 (U4) acceptance sweep: items 16-18 and 20-22 end-to-end through the
- *               real widgets + the file + the validation path, the Try-it strip live checks,
- *               and the item-24 light/dark theme grabs of field states E0-E6.
+ *  \brief       Guard editor sweep: end-to-end checks through the real widgets, the
+ *               file and the validation path, the Try-it strip live checks, and the
+ *               light/dark theme grabs of every field state.
  *
- *               Usage: lusan_sm_guard_u4_sweep <doc.fsml> [grab dir]
+ *               Usage: lusan_sm_guard_sweep <doc.fsml> [grab dir]
  *
  ************************************************************************/
 
@@ -221,13 +221,13 @@ namespace
 }
 
 // ---------------------------------------------------------------------------
-// Item 22: the S1-S15 objectName sweep (scripted widget-tree check).
+// The objectName sweep (scripted widget-tree check).
 // ---------------------------------------------------------------------------
 static void sweepObjectNames(StateMachineModel& model, uint32_t transId, const QString& grabDir)
 {
-    std::printf("[ RUN  ] item22-objectNames\n");
+    std::printf("[ RUN  ] objectNames\n");
 
-    // S1..S6 host: the guard bar with the running example committed.
+    // The guard bar with the running example committed.
     SMGuardBar bar(model);
     bar.resize(680, 620);
     bar.show();
@@ -235,70 +235,70 @@ static void sweepObjectNames(StateMachineModel& model, uint32_t transId, const Q
     setGuard(model, transId, QStringLiteral("WalkRequested && (has_waiting(count) || count >= MIN_WAITING) && !IsNightMode"));
     pump(400);
 
-    check(bar.findChild<QWidget*>(QStringLiteral("smGuardClear")) != nullptr, "S1: smGuardClear");
-    check(bar.findChild<QWidget*>(QStringLiteral("smGuardHelp")) != nullptr, "S1: smGuardHelp");
-    check(bar.findChild<QWidget*>(QStringLiteral("smGuardField")) != nullptr, "S1: smGuardField");
-    check(bar.findChild<QWidget*>(QStringLiteral("smGuardStatus")) != nullptr, "S2: smGuardStatus");
-    check(bar.findChild<QWidget*>(QStringLiteral("smGuardChips")) != nullptr, "S3: smGuardChips");
-    check(bar.findChild<QWidget*>(QStringLiteral("smGuardTry")) != nullptr, "S6: smGuardTry");
+    check(bar.findChild<QWidget*>(QStringLiteral("smGuardClear")) != nullptr, "smGuardClear");
+    check(bar.findChild<QWidget*>(QStringLiteral("smGuardHelp")) != nullptr, "smGuardHelp");
+    check(bar.findChild<QWidget*>(QStringLiteral("smGuardField")) != nullptr, "smGuardField");
+    check(bar.findChild<QWidget*>(QStringLiteral("smGuardStatus")) != nullptr, "smGuardStatus");
+    check(bar.findChild<QWidget*>(QStringLiteral("smGuardChips")) != nullptr, "smGuardChips");
+    check(bar.findChild<QWidget*>(QStringLiteral("smGuardTry")) != nullptr, "smGuardTry");
 
-    // S4: the island editor (open it for a synthetic island).
+    // The island editor (open it for a synthetic island).
     bar.islandEditor()->openFor(model, transId, 0, QStringLiteral("return count >= MIN_WAITING;"));
     pump(100);
-    check(bar.findChild<QWidget*>(QStringLiteral("smIslandBody")) != nullptr, "S4: smIslandBody");
+    check(bar.findChild<QWidget*>(QStringLiteral("smIslandBody")) != nullptr, "smIslandBody");
     bar.islandEditor()->hide();
 
-    // S7: the completion catalog popup. The old S7 `smSymbolPopup` was retired in SM-21-03; the
-    // single top-level completer is now `SMRefCompleter` (objectName smRefCompleter, D-POPUP).
+    // The completion catalog popup: the single top-level completer `SMRefCompleter`
+    // (objectName smRefCompleter).
     SMGuardField* field = bar.field();
     field->setFocus();
     field->openCompletion();
     pump(100);
     check(QApplication::activeWindow() != nullptr, "a window is active for the popup");
     QWidget* popup = field->findChild<QWidget*>(QStringLiteral("smRefCompleter"));
-    check(popup != nullptr, "S7: smRefCompleter");
+    check(popup != nullptr, "smRefCompleter");
     if (popup != nullptr)
     {
         popup->hide();
     }
 
-    // S9 (retired grid -> inline accordion Arguments): the Conditions pickup list + the caret-driven
-    // shared Arguments table (SM-21 bug-fix, 2026-07-21).
-    check(bar.accordion()->objectName() == QStringLiteral("smGuardAccordion"), "S9: smGuardAccordion");
-    check(bar.calls()->insertRowCount() >= 1, "S9: the Conditions pickup list offers condition method(s)");
+    // The Conditions pickup list + the caret-driven
+    // shared Arguments table.
+    check(bar.accordion()->objectName() == QStringLiteral("smGuardAccordion"), "smGuardAccordion");
+    check(bar.calls()->insertRowCount() >= 1, "the Conditions pickup list offers condition method(s)");
     pump(150);
-    check(bar.args() != nullptr, "S9: the shared Arguments table exists");
+    check(bar.args() != nullptr, "the shared Arguments table exists");
 
-    // S6 open: try strip rows.
+    // Try strip rows.
     bar.tryStrip()->setOpen(true);
     pump(300);
-    check(bar.findChild<QWidget*>(QStringLiteral("smTryResult")) != nullptr, "S6: smTryResult");
-    check(bar.findChild<QComboBox*>(QStringLiteral("smTryStub_1_0")) != nullptr, "S6: smTryStub_<path>");
+    check(bar.findChild<QWidget*>(QStringLiteral("smTryResult")) != nullptr, "smTryResult");
+    check(bar.findChild<QComboBox*>(QStringLiteral("smTryStub_1_0")) != nullptr, "smTryStub_<path>");
     bar.tryStrip()->setOpen(false);
     pump(50);
 
-    // S12 note: the canvas edge label has no objectName in the B-tables (it is a QGraphicsItem);
+    // The canvas edge label has no objectName (it is a QGraphicsItem);
     // its severity/glyph rule is covered by the edge-label checks in the canvas smoke test
     // and the real-app screenshot.
 
-    // S14: the Methods page kind split is verified by the U3 harness (methodsPage).
+    // The Methods page kind split is verified by the guard UI harness (methodsPage).
 
-    // S15: the validation panel.
+    // The validation panel.
     DocValidationPanel panel(model);
     panel.resize(560, 240);
     panel.show();
     panel.refreshNow();
     pump(100);
-    check(panel.objectName() == QStringLiteral("docValidation"), "S15: docValidation");
-    check(panel.findChild<QWidget*>(QStringLiteral("docValidationList")) != nullptr, "S15: docValidationList");
+    check(panel.objectName() == QStringLiteral("docValidation"), "docValidation");
+    check(panel.findChild<QWidget*>(QStringLiteral("docValidationList")) != nullptr, "docValidationList");
 
-    // S15 activation: double-clicking a finding must ask for a jump. One open document is listed
+    // Double-clicking a finding must ask for a jump. One open document is listed
     // flat, so the findings are the top-level rows -- the case that made every double-click a
     // no-op while activation was decided by whether a row had a parent.
     {
         QTreeWidget* findings = panel.list();
         QTreeWidgetItem* row = (findings->topLevelItemCount() > 0) ? findings->topLevelItem(0) : nullptr;
-        check(row != nullptr, "S15: the panel lists at least one finding");
+        check(row != nullptr, "the panel lists at least one finding");
 
         int jumps = 0;
         uint32_t jumpedTo = 0;
@@ -311,11 +311,11 @@ static void sweepObjectNames(StateMachineModel& model, uint32_t transId, const Q
 
         if (row != nullptr)
         {
-            check(row->parent() == nullptr, "S15: a single document is listed flat");
+            check(row->parent() == nullptr, "a single document is listed flat");
             emit findings->itemDoubleClicked(row, 0);
             pump(50);
-            check(jumps == 1, "S15: a double-clicked finding asks for a jump");
-            check(jumpedTo != 0, "S15: the jump names the offending element");
+            check(jumps == 1, "a double-clicked finding asks for a jump");
+            check(jumpedTo != 0, "the jump names the offending element");
         }
 
         // An advisory finding is filed under a shifted id. Reading one as a plain number lands on
@@ -323,11 +323,11 @@ static void sweepObjectNames(StateMachineModel& model, uint32_t transId, const Q
         // one -- and the landing would quietly lose the field it is supposed to accent.
         check(SMValidator::fieldOfRule(DocRuleChecks::WARNING_RULE_BASE + DocRules::RULE_MISSING_DESCRIPTION)
                     == eIssueField::Description
-             , "S15: a missing-description finding points at the Description field");
+             , "a missing-description finding points at the Description field");
         check(SMValidator::fieldOfRule(DocRules::RULE_MISSING_DESCRIPTION) == eIssueField::None
-             , "S15: the same number unshifted is a different check and names no field");
+             , "the same number unshifted is a different check and names no field");
         check(SMValidator::fieldOfRule(DocRules::RULE_DUPLICATE_NAME) == eIssueField::Name
-             , "S15: a duplicate-name finding points at the Name field");
+             , "a duplicate-name finding points at the Name field");
 
         // Whatever this document happens to carry must agree with that mapping.
         for (const SMIssue& issue : SMValidator::validate(model.getData()))
@@ -335,18 +335,18 @@ static void sweepObjectNames(StateMachineModel& model, uint32_t transId, const Q
             if (issue.message.contains(QStringLiteral("has no description")))
             {
                 check(SMValidator::fieldOfRule(issue.rule) == eIssueField::Description
-                     , "S15: a real missing-description finding resolves to the Description field");
+                     , "a real missing-description finding resolves to the Description field");
             }
         }
     }
 
-    // S15 hand-over: a description box gives its text to the document when it loses the focus, and
+    // A description box gives its text to the document when it loses the focus, and
     // a save from the keyboard moves no focus. Without the hand-over the file is written without
     // the text just typed, and the findings list keeps reporting a description already written.
     {
         const QList<MethodEntry*>& methods = model.getData().getMethods().getElements();
         MethodEntry* method = methods.isEmpty() ? nullptr : methods.at(0);
-        check(method != nullptr, "S15: the sweep document declares at least one method");
+        check(method != nullptr, "the sweep document declares at least one method");
         if (method != nullptr)
         {
             const uint32_t methodId = method->getId();
@@ -365,7 +365,7 @@ static void sweepObjectNames(StateMachineModel& model, uint32_t transId, const Q
 
             model.getMethodModel().setDescription(methodId, QString());
             pump(600);
-            check(rowsReporting(reported) == 1, "S15: an undescribed method is reported once");
+            check(rowsReporting(reported) == 1, "an undescribed method is reported once");
 
             SMMethod page(model.getMethodModel(), model);
             page.resize(760, 520);
@@ -375,29 +375,29 @@ static void sweepObjectNames(StateMachineModel& model, uint32_t transId, const Q
             pump(50);
 
             MethodDetailsView* details = page.findChild<MethodDetailsView*>();
-            check(details != nullptr, "S15: the Methods page shows the method detail form");
+            check(details != nullptr, "the Methods page shows the method detail form");
             if (details != nullptr)
             {
                 const QString typed = QStringLiteral("Answers whether the machine may go on.");
                 details->ctrlDescription()->setPlainText(typed);
                 pump(50);
                 check(method->getDescription().isEmpty()
-                     , "S15: the box keeps the text until the page is asked for it");
+                     , "the box keeps the text until the page is asked for it");
 
                 // The document reaches its pages through the shared contract, exactly as the save
                 // path does; a page it cannot reach that way would be skipped without a word.
                 IEditCommit* asEditor = dynamic_cast<IEditCommit*>(static_cast<QWidget*>(&page));
-                check(asEditor != nullptr, "S15: the document reaches the page through the shared contract");
+                check(asEditor != nullptr, "the document reaches the page through the shared contract");
                 if (asEditor != nullptr)
                 {
                     asEditor->commitPendingEdits();
                 }
 
-                checkEq(method->getDescription(), typed, "S15: a save asks the page and gets the typed text");
+                checkEq(method->getDescription(), typed, "a save asks the page and gets the typed text");
 
                 pump(600);
                 check(rowsReporting(reported) == 0
-                     , "S15: the finding clears itself once the description is in the document");
+                     , "the finding clears itself once the description is in the document");
             }
 
             page.hide();
@@ -406,26 +406,26 @@ static void sweepObjectNames(StateMachineModel& model, uint32_t transId, const Q
 
     panel.hide();
 
-    // S1 tabs: the properties panel hosts [General|Conditions|Actions] as smTransTabs (the
-    // Actions tab was added in SM-23; Conditions stays index 1).
+    // The properties panel hosts [General|Conditions|Actions] as smTransTabs
+    // (Conditions stays index 1).
     SMPropertiesPanel props(model);
     props.resize(520, 640);
     props.show();
     model.getSelectionModel().setSelection({ transId });
     pump(200);
     QTabWidget* tabs = props.findChild<QTabWidget*>(QStringLiteral("smTransTabs"));
-    check(tabs != nullptr, "S1: smTransTabs");
+    check(tabs != nullptr, "smTransTabs");
     if (tabs != nullptr)
     {
         check(tabs->count() == 3, "smTransTabs has General + Conditions + Actions");
         props.focusConditions(transId);
         pump(100);
         check(tabs->currentIndex() == 1, "focusConditions lands on the Conditions tab");
-        grab(&props, grabDir, "u4-properties-conditions.png");
+        grab(&props, grabDir, "guard-sweep-properties-conditions.png");
     }
 
     // The state page: [General|Enter|Exit|Internal], with the General tab OPEN on arrival and stable
-    // in width however its sections are toggled (the two Properties-panel bugs of 2026-07-22).
+    // in width however its sections are toggled .
     uint32_t stateId = 0u;
     for (const SMStateEntry* state : model.getData().getStates().getElements())
     {
@@ -442,10 +442,10 @@ static void sweepObjectNames(StateMachineModel& model, uint32_t transId, const Q
         pump(200);
 
         QTabWidget* stateTabs = props.findChild<QTabWidget*>(QStringLiteral("smStateTabs"));
-        check(stateTabs != nullptr, "S1: smStateTabs");
+        check(stateTabs != nullptr, "smStateTabs");
 
         SMSectionChrome* general = props.findChild<SMSectionChrome*>(QStringLiteral("smStateGeneral"));
-        check(general != nullptr, "S1: smStateGeneral chrome");
+        check(general != nullptr, "smStateGeneral chrome");
         if (general != nullptr)
         {
             // Bug 2: the General tab arrives expanded, so the name and the description are editable
@@ -473,18 +473,18 @@ static void sweepObjectNames(StateMachineModel& model, uint32_t transId, const Q
 }
 
 // ---------------------------------------------------------------------------
-// Item 16: IDs only in storage; hand-delete <Rendered> -> identical display+preview.
+// IDs only in storage; hand-delete <Rendered> -> identical display+preview.
 // ---------------------------------------------------------------------------
 static void sweepItem16(const QString& docPath, const QString& tmpDir)
 {
-    std::printf("[ RUN  ] item16-storage\n");
+    std::printf("[ RUN  ] storage\n");
 
     StateMachineModel model;
     check(model.loadFromFile(docPath), "document loads");
     const uint32_t transId = firstTransition(model.getData());
     setGuard(model, transId, QStringLiteral("WalkRequested && (has_waiting(count) || count >= MIN_WAITING) && !IsNightMode"));
 
-    const QString fileA = tmpDir + QStringLiteral("/u4-item16-a.fsml");
+    const QString fileA = tmpDir + QStringLiteral("/guard-sweep-16-a.fsml");
     check(model.getData().writeToFile(fileA), "document saves");
     const QByteArray bytesA = readBytes(fileA);
     check(bytesA.contains("<Guard"), "storage has a <Guard> element");
@@ -493,8 +493,8 @@ static void sweepItem16(const QString& docPath, const QString& tmpDir)
     const QString expr = exprBlock(bytesA);
     check(expr.isEmpty() == false, "storage has the <Expr> tree");
     check(expr.contains(QStringLiteral("id=")), "the tree references symbols by id");
-    check(expr.contains(QStringLiteral("has_waiting")) == false, "no name-based binding inside the tree (16)");
-    check(expr.contains(QStringLiteral("WalkRequested")) == false, "no attribute name inside the tree (16)");
+    check(expr.contains(QStringLiteral("has_waiting")) == false, "no name-based binding inside the tree");
+    check(expr.contains(QStringLiteral("WalkRequested")) == false, "no attribute name inside the tree");
 
     const QString displayA = guardText(model, transId);
     const QString previewA = preview(model, transId);
@@ -503,22 +503,22 @@ static void sweepItem16(const QString& docPath, const QString& tmpDir)
     QString text = QString::fromUtf8(bytesA);
     text.remove(QRegularExpression(QStringLiteral("[^\\n]*<Rendered>.*</Rendered>[^\\n]*\\n")));
     check(text.contains(QStringLiteral("<Rendered>")) == false, "the <Rendered> line was removed by hand");
-    const QString fileB = tmpDir + QStringLiteral("/u4-item16-b.fsml");
+    const QString fileB = tmpDir + QStringLiteral("/guard-sweep-16-b.fsml");
     check(writeBytes(fileB, text.toUtf8()), "modified document written");
 
     StateMachineModel reread;
     check(reread.loadFromFile(fileB), "modified document loads");
     const uint32_t transB = firstTransition(reread.getData());
-    checkEq(guardText(reread, transB), displayA, "display is identical without <Rendered> (16)");
-    checkEq(preview(reread, transB), previewA, "preview is identical without <Rendered> (16)");
+    checkEq(guardText(reread, transB), displayA, "display is identical without <Rendered>");
+    checkEq(preview(reread, transB), previewA, "preview is identical without <Rendered>");
 }
 
 // ---------------------------------------------------------------------------
-// Item 17: triple rename with zero guard edits; delete refused with where-used.
+// Triple rename with zero guard edits; delete refused with where-used.
 // ---------------------------------------------------------------------------
 static void sweepItem17(const QString& docPath, const QString& tmpDir)
 {
-    std::printf("[ RUN  ] item17-rename\n");
+    std::printf("[ RUN  ] rename\n");
 
     StateMachineModel model;
     check(model.loadFromFile(docPath), "document loads");
@@ -526,7 +526,7 @@ static void sweepItem17(const QString& docPath, const QString& tmpDir)
     const uint32_t transId = firstTransition(data);
     setGuard(model, transId, QStringLiteral("WalkRequested && (has_waiting(count) || count >= MIN_WAITING) && !IsNightMode"));
 
-    const QString fileA = tmpDir + QStringLiteral("/u4-item17-a.fsml");
+    const QString fileA = tmpDir + QStringLiteral("/guard-sweep-17-a.fsml");
     model.getData().writeToFile(fileA);
     const QString exprBefore = exprBlock(readBytes(fileA));
 
@@ -551,28 +551,28 @@ static void sweepItem17(const QString& docPath, const QString& tmpDir)
 
     checkEq(guardText(model, transId)
            , QStringLiteral("WalkRequested && (CanPass(num) || num >= MIN_WAITING) && !Night")
-           , "the guard re-renders with the three new names (17)");
-    check(preview(model, transId).contains(QStringLiteral("handler().CanPass(num)")), "preview shows the renamed call (17)");
-    check(preview(model, transId).contains(QStringLiteral("!Night()")), "preview shows the renamed attribute (17)");
+           , "the guard re-renders with the three new names");
+    check(preview(model, transId).contains(QStringLiteral("handler().CanPass(num)")), "preview shows the renamed call");
+    check(preview(model, transId).contains(QStringLiteral("!Night()")), "preview shows the renamed attribute");
 
     // The stored tree is untouched by the renames.
-    const QString fileB = tmpDir + QStringLiteral("/u4-item17-b.fsml");
+    const QString fileB = tmpDir + QStringLiteral("/guard-sweep-17-b.fsml");
     model.getData().writeToFile(fileB);
-    checkEq(exprBlock(readBytes(fileB)), exprBefore, "the stored <Expr> tree is byte-identical after the renames (17)");
+    checkEq(exprBlock(readBytes(fileB)), exprBefore, "the stored <Expr> tree is byte-identical after the renames");
 
     // Delete refused: the where-used surface names the transition.
     const uint32_t walkId = SMGuardSymbols::attributeId(data, QStringLiteral("WalkRequested"));
     const QList<SMGuardWhereUsed::Use> uses = SMGuardWhereUsed::symbolUses(data, walkId);
-    check(uses.size() == 1, "the referenced attribute reports one guard use (17)");
-    check((uses.size() == 1) && uses.at(0).location.contains(QStringLiteral("Idle : request_walk")), "the where-used entry names the transition (17)");
+    check(uses.size() == 1, "the referenced attribute reports one guard use");
+    check((uses.size() == 1) && uses.at(0).location.contains(QStringLiteral("Idle : request_walk")), "the where-used entry names the transition");
 }
 
 // ---------------------------------------------------------------------------
-// Item 18: `param` vs `param()` resolve and preview correctly.
+// `param` vs `param()` resolve and preview correctly.
 // ---------------------------------------------------------------------------
 static void sweepItem18(const QString& docPath)
 {
-    std::printf("[ RUN  ] item18-paramVsCall\n");
+    std::printf("[ RUN  ] paramVsCall\n");
 
     StateMachineModel model;
     check(model.loadFromFile(docPath), "document loads");
@@ -587,25 +587,25 @@ static void sweepItem18(const QString& docPath)
 
     setGuard(model, transId, QStringLiteral("param() && param > 0"));
     const SMTransitionEntry* transition = data.findTransitionById(transId);
-    check(transition->getGuard().isOk(), "'param() && param > 0' resolves (18)");
+    check(transition->getGuard().isOk(), "'param() && param > 0' resolves");
     const SMGuardNode* tree = transition->getGuard().getTree();
     check((tree != nullptr) && (tree->getKind() == SMGuardNode::eKind::And) && (tree->getCount() == 2), "root is And(2)");
     if ((tree != nullptr) && (tree->getCount() == 2))
     {
-        check(tree->childAt(0)->getKind() == SMGuardNode::eKind::Call, "call form binds the lambda (18)");
+        check(tree->childAt(0)->getKind() == SMGuardNode::eKind::Call, "call form binds the lambda");
         check(tree->childAt(1)->getKind() == SMGuardNode::eKind::Cmp, "bare form compares");
-        check(tree->childAt(1)->childAt(0)->getKind() == SMGuardNode::eKind::Param, "bare form binds the stimulus parameter (18)");
+        check(tree->childAt(1)->childAt(0)->getKind() == SMGuardNode::eKind::Param, "bare form binds the stimulus parameter");
     }
 
-    check(preview(model, transId).contains(QStringLiteral("mparam()")), "the named lambda previews as the std::function member (18/D7)");
+    check(preview(model, transId).contains(QStringLiteral("mparam()")), "the named lambda previews as the std::function member");
 }
 
 // ---------------------------------------------------------------------------
-// Item 20: determinism + the draft refusal chain.
+// Determinism + the draft refusal chain.
 // ---------------------------------------------------------------------------
 static void sweepItem20(const QString& docPath, const QString& tmpDir)
 {
-    std::printf("[ RUN  ] item20-determinism\n");
+    std::printf("[ RUN  ] determinism\n");
 
     StateMachineModel model;
     check(model.loadFromFile(docPath), "document loads");
@@ -613,18 +613,18 @@ static void sweepItem20(const QString& docPath, const QString& tmpDir)
     setGuard(model, transId, QStringLiteral("WalkRequested && (has_waiting(count) || count >= MIN_WAITING) && !IsNightMode"));
 
     // The same document renders/generates identically on repeated runs.
-    checkEq(preview(model, transId), preview(model, transId), "the preview is identical across runs (20)");
-    const QString fileA = tmpDir + QStringLiteral("/u4-item20-a.fsml");
-    const QString fileB = tmpDir + QStringLiteral("/u4-item20-b.fsml");
+    checkEq(preview(model, transId), preview(model, transId), "the preview is identical across runs");
+    const QString fileA = tmpDir + QStringLiteral("/guard-sweep-20-a.fsml");
+    const QString fileB = tmpDir + QStringLiteral("/guard-sweep-20-b.fsml");
     check(model.getData().writeToFile(fileA), "first save");
     check(model.getData().writeToFile(fileB), "second save");
-    check(readBytes(fileA) == readBytes(fileB), "two saves are byte-identical (20)");
+    check(readBytes(fileA) == readBytes(fileB), "two saves are byte-identical");
 
     // A draft: validation ERR; the preview and the Try-it strip refuse cleanly.
     setGuard(model, transId, QStringLiteral("WalkRequsted &&"));
     const SMTransitionEntry* transition = model.getData().findTransitionById(transId);
-    check(transition->getGuard().isDraft(), "the unresolved text persisted as a draft (20)");
-    check(preview(model, transId).isEmpty(), "the codegen preview refuses a draft (20)");
+    check(transition->getGuard().isDraft(), "the unresolved text persisted as a draft");
+    check(preview(model, transId).isEmpty(), "the codegen preview refuses a draft");
 
     bool draftError = false;
     for (const SMGuardValidation::Finding& finding : SMGuardValidation::validate(model.getData()))
@@ -634,7 +634,7 @@ static void sweepItem20(const QString& docPath, const QString& tmpDir)
             draftError = finding.message.contains(QStringLiteral("generation refuses"));
         }
     }
-    check(draftError, "validation lists the draft as ERR / generation refuses (20)");
+    check(draftError, "validation lists the draft as ERR / generation refuses");
 
     SMGuardBar bar(model);
     bar.resize(680, 560);
@@ -642,24 +642,24 @@ static void sweepItem20(const QString& docPath, const QString& tmpDir)
     bar.setTransition(transId);
     bar.tryStrip()->setOpen(true);
     pump(300);
-    // The Try-it strip is no longer SURFACED on the Conditions tab (SM-21, 2026-07-21: the what-if
-    // evaluator moves to a dedicated FSM Play page), so its note cannot be visible here -- but the
+    // The Try-it strip is no longer SURFACED on the Conditions tab (the what-if
+    // evaluator moves to a dedicated page), so its note cannot be visible here -- but the
     // refusal logic it carries is still built and still refuses, which is what this item checks.
     QLabel* note = bar.findChild<QLabel*>(QStringLiteral("smTryNote"));
-    check(note != nullptr, "the Try-it strip refuses a draft with a note (20)");
+    check(note != nullptr, "the Try-it strip refuses a draft with a note");
     check((note != nullptr) && note->text().contains(QStringLiteral("draft"))
-         , "the refusal note names the draft as the reason (20)");
-    check(bar.tryStrip()->isVisible() == false, "the Try-it strip is not surfaced on the Conditions tab (20)");
-    check(bar.findChild<QLabel*>(QStringLiteral("smTryResult")) == nullptr, "no result line is shown for a draft (20)");
+         , "the refusal note names the draft as the reason");
+    check(bar.tryStrip()->isVisible() == false, "the Try-it strip is not surfaced on the Conditions tab");
+    check(bar.findChild<QLabel*>(QStringLiteral("smTryResult")) == nullptr, "no result line is shown for a draft");
     bar.hide();
 }
 
 // ---------------------------------------------------------------------------
-// Item 21: no silent raw -- error first, explicit raw node on request, audited.
+// No silent raw -- error first, explicit raw node on request, audited.
 // ---------------------------------------------------------------------------
 static void sweepItem21(const QString& docPath, const QString& tmpDir, const QString& grabDir)
 {
-    std::printf("[ RUN  ] item21-raw\n");
+    std::printf("[ RUN  ] raw\n");
 
     StateMachineModel model;
     check(model.loadFromFile(docPath), "document loads");
@@ -677,14 +677,14 @@ static void sweepItem21(const QString& docPath, const QString& tmpDir, const QSt
     field->setPlainText(QStringLiteral("count $ 3"));
     pump(400);      // debounce + analyze
     SMGuardParser::Result direct = SMGuardParser::parse(model.getData(), transId, QStringLiteral("count $ 3"));
-    check(direct.hasError(), "the pasted fragment is an error, not code (21)");
+    check(direct.hasError(), "the pasted fragment is an error, not code");
     delete direct.tree;
 
     // The explicit quick-fix stores a <Raw> node.
     field->applyFix(QStringLiteral("raw"), QStringLiteral("count $ 3"));
     pump(300);
     const SMTransitionEntry* transition = model.getData().findTransitionById(transId);
-    check(transition->getGuard().isOk(), "'Keep as raw C++' commits the guard (21)");
+    check(transition->getGuard().isOk(), "'Keep as raw C++' commits the guard");
     bool hasRaw = false;
     if (transition->getGuard().getTree() != nullptr)
     {
@@ -694,11 +694,11 @@ static void sweepItem21(const QString& docPath, const QString& tmpDir, const QSt
             hasRaw = hasRaw || (site.kind == SMGuardNode::eKind::Raw);
         }
     }
-    check(hasRaw, "the committed tree carries the Raw node (21)");
+    check(hasRaw, "the committed tree carries the Raw node");
 
-    const QString fileA = tmpDir + QStringLiteral("/u4-item21.fsml");
+    const QString fileA = tmpDir + QStringLiteral("/guard-sweep-21.fsml");
     model.getData().writeToFile(fileA);
-    check(readBytes(fileA).contains("<Raw>"), "<Raw> is in storage (21)");
+    check(readBytes(fileA).contains("<Raw>"), "<Raw> is in storage");
 
     bool audited = false;
     for (const SMGuardValidation::Finding& finding : SMGuardValidation::validate(model.getData()))
@@ -708,7 +708,7 @@ static void sweepItem21(const QString& docPath, const QString& tmpDir, const QSt
             audited = finding.message.contains(QStringLiteral("count $ 3"));
         }
     }
-    check(audited, "the validation audit lists the raw fragment (21)");
+    check(audited, "the validation audit lists the raw fragment");
 
     // The validation panel shows a draft ERR and the raw INFO audit side by side: keep the
     // raw guard on the first transition, give a second transition a draft.
@@ -723,7 +723,7 @@ static void sweepItem21(const QString& docPath, const QString& tmpDir, const QSt
     panel.refreshNow();
     pump(150);
     check(panel.list()->topLevelItemCount() >= 1, "the validation panel lists the guard findings");
-    grab(&panel, grabDir, "u4-validation-panel.png");
+    grab(&panel, grabDir, "guard-sweep-validation-panel.png");
     panel.hide();
     bar.hide();
 }
@@ -772,7 +772,7 @@ static void sweepTryIt(const QString& docPath, const QString& grabDir)
     count->setText(QStringLiteral("3"));
     pump(150);
     check(result->text().contains(QStringLiteral("TRUE")), "true/3 -> the guard is TRUE live");
-    grab(&bar, grabDir, "u4-tryit-open.png");
+    grab(&bar, grabDir, "guard-sweep-tryit-open.png");
 
     // Flip WalkRequested -> FALSE; the result flips to FALSE live.
     walk->setCurrentText(QStringLiteral("false"));
@@ -812,16 +812,16 @@ static void sweepTryIt(const QString& docPath, const QString& grabDir)
         }
     }
 
-    grab(&bar, grabDir, "u4-tryit-sibling.png");
+    grab(&bar, grabDir, "guard-sweep-tryit-sibling.png");
     bar.hide();
 }
 
 // ---------------------------------------------------------------------------
-// Item 24: both themes render the field states E0-E6 from B15 roles.
+// Both themes render every field state from the theme roles.
 // ---------------------------------------------------------------------------
 static void sweepThemes(const QString& docPath, const QString& grabDir)
 {
-    std::printf("[ RUN  ] item24-themes\n");
+    std::printf("[ RUN  ] themes\n");
 
     struct Theme
     {
@@ -864,38 +864,38 @@ static void sweepThemes(const QString& docPath, const QString& grabDir)
 
         char name[64];
 
-        // E0: empty (ghost text).
+        // Empty (ghost text).
         setGuard(model, transId, QString());
         pump(350);
-        std::snprintf(name, sizeof(name), "u4-%s-e0-empty.png", theme.tag);
+        std::snprintf(name, sizeof(name), "guard-sweep-%s-e0-empty.png", theme.tag);
         grab(&bar, grabDir, name);
 
-        // E1: resolved example B.
+        // Resolved example B.
         setGuard(model, transId, QStringLiteral("WalkRequested && (has_waiting(count) || count >= MIN_WAITING) && !IsNightMode"));
         pump(350);
-        std::snprintf(name, sizeof(name), "u4-%s-e1-resolved.png", theme.tag);
+        std::snprintf(name, sizeof(name), "guard-sweep-%s-e1-resolved.png", theme.tag);
         grab(&bar, grabDir, name);
 
-        // E2: unresolved name (squiggle + fix bar).
+        // Unresolved name (squiggle + fix bar).
         bar.field()->setPlainText(QStringLiteral("WalkRequsted && count > 2"));
         pump(400);
-        std::snprintf(name, sizeof(name), "u4-%s-e2-unresolved.png", theme.tag);
+        std::snprintf(name, sizeof(name), "guard-sweep-%s-e2-unresolved.png", theme.tag);
         grab(&bar, grabDir, name);
 
-        // E3: an accepted raw node (dotted underline + audit badge).
+        // An accepted raw node (dotted underline + audit badge).
         setGuard(model, transId, QStringLiteral("(count & 0x3) == 0 && WalkRequested"), true);
         pump(350);
-        std::snprintf(name, sizeof(name), "u4-%s-e3-raw.png", theme.tag);
+        std::snprintf(name, sizeof(name), "guard-sweep-%s-e3-raw.png", theme.tag);
         grab(&bar, grabDir, name);
 
-        // E4: a folded island token.
+        // A folded island token.
         setGuard(model, transId, QStringLiteral("WalkRequested && { return count + 2 >= MIN_WAITING; }"));
         pump(350);
-        std::snprintf(name, sizeof(name), "u4-%s-e4-island.png", theme.tag);
+        std::snprintf(name, sizeof(name), "guard-sweep-%s-e4-island.png", theme.tag);
         grab(&bar, grabDir, name);
 
-        // E5: mapping slots after accepting a call completion. The completer is `@`-mention
-        // driven (SM-21-03): typing `@has_wait` filters to the has_waiting condition; Enter accepts
+        // Mapping slots after accepting a call completion. The completer is `@`-mention
+        // driven: typing `@has_wait` filters to the has_waiting condition; Enter accepts
         // the canonical `#cond:has_waiting()`. A folded chip means the name lives in the committable
         // text, not the plain text, so assert on committableText().
         setGuard(model, transId, QString());
@@ -910,14 +910,14 @@ static void sweepThemes(const QString& docPath, const QString& grabDir)
         QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
         QApplication::sendEvent(bar.field(), &enter);
         pump(250);
-        check(bar.field()->committableText().contains(QStringLiteral("has_waiting")), "completion accepted the call (E5)");
-        std::snprintf(name, sizeof(name), "u4-%s-e5-slots.png", theme.tag);
+        check(bar.field()->committableText().contains(QStringLiteral("has_waiting")), "completion accepted the call");
+        std::snprintf(name, sizeof(name), "guard-sweep-%s-e5-slots.png", theme.tag);
         grab(&bar, grabDir, name);
         QKeyEvent esc(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
         QApplication::sendEvent(bar.field(), &esc);
         pump(100);
 
-        // E6: shadowing (a stimulus parameter hides an attribute).
+        // Shadowing (a stimulus parameter hides an attribute).
         MethodEntry* trigger = data.getMethods().findMethod(QStringLiteral("request_walk"));
         if (trigger->findElement(QStringLiteral("Backlog")) == nullptr)
         {
@@ -928,7 +928,7 @@ static void sweepThemes(const QString& docPath, const QString& grabDir)
 
         bar.field()->setPlainText(QStringLiteral("Backlog > 0"));
         pump(400);
-        std::snprintf(name, sizeof(name), "u4-%s-e6-shadowing.png", theme.tag);
+        std::snprintf(name, sizeof(name), "guard-sweep-%s-e6-shadowing.png", theme.tag);
         grab(&bar, grabDir, name);
 
         bar.hide();
@@ -938,14 +938,14 @@ static void sweepThemes(const QString& docPath, const QString& grabDir)
 }
 
 // ---------------------------------------------------------------------------
-// Item 24 (SM-21-07): the dark variant is a real second palette (not the light values reused),
+// The dark variant is a real second palette (not the light values reused),
 // the surface differs per mode, the owner glyph (shape) channel is theme-independent, and every
 // dark token clears WCAG AA against all three real app dark editor surfaces. All colors come from
 // NEGuardStyle -- this asserts that one place, no rendering needed.
 // ---------------------------------------------------------------------------
 static void sweepThemeContrast()
 {
-    std::printf("[ RUN  ] item24-theme-contrast\n");
+    std::printf("[ RUN  ] theme-contrast\n");
 
     const NEGuardStyle::eOwner owners[] =
     {
@@ -1006,7 +1006,7 @@ static void sweepThemeContrast()
     // The editor surface differs per mode (a light stab in a dark IDE was the risk this closes).
     check(lightSurface != darkSurface, "the editor surface differs between light and dark modes");
 
-    // Critique-04 item 4: the glyph channel only disambiguates if no two glyphs are the SAME. Two
+    // The glyph channel only disambiguates if no two glyphs are the SAME. Two
     // look-alike kind badges would quietly break disambiguation for grayscale / color-blind users.
     for (int i = 0; i < 5; ++i)
     {
@@ -1057,7 +1057,7 @@ static void sweepThemeContrast()
 }
 
 // ---------------------------------------------------------------------------
-// SM-23 Actions live refresh (2026-07-23 bug): the merged value cell must pick up a newly created
+// Actions live refresh: the merged value cell must pick up a newly created
 // attribute (or a set stimulus / new constant) WITHOUT a tab switch, even after the user has
 // clicked into a value cell and then moved focus away. The regression was that isEditing() read
 // QWidget::focusWidget() -- the last-focused DESCENDANT, which stays non-null forever once a cell
@@ -1141,7 +1141,7 @@ static void sweepActionsLiveRefresh(const QString& docPath)
     QComboBox* refreshed = editor->findChild<QComboBox*>(QStringLiteral("smArgValue_0"));
     check(refreshed != nullptr, "the value combo still exists after the refresh");
     check((refreshed != nullptr) && comboItems(refreshed).contains(newAttr)
-         , "creating an attribute live-updates the Actions value cell with no tab switch (2026-07-23)");
+         , "creating an attribute live-updates the Actions value cell with no tab switch");
 
     host.hide();
 }

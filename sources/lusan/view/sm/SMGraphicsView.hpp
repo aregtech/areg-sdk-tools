@@ -75,7 +75,7 @@ public:
 
     /**
      * \brief   Reflects the armed canvas tool in the cursor: a crosshair while a placement
-     *          tool waits for a click, the default arrow under the Select tool (issue #541).
+     *          tool waits for a click, the default arrow under the Select tool.
      *          The state is remembered so a middle-button pan restores it instead of
      *          dropping back to the arrow.
      **/

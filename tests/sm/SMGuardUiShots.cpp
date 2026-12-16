@@ -13,9 +13,9 @@
  *  \file        tests/sm/SMGuardUiShots.cpp
  *  \ingroup     Lusan - GUI Tool for Areg SDK
  *  \author      Artak Avetyan
- *  \brief       SM-21 (U3) UI verification harness: drives the REAL SMGuardBar and Methods
+ *  \brief       Guard editor UI harness: drives the REAL SMGuardBar and Methods
  *               page widgets programmatically (no input injection), checks the field
- *               invariants 23a/23b and the form-first parity at widget level, and saves
+ *               invariants and the form-first parity at widget level, and saves
  *               QWidget::grab() screenshots (lens, grid, island, Methods page).
  *
  *               Usage: lusan_sm_guard_ui_shots <doc.fsml> [grab dir]
@@ -33,6 +33,7 @@
 #include "lusan/model/sm/StateMachineModel.hpp"
 #include "lusan/view/sm/SMArgMapTable.hpp"
 #include "lusan/view/sm/SMGuardBar.hpp"
+#include "lusan/view/sm/SMGuardHelpCard.hpp"
 #include "lusan/view/sm/SMGuardCallsOutline.hpp"
 #include "lusan/view/sm/SMGuardCatalog.hpp"
 #include "lusan/view/sm/SMHoverCard.hpp"
@@ -73,7 +74,7 @@
 /**
  * \class   ProbeField
  * \brief   Lifts the field's clipboard overrides to public, so the copy/paste legs of
- *          acceptance 23a are exercised directly on the real code paths -- the system
+ *          the field are exercised directly on the real code paths -- the system
  *          clipboard is not reachable from a harness process on every desktop.
  **/
 class ProbeField : public SMGuardField
@@ -236,9 +237,9 @@ int main(int argc, char** argv)
     std::printf("[ RUN  ] guardExample\n");
     setGuard(model, transId, QStringLiteral("WalkRequested && (has_waiting(count) || count >= MIN_WAITING) && !IsNightMode"));
     pump(300);
-    grab(&bar, grabDir, "u3-guard-open.png");
+    grab(&bar, grabDir, "guard-open.png");
 
-    // ---- 23a: the island token is ONE character to caret/selection/clipboard --
+    // ---- The island token is ONE character to caret/selection/clipboard --
     std::printf("[ RUN  ] islandAtomicity\n");
     const QString body = QStringLiteral(" const uint16_t effective = count + 2u;\n return effective >= MIN_WAITING; ");
     const QString islandText = QStringLiteral("WalkRequested && {") + body + QStringLiteral("}");
@@ -248,6 +249,20 @@ int main(int argc, char** argv)
     SMGuardField* field = bar.field();
     check(field->islandCount() == 1, "the island folded to one token");
     checkEq(field->islandBody(0), body, "the token carries the body byte-exact");
+
+    // F1 belongs to the guard editor while it has the focus, not to a shortcut of the window.
+    QKeyEvent helpOverride(QEvent::ShortcutOverride, Qt::Key_F1, Qt::NoModifier);
+    helpOverride.ignore();
+    QApplication::sendEvent(field, &helpOverride);
+    check(helpOverride.isAccepted(), "the guard editor claims F1 ahead of the window shortcuts");
+    QKeyEvent helpPress(QEvent::KeyPress, Qt::Key_F1, Qt::NoModifier);
+    QApplication::sendEvent(field, &helpPress);
+    SMGuardHelpCard* helpCard = bar.findChild<SMGuardHelpCard*>();
+    check((helpCard != nullptr) && helpCard->isVisible(), "F1 in the guard editor opens its help card");
+    if (helpCard != nullptr)
+    {
+        helpCard->hide();
+    }
 
     // Caret: crossing the token is one step.
     const QString docText = field->toPlainText();
@@ -294,12 +309,12 @@ int main(int argc, char** argv)
     probe.hide();
     checkEq(field->committableText(), islandText, "committable text round-trips byte-exact");
 
-    // ---- S4: the island editor -----------------------------------------------
+    // ---- The island editor --------------------------------------------------
     std::printf("[ RUN  ] islandEditor\n");
     bar.islandEditor()->openFor(model, transId, 0, body);
     pump(150);
     check(bar.islandEditor()->isVisible(), "the island editor is open");
-    grab(&bar, grabDir, "u3-island-open.png");
+    grab(&bar, grabDir, "island-open.png");
     bar.islandEditor()->hide();
 
     // ---- accordion: selecting a call binds the inline Arguments table (retired grid) ----
@@ -312,7 +327,7 @@ int main(int argc, char** argv)
     pump(300);
 
     // Section order is Generated (0), Conditions (1), Arguments (2) -- Generated sits directly
-    // under the editor since SM-21, 2026-07-22.
+    // under the editor.
     bar.accordion()->setCurrentIndex(1);        // the Conditions pickup section.
     pump(50);
     check(bar.accordion()->isSectionOpen(1), "the Conditions section opens from the accordion");
@@ -324,11 +339,11 @@ int main(int argc, char** argv)
     pump(50);
     check(bar.accordion()->isSectionOpen(2), "opening Arguments closed Conditions (compact mode)");
     check(bar.accordion()->isSectionOpen(1) == false, "compact mode keeps exactly one section open");
-    grab(&bar, grabDir, "u3-accordion-arguments.png");
+    grab(&bar, grabDir, "accordion-arguments.png");
 
     // ---- the Data catalog: the whole insertable universe, browsable ------------------
-    // Spec 8 / SM-21-04: the completer answers "what fits here" only after you type `#`. The Data
-    // section answers "what may I even use?" without typing anything -- restored 2026-07-22.
+    // The completer answers "what fits here" only after you type `#`. The Data
+    // section answers "what may I even use?" without typing anything.
     std::printf("[ RUN  ] dataCatalog\n");
     {
         setGuard(model, transId, QStringLiteral("has_waiting(count)"));
@@ -349,12 +364,12 @@ int main(int argc, char** argv)
         data->setFilter(QString());
         pump(50);
         check(data->symbolRowCount() == all, "clearing the search restores the whole universe");
-        grab(&bar, grabDir, "sm2104-data-catalog.png");
+        grab(&bar, grabDir, "guard-data-catalog.png");
     }
 
     // ---- inserting a condition lands the caret ON its first unmapped formal ----------
     // A freshly inserted call has every formal unmapped; leaving the caret after the whole call
-    // makes the developer hunt for the first slot (SM-21 bug-fix, 2026-07-22).
+    // makes the developer hunt for the first slot.
     std::printf("[ RUN  ] firstGhostSelected\n");
     {
         setGuard(model, transId, QStringLiteral("has_waiting()"));
@@ -371,7 +386,7 @@ int main(int argc, char** argv)
     // ---- canvas label: a long or block-carrying guard collapses STRUCTURALLY ----------
     // The transition label on the design canvas has room for a few words. A short plain guard is
     // shown whole; a long one keeps its condition names and drops the bulk; an inline C++ block
-    // says what it IS, not what it contains (SM-21 bug-fix, 2026-07-22).
+    // says what it IS, not what it contains.
     std::printf("[ RUN  ] canvasSummary\n");
     {
         const StateMachineData& data = model.getData();
@@ -397,7 +412,7 @@ int main(int argc, char** argv)
     setGuard(model, transId, QString());
     pump(150);
 
-    // ---- SM-21-04: catalog / Insert produces the same id-bound tree as typing --------
+    // ---- Catalog / Insert produces the same id-bound tree as typing --------
     std::printf("[ RUN  ] catalogInsert\n");
     {
         const QList<SMGuardSymbol> catalog = SMGuardCatalog::build(model.getData(), transId);
@@ -437,7 +452,7 @@ int main(int argc, char** argv)
     }
 
     // The unmapped-argument warning list and the raw-collision quick-fix bar were REMOVED from the
-    // Conditions tab (SM-21 bug-fix, 2026-07-21): the Arguments section already shows which formals
+    // Conditions tab: the Arguments section already shows which formals
     // are unmapped and the status line already states any error, so both advisory strips were
     // duplicative clutter. The multi-kind bindRaw disambiguation picker itself still exists on the
     // field and is covered by the completer checks above.
@@ -458,14 +473,14 @@ int main(int argc, char** argv)
         , "the stored tree equals the typed-path tree");
     delete typed.tree;
 
-    // ---- SM-21-03: committed references fold into chips; committable/clipboard exact ----
+    // ---- Committed references fold into chips; committable/clipboard exact ----
     std::printf("[ RUN  ] chips\n");
     setGuard(model, transId, QStringLiteral("WalkRequested && count >= MIN_WAITING"));
     pump(300);
     check(field->chipCount() == 3, "three references folded into chips (attr, param, const)");
     checkEq(field->committableText(), QStringLiteral("WalkRequested && count >= MIN_WAITING")
           , "committableText expands chips to canonical text (no markers reach the tree, 12.7)");
-    grab(&bar, grabDir, "sm2103-chips.png");
+    grab(&bar, grabDir, "guard-chips.png");
 
     {
         ProbeField chipProbe(model);
@@ -575,7 +590,7 @@ int main(int argc, char** argv)
         }
     }
 
-    // ---- SM-21-03: the reference completer (D-POPUP): pass-through, D-ESC, filter, clamp ----
+    // ---- The reference completer: pass-through, Esc, filter, clamp ----
     std::printf("[ RUN  ] completer\n");
     setGuard(model, transId, QString());
     pump(200);
@@ -595,14 +610,14 @@ int main(int argc, char** argv)
         check(field->committableText().contains(QStringLiteral("#Wa")), "typed characters pass through to the document (no swallow, 12.6)");
         check(comp->isVisible(), "the completer stays open while typing");
 
-        // D-ESC: Esc closes but keeps the text; it does not reopen for the same token.
+        // Esc closes but keeps the text; it does not reopen for the same token.
         typeChar(field, Qt::Key_Escape, QString());
         pump(80);
         check(comp->isVisible() == false, "Esc closes the completer");
-        check(field->committableText().contains(QStringLiteral("#Wa")), "Esc keeps the typed characters (D-ESC)");
+        check(field->committableText().contains(QStringLiteral("#Wa")), "Esc keeps the typed characters");
         typeChar(field, Qt::Key_L, QStringLiteral("l"));
         pump(80);
-        check(comp->isVisible() == false, "the completer does not reopen for the same token after Esc (D-ESC)");
+        check(comp->isVisible() == false, "the completer does not reopen for the same token after Esc");
     }
 
     // Widget-level: a `@kind:` filter shows only that kind and inserts the canonical @kind:name;
@@ -630,7 +645,7 @@ int main(int argc, char** argv)
     setGuard(model, transId, QString());
     pump(150);
 
-    // ---- SM-21-03: signature help + D-PRECEDENCE (the completer yields, then returns) ----
+    // ---- Signature help (the completer yields, then returns) ----
     std::printf("[ RUN  ] signatureHelp\n");
     setGuard(model, transId, QString());
     pump(150);
@@ -647,17 +662,17 @@ int main(int argc, char** argv)
         pump(150);
         check(sig->isVisible(), "signature help shows while the caret is inside a call's parentheses");
 
-        // D-PRECEDENCE: typing '#' opens the completer OVER the tooltip and hides it.
+        // Typing '#' opens the completer OVER the tooltip and hides it.
         typeChar(field, Qt::Key_NumberSign, QStringLiteral("#"));
         pump(150);
         check(comp2->isVisible(), "typing @ inside the call opens the completer");
-        check(sig->isVisible() == false, "D-PRECEDENCE: the completer hides the signature card");
+        check(sig->isVisible() == false, "the completer hides the signature card");
 
         // Closing the completer restores the signature card.
         typeChar(field, Qt::Key_Escape, QString());
         pump(150);
         check(comp2->isVisible() == false, "Esc closes the completer");
-        check(sig->isVisible(), "closing the completer restores the signature card (D-PRECEDENCE)");
+        check(sig->isVisible(), "closing the completer restores the signature card");
     }
     setGuard(model, transId, QString());
     pump(150);
@@ -666,7 +681,7 @@ int main(int argc, char** argv)
     // Renaming a method on the Methods page while the guard field holds an uncommitted, half-typed
     // token must UPDATE the folded chips (the method chip respells to the new name) WITHOUT
     // reflowing the field -- the half-typed text the developer is mid-way through survives, and no
-    // spurious undo step is manufactured (hazard 12.3 / D-SYNC).
+    // spurious undo step is manufactured.
     std::printf("[ RUN  ] foreignRenameKeepsTyping\n");
     {
         setGuard(model, transId, QStringLiteral("has_waiting(count)"));
@@ -704,7 +719,7 @@ int main(int argc, char** argv)
     setGuard(model, transId, QString());
     pump(200);      // let the pending typing debounce fire (a no-op commit on the now-empty field)
 
-    // ---- SM-21-05: the pop-out editor (a bigger editor over the same model) ----
+    // ---- The pop-out editor (a bigger editor over the same model) ----
     // Open from the top strip, edit, OK -> the base reflows to the new tree (one undo step);
     // reopen, edit, Cancel -> the base is unchanged. The base is read-only the whole time a
     // pop-out owns editing. Shares the model, not the document (each field its own).
@@ -714,7 +729,7 @@ int main(int argc, char** argv)
 
     QToolButton* popoutBtn = bar.findChild<QToolButton*>(QStringLiteral("smGuardPopout"));
     check(popoutBtn != nullptr, "the Pop-out top-strip button exists");
-    check((popoutBtn != nullptr) && popoutBtn->isEnabled(), "the Pop-out button is enabled (SM-21-05, no longer a placeholder)");
+    check((popoutBtn != nullptr) && popoutBtn->isEnabled(), "the Pop-out button is enabled");
     if (popoutBtn != nullptr)
     {
         popoutBtn->click();
@@ -730,7 +745,7 @@ int main(int argc, char** argv)
     {
         check(popout->field()->document() != field->document(), "the pop-out has its OWN document (not shared)");
         checkEq(popout->field()->committableText(), QStringLiteral("WalkRequested"), "the pop-out seeded from the base's committable text");
-        grab(popout, grabDir, "sm2105-popout-open.png");
+        grab(popout, grabDir, "guard-popout-open.png");
 
         // Edit in the pop-out, then OK: the base reflows from the model to the new tree, in ONE undo step.
         const int beforeOk = model.getUndoStack().index();
@@ -786,9 +801,9 @@ int main(int argc, char** argv)
     setGuard(model, transId, QString());
     pump(150);
 
-    // ---- SM-21-10: adding a formal to a referenced condition keeps the existing mapping ----
-    // Critique-05 item 2: adding a parameter to a condition a guard already references was reported
-    // to empty the Arguments table and lose the mapping. Bindings key on the formal's ID (P1), so
+    // ---- Adding a formal to a referenced condition keeps the existing mapping ----
+    // Adding a parameter to a condition a guard already references was reported
+    // to empty the Arguments table and lose the mapping. Bindings key on the formal's ID, so
     // the first formal's value must survive the add; the newly declared formal shows up unmapped
     // and its row is tinted amber. This reproduces that scenario end-to-end through the real table.
     // is_calm_hours is used here rather than has_waiting: the foreign-rename scenario above renamed
@@ -824,7 +839,7 @@ int main(int argc, char** argv)
 
                 QComboBox* r0 = qobject_cast<QComboBox*>(args->valueWidget(0));
                 check((r0 != nullptr) && (r0->currentText() == QStringLiteral("count"))
-                    , "formal 0 KEEPS its mapping across the parameter add (bind-by-id, P1)");
+                    , "formal 0 KEEPS its mapping across the parameter add (bind-by-id)");
 
                 QComboBox* r1 = qobject_cast<QComboBox*>(args->valueWidget(1));
                 check((r1 != nullptr) && r1->currentText().isEmpty(), "the newly declared formal is unmapped");
@@ -841,7 +856,7 @@ int main(int argc, char** argv)
     setGuard(model, transId, QString());
     pump(150);
 
-    // ---- S14: the Methods page kind split -------------------------------------
+    // ---- The Methods page kind split ----------------------------------------
     std::printf("[ RUN  ] methodsPage\n");
     SMMethod page(model.getMethodModel(), model);
     page.resize(980, 620);
@@ -865,7 +880,7 @@ int main(int argc, char** argv)
     check(sawHandler, "the Methods page shows an 'h handler' condition");
     check(sawLambda, "the Methods page shows a '{} lambda' condition");
     pump(150);
-    grab(&page, grabDir, "u3-methods-page.png");
+    grab(&page, grabDir, "methods-page.png");
 
     std::printf("Done: %d checks, %d failure%s\n", gChecks, gFailures, (gFailures == 1) ? "" : "s");
     return (gFailures == 0) ? 0 : 1;

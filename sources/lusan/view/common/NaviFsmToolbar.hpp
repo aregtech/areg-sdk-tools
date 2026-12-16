@@ -48,7 +48,7 @@ class QWidget;
  *          page), so this tab reflects whichever State Machine window is currently active:
  *          it re-binds to the active document's Design page on activation. Without an
  *          active State Machine it shows the same buttons as disabled stand-ins, so the
- *          toolbar always presents its full tool set (issue #514).
+ *          toolbar always presents its full tool set.
  *
  *          The commands are laid out as collapsible, scrollable groups ordered by
  *          importance (Design, Declare, Alignment, Navigate, Color, Grid, Edit, Zoom). The

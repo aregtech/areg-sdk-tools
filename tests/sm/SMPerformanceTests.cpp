@@ -13,9 +13,9 @@
  *  \file        tests/sm/SMPerformanceTests.cpp
  *  \ingroup     Lusan - GUI Tool for Areg SDK
  *  \author      Artak Avetyan
- *  \brief       SM-27 responsiveness gate: builds a large synthetic document (hundreds of
+ *  \brief       Responsiveness gate: builds a large synthetic document (hundreds of
  *               states across four levels), drives the real design page offscreen, and
- *               measures the operations spec 9.9 calls "frequent interactions".
+ *               measures the frequent interactions.
  *
  *               A run is a debug build drawing into an offscreen raster surface, so an
  *               absolute millisecond figure says as much about the harness as about the
@@ -73,7 +73,7 @@
 
 namespace
 {
-    //!< Spec 9.9: a frequent interaction feels immediate. Model-side interactions (selection,
+    //!< A frequent interaction feels immediate. Model-side interactions (selection,
     //!< commands, notifier fan-out) are compared against this directly.
     constexpr qint64 BUDGET_INTERACTION_MS  { 100 };
     //!< Opening, saving, first paint of a level and a full validation sweep happen once per
@@ -570,9 +570,9 @@ int main(int argc, char* argv[])
 
     QString outDir = (argc >= 2) ? QString::fromLocal8Bit(argv[1]) : QDir::tempPath();
     QDir().mkpath(outDir);
-    const QString docPath = outDir + QDir::separator() + QStringLiteral("sm27_large.fsml");
+    const QString docPath = outDir + QDir::separator() + QStringLiteral("perf_large.fsml");
 
-    std::printf("SM-27 responsiveness gate (spec 9.9)\n");
+    std::printf("Responsiveness gate\n");
 
     QElapsedTimer timer;
 
@@ -609,7 +609,7 @@ int main(int argc, char* argv[])
     // ---- baseline: the same paint work on a ten-state document ---------------------------
     std::unique_ptr<StateMachineData> smallDoc = buildSmallDocument();
     check(smallDoc != nullptr, "comparison document built");
-    const QString smallPath = outDir + QDir::separator() + QStringLiteral("sm27_small.fsml");
+    const QString smallPath = outDir + QDir::separator() + QStringLiteral("perf_small.fsml");
     check((smallDoc != nullptr) && smallDoc->writeToFile(smallPath), "comparison document saved");
     smallDoc.reset();
 

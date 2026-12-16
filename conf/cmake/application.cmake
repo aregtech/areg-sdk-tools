@@ -90,6 +90,100 @@ function(lusan_source_revision directory out_var)
 endfunction(lusan_source_revision)
 
 # ###########################################################################
+# function ...: lusan_add_core
+# usage ......: lusan_add_core(<target>)
+# ###########################################################################
+#
+# \brief    Compiles the Lusan sources once, for the application and for every test. Creates
+#           the static library `<target>_core` with all sources except the entry point, and the
+#           object library `<target>_resources` with the compiled-in resources. Sets
+#           LUSAN_CORE_TARGET and LUSAN_RESOURCES_TARGET in the caller.
+# \param    target          The name of the application the libraries belong to.
+# \note     The common Qt headers are precompiled. Configure with
+#           CMAKE_DISABLE_PRECOMPILE_HEADERS=ON to check that each file includes what it uses.
+#
+function(lusan_add_core target)
+
+    set(_core       "${target}_core")
+    set(_resources  "${target}_resources")
+    set(_edition    "${LUSAN_BASE}/lusan/app/NEAppEdition.cpp")
+
+    set(_core_sources ${LUSAN_SRC})
+    list(REMOVE_ITEM _core_sources "${LUSAN_BASE}/lusan/app/main.cpp")
+
+    add_library(${_core} STATIC ${LUSAN_UI} ${LUSAN_HDR} ${_core_sources})
+    target_include_directories(${_core} PUBLIC ${LUSAN_BASE} ${LUSAN_THIRDPARTY})
+    target_link_libraries(${_core} PUBLIC
+        Qt${QT_VERSION_MAJOR}::Widgets
+        areg::areg
+        areg::aregextend
+        areg::areglogger
+        ${LUSAN_ADS_TARGET}
+    )
+    target_precompile_headers(${_core} PRIVATE
+        <QtCore/QDir>
+        <QtCore/QFileInfo>
+        <QtCore/QHash>
+        <QtCore/QList>
+        <QtCore/QObject>
+        <QtCore/QRegularExpression>
+        <QtCore/QSet>
+        <QtCore/QString>
+        <QtCore/QStringList>
+        <QtCore/QTimer>
+        <QtCore/QXmlStreamReader>
+        <QtCore/QXmlStreamWriter>
+        <QtGui/QAction>
+        <QtGui/QIcon>
+        <QtGui/QPainter>
+        <QtWidgets/QApplication>
+        <QtWidgets/QComboBox>
+        <QtWidgets/QHBoxLayout>
+        <QtWidgets/QLabel>
+        <QtWidgets/QLineEdit>
+        <QtWidgets/QMenu>
+        <QtWidgets/QPlainTextEdit>
+        <QtWidgets/QToolButton>
+        <QtWidgets/QVBoxLayout>
+        <QtWidgets/QWidget>
+    )
+
+    # The build information of the About box, read when the project is configured. Only this
+    # file is compiled again when a value changes.
+    lusan_source_revision("${LUSAN_ROOT}" _source_revision)
+    set(_areg_revision)
+    if (DEFINED areg_SOURCE_DIR)
+        lusan_source_revision("${areg_SOURCE_DIR}" _areg_revision)
+    elseif (DEFINED areg_VERSION)
+        set(_areg_revision "${areg_VERSION}")
+    endif()
+
+    set_source_files_properties("${_edition}" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    set_property(SOURCE "${_edition}" PROPERTY COMPILE_DEFINITIONS
+        LUSAN_EDITION="${LUSAN_EDITION}"
+        LUSAN_APP_VERSION="${PROJECT_VERSION}"
+        LUSAN_LICENSE="${LUSAN_LICENSE}"
+        LUSAN_COPYRIGHT_YEARS="${LUSAN_COPYRIGHT_YEARS}"
+        LUSAN_HOMEPAGE_URL="${PROJECT_HOMEPAGE_URL}"
+        LUSAN_DOCUMENTATION_URL="${LUSAN_DOCUMENTATION_URL}"
+        LUSAN_GETTING_STARTED_URL="${LUSAN_GETTING_STARTED_URL}"
+        LUSAN_RELEASE_NOTES_URL="${LUSAN_RELEASE_NOTES_URL}"
+        LUSAN_ISSUES_URL="${LUSAN_ISSUES_URL}"
+        LUSAN_SOURCE_REVISION="${_source_revision}"
+        LUSAN_AREG_REVISION="${_areg_revision}"
+    )
+
+    # An object library, because resources in a static library are dropped by the linker.
+    add_library(${_resources} OBJECT ${LUSAN_RES})
+    set_target_properties(${_resources} PROPERTIES LINKER_LANGUAGE CXX)
+    target_link_libraries(${_resources} PRIVATE Qt${QT_VERSION_MAJOR}::Core)
+
+    set(LUSAN_CORE_TARGET       "${_core}"      PARENT_SCOPE)
+    set(LUSAN_RESOURCES_TARGET  "${_resources}" PARENT_SCOPE)
+
+endfunction(lusan_add_core)
+
+# ###########################################################################
 # function ...: lusan_add_application
 # usage ......: lusan_add_application(<target> [SOURCES ...] [HEADERS ...] [RESOURCES ...]
 #                                              [TRANSLATIONS ...] [INCLUDES ...] [DEFINES ...]
@@ -110,6 +204,7 @@ endfunction(lusan_source_revision)
 # \param    LICENSE_DIRS    Extra directories whose content is copied and installed next to
 #                           the executable.
 # \note     Call `lusan_setup_dependencies()` and include the Lusan source lists first.
+#           Sets LUSAN_CORE_TARGET and LUSAN_RESOURCES_TARGET in the caller, see `lusan_add_core`.
 #
 function(lusan_add_application target)
 
@@ -117,24 +212,42 @@ function(lusan_add_application target)
                           "SOURCES;HEADERS;RESOURCES;TRANSLATIONS;INCLUDES;DEFINES;LIBRARIES;LICENSE_DIRS"
                           ${ARGN})
 
-    set(_sources        ${LUSAN_SRC}    ${LA_SOURCES})
-    set(_headers        ${LUSAN_HDR}    ${LA_HEADERS})
-    set(_resources      ${LUSAN_RES}    ${LA_RESOURCES})
     set(_translations   ${LUSAN_TRANS}  ${LA_TRANSLATIONS})
 
-    # Per-platform application icon source: an .rc embedding the .ico on Windows, and the .icns
-    # bundled into Resources on macOS. Linux uses the runtime QIcon plus an installed .desktop
-    # entry and hicolor icons (see the install rules below). All are baked from res/logo/lusan.svg
-    # by res/logo/make-icons.py.
+    # The copyright years, from the first release to the year of the build.
+    string(TIMESTAMP _build_year "%Y" UTC)
+    set(LUSAN_COPYRIGHT_YEARS "${LUSAN_COPYRIGHT_FIRST_YEAR}-${_build_year}")
+
+    # Per-platform application icon source: an .rc embedding the .ico and the version information
+    # on Windows, and the .icns bundled into Resources on macOS. Linux uses the runtime QIcon plus
+    # an installed .desktop entry and hicolor icons (see the install rules below). All are baked
+    # from res/logo/lusan.svg by res/logo/make-icons.py.
     set(_app_icon)
     if (WIN32)
-        set(_app_icon "${LUSAN_BASE}/lusan/res/logo/lusan.rc")
+        set(LUSAN_RC_ICON "${LUSAN_BASE}/lusan/res/logo/lusan.ico")
+        set(LUSAN_RC_NAME "${target}")
+        set(LUSAN_RC_DESCRIPTION "Lusan ${LUSAN_EDITION}")
+        set(_app_icon "${CMAKE_CURRENT_BINARY_DIR}/${target}.rc")
+        configure_file("${LUSAN_BASE}/lusan/res/logo/lusan.rc.in" "${_app_icon}" @ONLY)
     elseif (APPLE)
         set(_app_icon "${LUSAN_BASE}/lusan/res/logo/lusan.icns")
         set_source_files_properties("${_app_icon}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
     endif()
 
-    set(_target_sources ${_translations} ${_resources} ${LUSAN_UI} ${_headers} ${_sources})
+    lusan_add_core(${target})
+    set(LUSAN_CORE_TARGET       "${LUSAN_CORE_TARGET}"      PARENT_SCOPE)
+    set(LUSAN_RESOURCES_TARGET  "${LUSAN_RESOURCES_TARGET}" PARENT_SCOPE)
+
+    # The application takes every object of the core, whether or not something refers to it.
+    set(_target_sources
+        ${_translations}
+        ${LA_RESOURCES}
+        ${LA_HEADERS}
+        ${LUSAN_BASE}/lusan/app/main.cpp
+        ${LA_SOURCES}
+        $<TARGET_OBJECTS:${LUSAN_CORE_TARGET}>
+        $<TARGET_OBJECTS:${LUSAN_RESOURCES_TARGET}>
+    )
     if (_app_icon)
         list(APPEND _target_sources "${_app_icon}")
     endif()
@@ -142,23 +255,8 @@ function(lusan_add_application target)
     qt_create_translation(QM_FILES ${LUSAN_ROOT} ${LA_INCLUDES} ${_translations})
     qt_add_executable(${target} MANUAL_FINALIZATION ${_target_sources})
 
-    # The build information of the About box, read when the project is configured.
-    lusan_source_revision("${LUSAN_ROOT}" _source_revision)
-    set(_areg_revision)
-    if (DEFINED areg_SOURCE_DIR)
-        lusan_source_revision("${areg_SOURCE_DIR}" _areg_revision)
-    elseif (DEFINED areg_VERSION)
-        set(_areg_revision "${areg_VERSION}")
-    endif()
-
     target_include_directories(${target} PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY} ${LA_INCLUDES})
-    target_compile_definitions(${target} PRIVATE
-        LUSAN_EDITION="${LUSAN_EDITION}"
-        LUSAN_APP_VERSION="${PROJECT_VERSION}"
-        LUSAN_SOURCE_REVISION="${_source_revision}"
-        LUSAN_AREG_REVISION="${_areg_revision}"
-        ${LA_DEFINES}
-    )
+    target_compile_definitions(${target} PRIVATE ${LA_DEFINES})
     target_link_libraries(${target} PRIVATE
         Qt${QT_VERSION_MAJOR}::Widgets
         areg::areg
@@ -234,6 +332,7 @@ function(lusan_add_application target)
         ${_bundle_id_option}
         MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
         MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}
+        MACOSX_BUNDLE_COPYRIGHT "Copyright (C) ${LUSAN_COPYRIGHT_YEARS} Aregtech"
         MACOSX_BUNDLE_ICON_FILE lusan.icns
         MACOSX_BUNDLE TRUE
         WIN32_EXECUTABLE TRUE
@@ -272,10 +371,16 @@ function(lusan_add_application target)
     # shows up in the application menu (the running window's icon comes from QIcon at runtime).
     if (UNIX AND NOT APPLE)
         include(GNUInstallDirs)
+        # The installed executable finds the docking library beside it and the Areg libraries
+        # in the library folder of the same prefix.
+        file(RELATIVE_PATH _lib_rpath "/${CMAKE_INSTALL_BINDIR}" "/${CMAKE_INSTALL_LIBDIR}")
+        set_target_properties(${target} PROPERTIES INSTALL_RPATH "$ORIGIN;$ORIGIN/${_lib_rpath}")
         install(TARGETS ${target} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
         install(FILES "$<TARGET_FILE:${LUSAN_ADS_TARGET}>" DESTINATION ${CMAKE_INSTALL_BINDIR})
         install(FILES "$<TARGET_SONAME_FILE:${LUSAN_ADS_TARGET}>" DESTINATION ${CMAKE_INSTALL_BINDIR})
+        install(FILES "${LUSAN_BASE}/lusan/res/lusan.init" DESTINATION ${CMAKE_INSTALL_BINDIR}/config)
         install(DIRECTORY "${LUSAN_ROOT}/licenses" DESTINATION ${CMAKE_INSTALL_BINDIR})
+        install(FILES "${LUSAN_ROOT}/LICENSE" "${LUSAN_ROOT}/NOTICE" DESTINATION ${CMAKE_INSTALL_BINDIR}/licenses)
         foreach(_license_dir ${LA_LICENSE_DIRS})
             install(DIRECTORY "${_license_dir}" DESTINATION ${CMAKE_INSTALL_BINDIR})
         endforeach()

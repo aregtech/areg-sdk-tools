@@ -13,14 +13,14 @@
  *  \file        tests/sm/SMSerializationTests.cpp
  *  \ingroup     Lusan - GUI Tool for Areg SDK
  *  \author      Artak Avetyan
- *  \brief       SM-02/SM-03 unit tests: `.fsml` serialization robustness and versioning.
+ *  \brief       Unit tests of `.fsml` serialization robustness and versioning.
  *
  *  Self-contained test program (no external framework, no new dependency):
  *    1. `TrafficLight.fsml` loads and resaves byte-identically.
  *    3. Truncated/corrupted documents terminate with a clean error (no hang, no crash,
  *       and never open as an empty valid document).
  *    4. Code bodies and expressions round-trip byte-exactly through CDATA.
- *    5. FormatVersion migration/preservation/refusal behavior follows spec 7.8.
+ *    5. FormatVersion migration/preservation/refusal behavior follows the format rules.
  *  Acceptance 2 (validation against `fsml.xsd`) is checked out of process with lxml -- the
  *  written output is produced here and validated by the build/verify step.
  *
@@ -164,7 +164,7 @@ namespace
     // exception to the byte-identical save rule, so it gets its own fixture and its own test.
     void testLegacyImportMigration()
     {
-        std::printf("[SM-29-EXT] 1.0.0 ImportList folds into the include list and saves as 1.1.0\n");
+        std::printf("1.0.0 ImportList folds into the include list and saves as 1.1.0\n");
 
         const QString refPath = dataFile("LegacyImports.fsml");
         StateMachineData doc;
@@ -185,7 +185,7 @@ namespace
         CHECK((folded != nullptr) && (folded->getDescription().isEmpty() == false));
         CHECK(doc.machineImports().size() == 1);
 
-        const QString outPath = outFile("sm29ext_legacy.fsml");
+        const QString outPath = outFile("ser_legacy.fsml");
         CHECK(doc.writeToFile(outPath));
         const QByteArray written = readAllBytes(outPath);
         CHECK(written.contains("FormatVersion=\"1.1.0\""));
@@ -197,15 +197,15 @@ namespace
         // Second save is byte-identical: the migration is one-way, not per-save churn.
         StateMachineData migrated;
         CHECK(migrated.readFromFile(outPath));
-        const QString twicePath = outFile("sm29ext_legacy_twice.fsml");
+        const QString twicePath = outFile("ser_legacy_twice.fsml");
         CHECK(migrated.writeToFile(twicePath));
         CHECK(readAllBytes(twicePath) == written);
     }
 
     void testRoundTrip()
     {
-        std::printf("[SM-02] byte-identical round-trip (TrafficLight.fsml)\n");
-        roundTripDocument("TrafficLight.fsml", "sm02_roundtrip.fsml");
+        std::printf("byte-identical round-trip (TrafficLight.fsml)\n");
+        roundTripDocument("TrafficLight.fsml", "ser_roundtrip.fsml");
     }
 
     // The coverage fixture carries every persisted element and attribute, so a writer that
@@ -213,18 +213,18 @@ namespace
     // documents ride along: every `tests/data` fixture is kept in canonical writer form.
     void testFullFeatureRoundTrip()
     {
-        std::printf("[SM-27] byte-identical round-trip (reference documents)\n");
-        roundTripDocument("FullFeature.fsml", "sm27_fullfeature.fsml");
-        roundTripDocument("GuardDemo.fsml", "sm27_guarddemo.fsml");
+        std::printf("byte-identical round-trip (reference documents)\n");
+        roundTripDocument("FullFeature.fsml", "ser_fullfeature.fsml");
+        roundTripDocument("GuardDemo.fsml", "ser_guarddemo.fsml");
         // The import pair: one import instantiated by two states, both resolving.
-        roundTripDocument("SubmachineDemo.fsml", "sm29_submachinedemo.fsml");
-        roundTripDocument("TurnCycle.fsml", "sm29_turncycle.fsml");
+        roundTripDocument("SubmachineDemo.fsml", "ser_submachinedemo.fsml");
+        roundTripDocument("TurnCycle.fsml", "ser_turncycle.fsml");
         // An import that does not resolve persists like any other: the registration is kept so the
         // user can repair it, which is why it round-trips rather than being dropped on save.
-        roundTripDocument("UnresolvedImport.fsml", "sm29_unresolvedimport.fsml");
+        roundTripDocument("UnresolvedImport.fsml", "ser_unresolvedimport.fsml");
         // Invalid by design (a Shared host importing a Local machine), but a document that fails
         // validation is still a document: it must persist in canonical form like any other.
-        roundTripDocument("ThreadingMismatch.fsml", "sm29_threadingmismatch.fsml");
+        roundTripDocument("ThreadingMismatch.fsml", "ser_threadingmismatch.fsml");
     }
 }
 
@@ -236,7 +236,7 @@ namespace
 {
     void testCData()
     {
-        std::printf("[SM-02] CDATA bodies/expressions round-trip byte-exactly\n");
+        std::printf("CDATA bodies/expressions round-trip byte-exactly\n");
 
         // Content that exercises XML-significant characters, newlines and a nested CDATA
         // terminator (which the writer must split and the reader must rejoin).
@@ -277,7 +277,7 @@ namespace
         row->setLhsKind(SMArgumentEntry::eValueSource::Expression);
         row->setExpression(expr);
 
-        const QString outPath = outFile("sm02_cdata.fsml");
+        const QString outPath = outFile("ser_cdata.fsml");
         CHECK(doc.writeToFile(outPath));
 
         StateMachineData reread;
@@ -310,14 +310,14 @@ namespace
 
         // A second resave of the reloaded model must be byte-identical to the first (spec
         // 7.7.4 determinism / idempotence).
-        const QString outPath2 = outFile("sm02_cdata_2.fsml");
+        const QString outPath2 = outFile("ser_cdata_2.fsml");
         CHECK(reread.writeToFile(outPath2));
         CHECK(readAllBytes(outPath) == readAllBytes(outPath2));
     }
 }
 
 //////////////////////////////////////////////////////////////////////////
-// SM-21-02: nested condition groups, group negate, and the Lambda leaf
+// Nested condition groups, group negate, and the Lambda leaf
 //////////////////////////////////////////////////////////////////////////
 
 namespace
@@ -336,7 +336,7 @@ namespace
 
     void testNestedConditions()
     {
-        std::printf("[SM-21-02] nested groups + group negate + Lambda leaf round-trip\n");
+        std::printf("nested groups + group negate + Lambda leaf round-trip\n");
 
         const QString lambdaBody = "int n = count;\nif (n < 0) { return false; }\nreturn n & 1;";
 
@@ -382,7 +382,7 @@ namespace
         c3->setLhsKind(SMArgumentEntry::eValueSource::Lambda);
         c3->setBody(lambdaBody);
 
-        const QString outPath = outFile("sm21_nested.fsml");
+        const QString outPath = outFile("ser_nested.fsml");
         CHECK(doc.writeToFile(outPath));
 
         // The nested form must emit a ConditionGroup element.
@@ -424,15 +424,15 @@ namespace
             }
         }
 
-        // Idempotent resave (spec 7.7.4 determinism).
-        const QString outPath2 = outFile("sm21_nested_2.fsml");
+        // Idempotent resave (determinism).
+        const QString outPath2 = outFile("ser_nested_2.fsml");
         CHECK(reread.writeToFile(outPath2));
         CHECK(readAllBytes(outPath) == readAllBytes(outPath2));
     }
 
     void testFlatGuardStaysLegacy()
     {
-        std::printf("[SM-21-02] a flat guard still serializes as legacy ConditionList (no ConditionGroup)\n");
+        std::printf("a flat guard still serializes as legacy ConditionList (no ConditionGroup)\n");
 
         StateMachineData doc;
         doc.getOverview().setName("FlatCond");
@@ -455,7 +455,7 @@ namespace
         c1->setLhsKind(SMArgumentEntry::eValueSource::Attribute);
         c1->setLhs("IsNightMode");
 
-        const QString outPath = outFile("sm21_flat.fsml");
+        const QString outPath = outFile("ser_flat.fsml");
         CHECK(doc.writeToFile(outPath));
 
         const QByteArray written = readAllBytes(outPath);
@@ -468,7 +468,7 @@ namespace
         SMConditionList* rc = firstGuard(reread);
         CHECK((rc != nullptr) && (rc->getCount() == 2) && (rc->collectGroups().isEmpty()));
 
-        const QString outPath2 = outFile("sm21_flat_2.fsml");
+        const QString outPath2 = outFile("ser_flat_2.fsml");
         CHECK(reread.writeToFile(outPath2));
         CHECK(readAllBytes(outPath) == readAllBytes(outPath2));
     }
@@ -549,7 +549,7 @@ namespace
 {
     void testVersionMigration()
     {
-        std::printf("[SM-03] older FormatVersion migrates in memory only\n");
+        std::printf("older FormatVersion migrates in memory only\n");
 
         const QByteArray original = readAllBytes(dataFile("TrafficLight.fsml"));
         CHECK(original.isEmpty() == false);
@@ -557,7 +557,7 @@ namespace
         QByteArray older = original;
         CHECK(replaceOnce(older, "FormatVersion=\"1.1.0\"", "FormatVersion=\"0.9.0\""));
 
-        const QString olderPath = outFile("sm03_older.fsml");
+        const QString olderPath = outFile("ser_older.fsml");
         CHECK(writeAllBytes(olderPath, older));
         const QByteArray beforeOpen = readAllBytes(olderPath);
 
@@ -574,12 +574,12 @@ namespace
         CHECK(beforeOpen == afterOpen);
     }
 
-    //!< A newer minor used to be tolerated. It is refused now (owner ruling 2026-08-09): an
+    //!< A newer minor used to be tolerated. It is refused now: an
     //!< element this build has never heard of cannot be edited, and saving it back would be
     //!< the way its meaning is lost.
     void testRejectNewerMinor()
     {
-        std::printf("[SM-03] newer minor is refused\n");
+        std::printf("newer minor is refused\n");
 
         const QByteArray original = readAllBytes(dataFile("TrafficLight.fsml"));
         CHECK(original.isEmpty() == false);
@@ -591,7 +591,7 @@ namespace
                           "<StateMachine FormatVersion=\"1.1.0\">",
                           "<StateMachine FormatVersion=\"1.3.0\">"));
 
-        const QString inPath = outFile("sm03_future_minor_in.fsml");
+        const QString inPath = outFile("ser_future_minor_in.fsml");
         CHECK(writeAllBytes(inPath, future));
 
         StateMachineData doc;
@@ -603,7 +603,7 @@ namespace
     //!< define, wherever it sits, and the save drops the block.
     void testUnknownPreservation()
     {
-        std::printf("[SM-03] unknown elements are reported and dropped on save, nested and at the root\n");
+        std::printf("unknown elements are reported and dropped on save, nested and at the root\n");
 
         const QByteArray original = readAllBytes(dataFile("TrafficLight.fsml"));
         CHECK(original.isEmpty() == false);
@@ -614,7 +614,7 @@ namespace
                           "</StateMachine>",
                           "    <FutureSection Flag=\"x\"><FutureLeaf Value=\"42\"/></FutureSection>\n</StateMachine>"));
 
-        const QString inPath = outFile("sm03_unknown_in.fsml");
+        const QString inPath = outFile("ser_unknown_in.fsml");
         CHECK(writeAllBytes(inPath, odd));
 
         StateMachineData doc;
@@ -636,7 +636,7 @@ namespace
         }
         CHECK(foundTime);
 
-        const QString outPath = outFile("sm03_unknown_out.fsml");
+        const QString outPath = outFile("ser_unknown_out.fsml");
         CHECK(doc.writeToFile(outPath));
 
         const QByteArray written = readAllBytes(outPath);
@@ -647,7 +647,7 @@ namespace
 
     void testRejectNewerMajor()
     {
-        std::printf("[SM-03] newer major is refused with both versions in the message\n");
+        std::printf("newer major is refused with both versions in the message\n");
 
         const QByteArray original = readAllBytes(dataFile("TrafficLight.fsml"));
         CHECK(original.isEmpty() == false);
@@ -655,7 +655,7 @@ namespace
         QByteArray newerMajor = original;
         CHECK(replaceOnce(newerMajor, "FormatVersion=\"1.1.0\"", "FormatVersion=\"2.0.0\""));
 
-        const QString newerPath = outFile("sm03_newer_major.fsml");
+        const QString newerPath = outFile("ser_newer_major.fsml");
         CHECK(writeAllBytes(newerPath, newerMajor));
         const QByteArray beforeOpen = readAllBytes(newerPath);
 
@@ -678,19 +678,19 @@ namespace
 }
 
 ////////////////////////////////////////////////////////////////////////////
-// Acceptance criteria for SM-03
+// Version handling
 ////////////////////////////////////////////////////////////////////////////
 
 namespace
 {
     void testRobustness()
     {
-        std::printf("[SM-02] truncated/corrupted documents terminate with a clean error\n");
+        std::printf("truncated/corrupted documents terminate with a clean error\n");
 
         const QByteArray original = readAllBytes(dataFile("TrafficLight.fsml"));
         CHECK(original.isEmpty() == false);
 
-        const QString truncPath = outFile("sm02_trunc.fsml");
+        const QString truncPath = outFile("ser_trunc.fsml");
 
         // Every prefix of the document is malformed (unclosed elements): opening must fail
         // and, crucially, must terminate (no infinite loop -- reaching here proves it).
@@ -741,7 +741,7 @@ namespace
     // None of these is a programming error, so none may assert, hang, or crash.
     void testHostileAttributes()
     {
-        std::printf("[SM-27] hostile attribute values and illegal references terminate cleanly\n");
+        std::printf("hostile attribute values and illegal references terminate cleanly\n");
 
         const QByteArray original = readAllBytes(dataFile("FullFeature.fsml"));
         CHECK(original.isEmpty() == false);
@@ -779,7 +779,7 @@ namespace
             { "Level=\"1\"",                    "Level=\"4294967295\""           },  // level that does not exist
         };
 
-        const QString hostilePath = outFile("sm27_hostile.fsml");
+        const QString hostilePath = outFile("ser_hostile.fsml");
         for (const Mutation& mutation : mutations)
         {
             QByteArray mutated = original;
@@ -794,7 +794,7 @@ namespace
 
             // Whatever survived must still be writable and re-readable -- a half-parsed
             // document may never take the writer down with it.
-            const QString echoPath = outFile("sm27_hostile_echo.fsml");
+            const QString echoPath = outFile("ser_hostile_echo.fsml");
             if (doc.writeToFile(echoPath))
             {
                 StateMachineData echo;
@@ -805,12 +805,12 @@ namespace
         std::printf("  [OK] %d hostile mutations terminated\n", static_cast<int>(std::size(mutations)));
     }
 
-    // Transitions stored their target by name before SM-26. Reading such a document must bind
+    // Transitions stored their target by name in earlier versions. Reading such a document must bind
     // the name to the target's ID, not silently turn every external transition into an internal
     // one -- and the resolution has to survive a forward reference.
     void testLegacyTargetByName()
     {
-        std::printf("[SM-27] pre-SM-26 by-name transition targets resolve to IDs\n");
+        std::printf("legacy by-name transition targets resolve to IDs\n");
 
         const QByteArray legacy =
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
@@ -831,7 +831,7 @@ namespace
             "    </StateList>\n"
             "</StateMachine>\n";
 
-        const QString legacyPath = outFile("sm27_legacy_target.fsml");
+        const QString legacyPath = outFile("ser_legacy_target.fsml");
         CHECK(writeAllBytes(legacyPath, legacy));
 
         StateMachineData doc;
@@ -851,7 +851,7 @@ namespace
         CHECK((internal != nullptr) && (internal->getToId() == 0u));   // no To at all -> internal
 
         // The next save writes the ID, so the name form is a one-way migration.
-        const QString migratedPath = outFile("sm27_legacy_target_saved.fsml");
+        const QString migratedPath = outFile("ser_legacy_target_saved.fsml");
         CHECK(doc.writeToFile(migratedPath));
         const QByteArray migrated = readAllBytes(migratedPath);
         CHECK(migrated.contains("To=\"Second\"") == false);
@@ -860,14 +860,14 @@ namespace
 }
 
 //////////////////////////////////////////////////////////////////////////////
-// Acceptance criteria for SM-05 (data-layer part)
+// New document and autosave (data layer)
 //////////////////////////////////////////////////////////////////////////////
 
 namespace
 {
     void testNewDocumentSkeleton()
     {
-        std::printf("[SM-05] new document skeleton has Overview + root Start + default layout\n");
+        std::printf("new document skeleton has Overview + root Start + default layout\n");
 
         std::unique_ptr<StateMachineData> doc = StateMachineData::createNewDocument("NewMachine");
         CHECK(doc != nullptr);
@@ -888,9 +888,9 @@ namespace
 
     void testAutosaveHelpers()
     {
-        std::printf("[SM-05] autosave helper path/detection/remove\n");
+        std::printf("autosave helper path/detection/remove\n");
 
-        const QString docPath = outFile("sm05_autosave_doc.fsml");
+        const QString docPath = outFile("ser_autosave_doc.fsml");
         const QString autosavePath = StateMachineData::autosavePathForDocument(docPath);
         CHECK(autosavePath.endsWith(".fsml.autosave"));
 
@@ -915,7 +915,7 @@ namespace
 }
 
 //////////////////////////////////////////////////////////////////////////
-// SM-21-07: layout and logic are independently diffable
+// Layout and logic are independently diffable
 //////////////////////////////////////////////////////////////////////////
 
 namespace
@@ -942,13 +942,13 @@ namespace
 
     void testLayoutLogicSeparation()
     {
-        std::printf("[SM-21-07] layout and logic are independently diffable\n");
+        std::printf("layout and logic are independently diffable\n");
 
         const QString refPath = dataFile("TrafficLight.fsml");
 
         StateMachineData base;
         CHECK(base.readFromFile(refPath));
-        const QString basePath = outFile("sm2107_base.fsml");
+        const QString basePath = outFile("ser_base.fsml");
         CHECK(base.writeToFile(basePath));
         const QByteArray baseBytes = readAllBytes(basePath);
         CHECK(layoutBlock(baseBytes).isEmpty() == false);   // the reference carries geometry
@@ -965,7 +965,7 @@ namespace
             node->x += 64.0;
             node->y += 32.0;
         }
-        const QString movePath = outFile("sm2107_move.fsml");
+        const QString movePath = outFile("ser_move.fsml");
         CHECK(moved.writeToFile(movePath));
         const QByteArray moveBytes = readAllBytes(movePath);
 
@@ -981,7 +981,7 @@ namespace
         {
             on->setName(QStringLiteral("LightOnRenamed"));
         }
-        const QString renamePath = outFile("sm2107_rename.fsml");
+        const QString renamePath = outFile("ser_rename.fsml");
         CHECK(renamed.writeToFile(renamePath));
         const QByteArray renameBytes = readAllBytes(renamePath);
 
@@ -992,7 +992,7 @@ namespace
         StateMachineData reread;
         CHECK(reread.readFromFile(movePath));
         CHECK(reread.openSucceeded());
-        const QString movePath2 = outFile("sm2107_move2.fsml");
+        const QString movePath2 = outFile("ser_move2.fsml");
         CHECK(reread.writeToFile(movePath2));
         CHECK(readAllBytes(movePath) == readAllBytes(movePath2));
     }
@@ -1000,14 +1000,14 @@ namespace
 
 //////////////////////////////////////////////////////////////////////////
 // Ephemeral submachine: a not-real submachine (only Start/Final, or empty) is
-// created in RAM while the user builds it but is never persisted (issue #514 follow-up).
+// created in RAM while the user builds it but is never persisted.
 //////////////////////////////////////////////////////////////////////////
 
 namespace
 {
     void testEphemeralSubmachine()
     {
-        std::printf("[SM-514] a submachine with no Normal state is not saved (and neither is its layout)\n");
+        std::printf("a submachine with no Normal state is not saved (and neither is its layout)\n");
 
         StateMachineData doc;
         doc.getOverview().setName("Ephemeral");
@@ -1025,7 +1025,7 @@ namespace
         doc.getLayout().addNode(subStartId).x = 200.0;              // nested Node: must be dropped
         doc.getLayout().addView(worker->getId()).zoom = 150;        // Worker's sublevel View: must be dropped
 
-        const QString outPath = outFile("sm514_empty.fsml");
+        const QString outPath = outFile("ser_empty.fsml");
         CHECK(doc.writeToFile(outPath));
         const QByteArray written = readAllBytes(outPath);
 
@@ -1046,7 +1046,7 @@ namespace
         SMStateData* nested2 = worker->getOrCreateNestedStates();
         SMStateEntry* inner = nested2->createState("Inner", SMStateEntry::eStateKind::Normal);
         CHECK(inner != nullptr);
-        const QString outPath2 = outFile("sm514_real.fsml");
+        const QString outPath2 = outFile("ser_real.fsml");
         CHECK(doc.writeToFile(outPath2));
         const QByteArray written2 = readAllBytes(outPath2);
         CHECK(written2.contains("Inner"));
@@ -1061,14 +1061,14 @@ namespace
 
 //////////////////////////////////////////////////////////////////////////
 // History mode: the attribute round-trips on both composite flavours, is absent
-// at the default, and a resave stays byte-identical (SM-28).
+// at the default, and a resave stays byte-identical.
 //////////////////////////////////////////////////////////////////////////
 
 namespace
 {
     void testHistoryModes()
     {
-        std::printf("[SM-28] history modes round-trip on painted and imported composites\n");
+        std::printf("history modes round-trip on painted and imported composites\n");
 
         StateMachineData doc;
         doc.getOverview().setName("HistoryModes");
@@ -1092,7 +1092,7 @@ namespace
         SMStateEntry* plain = doc.getStates().createState("Plain", SMStateEntry::eStateKind::Normal);
         CHECK(plain->getHistory() == SMStateEntry::eHistory::None);
 
-        const QString outPath = outFile("sm28_history.fsml");
+        const QString outPath = outFile("ser_history.fsml");
         CHECK(doc.writeToFile(outPath));
 
         const QByteArray written = readAllBytes(outPath);
@@ -1107,14 +1107,14 @@ namespace
         CHECK(reread.getStates().findState("Hosted")->getHistory() == SMStateEntry::eHistory::Deep);
         CHECK(reread.getStates().findState("Plain")->getHistory() == SMStateEntry::eHistory::None);
 
-        const QString outPath2 = outFile("sm28_history_2.fsml");
+        const QString outPath2 = outFile("ser_history_2.fsml");
         CHECK(reread.writeToFile(outPath2));
         CHECK(readAllBytes(outPath) == readAllBytes(outPath2));
     }
 }
 
 //////////////////////////////////////////////////////////////////////////
-// L1: the legacy merged Kind="Start" is rewritten on load
+// The legacy merged Kind="Start" is rewritten on load
 //////////////////////////////////////////////////////////////////////////
 
 namespace
@@ -1127,7 +1127,7 @@ namespace
 
     void testLegacyMergedStart()
     {
-        std::printf("[L1] the legacy merged Kind=\"Start\" converts on load and saves corrected\n");
+        std::printf("the legacy merged Kind=\"Start\" converts on load and saves corrected\n");
 
         StateMachineData doc;
         CHECK(doc.readFromFile(dataFile("LegacyStart.fsml")));
@@ -1222,7 +1222,7 @@ namespace
 
     void testTransitionKind()
     {
-        std::printf("[L2] the transition Kind round-trips, and a document without it converts\n");
+        std::printf("the transition Kind round-trips, and a document without it converts\n");
 
         // 1. Each of the three kinds survives a save and a load, in a document built in memory.
         {

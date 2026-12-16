@@ -843,7 +843,7 @@ void StateMachine::ensureTabInitialized(int index)
         connect(design, &SMDesign::signalNavigateToPage, this, &StateMachine::onNavigateToPage);
         connect(design, &SMDesign::signalNavigateToDefinition, this, &StateMachine::navigateToDefinition);
         // The canvas View submenu moves the toolbar / Properties / Outline between the Design
-        // page and the Navigation Window; the main window owns that global placement (issue #516).
+        // page and the Navigation Window; the main window owns that global placement.
         connect(design, &SMDesign::signalPlaceDesignWidget, this, [this](int widget, int place) {
             if (mMainWindow != nullptr)
             {

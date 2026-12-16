@@ -110,7 +110,7 @@ namespace NESMDesign
      *          the user clicks, and therefore swap the pointer for a crosshair. Every other mode
      *          keeps the ordinary pointer, because it acts on what is already on the canvas
      *          (Select, Waypoint, ColorApply) or, like AddNote, is placed loosely enough that a
-     *          crosshair only makes the canvas feel stuck in a mode (issue #543).
+     *          crosshair only makes the canvas feel stuck in a mode.
      *
      *          This is the whole list -- edit it to change which tools aim.
      **/
@@ -155,7 +155,7 @@ namespace NESMDesign
     constexpr double    StateDefaultWidth   { 160.0 };
     constexpr double    StateDefaultHeight  { 96.0 };
     //!< The default box size of a Start / Final marker state (compact pill box):
-    //!< 4 x 2 default grid cells (issue #514), so the marker spans whole grid squares.
+    //!< 4 x 2 default grid cells, so the marker spans whole grid squares.
     constexpr double    MarkerStateWidth    { 64.0 };
     constexpr double    MarkerStateHeight   { 32.0 };
     //!< The default box size of a History marker. Square, so the drawn rounded box is a circle:
@@ -278,7 +278,7 @@ namespace NESMDesign
     constexpr double    StateRowFontScale   { 0.80 };
     //!< The largest distance an edge's movable label block may sit from the nearest point of the
     //!< transition line. The label follows mouse or arrow keys but is clamped to this radius so it
-    //!< always reads as belonging to its edge (issue #532 -- movable trigger/operation text).
+    //!< always reads as belonging to its edge.
     constexpr double    EdgeLabelMaxOffset  { 30.0 };
 
     //!< The largest size of the submachine miniature hint in a composite state's body.
@@ -336,8 +336,8 @@ namespace NESMDesign
     /**
      * \brief   Returns a border point that both sticks to the box border AND aligns to the grid:
      *          the nearest border point, then slid along its edge to the nearest half-grid step so
-     *          it lands exactly on a grid crossing or midway between two crossings (issue #532 --
-     *          the endpoint no longer jitters as the mouse or connected box moves). The tangential
+     *          it lands exactly on a grid crossing or midway between two crossings, so
+     *          the endpoint does not jitter as the mouse or the connected box moves. The tangential
      *          coordinate is clamped to the straight span so it never rides onto a rounded corner.
      **/
     QPointF gridAlignedBorderPoint(const QRectF& rect, double radius, const QPointF& point, int gridSize);

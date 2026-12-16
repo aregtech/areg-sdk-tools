@@ -226,7 +226,7 @@ public:
      *          moved this way. Steps snap the moved coordinate to a grid of the step size: a
      *          normal step is 5 units (lands on the next multiple of 5 in the key direction),
      *          a coarse step (Ctrl) is 10 units (next multiple of 10), and a pixel step (Shift)
-     *          moves exactly one unit without snapping (issue #516 bug 4).
+     *          moves exactly one unit without snapping.
      * \param   dx          The horizontal direction: -1, 0, or +1.
      * \param   dy          The vertical direction: -1, 0, or +1.
      * \param   coarse      True for the 10-unit coarse step (Ctrl held).

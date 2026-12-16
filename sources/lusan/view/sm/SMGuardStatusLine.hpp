@@ -40,7 +40,7 @@ class QLabel;
  *          a severity word + type verdict + the `generated:` C++ preview (middle-elided, full
  *          text on tooltip), and a `uses handler: X, Y` chip. The generated segment is the
  *          verbatim \ref SMGuardCodegenPreview output the caller passes -- the status line
- *          never re-derives it, so it is byte-exact with the generator contract (item 23c).
+ *          never re-derives it, so it is byte-exact with the generator output.
  *          \ref previewText exposes that exact string for tests.
  **/
 class SMGuardStatusLine : public QWidget
@@ -72,13 +72,13 @@ public:
 
     /**
      * \brief   Attaches (or clears) a clickable recovery suggestion to the verdict, rendered as a
-     *          trailing `  ->  <label>` hyperlink -- the R20 did-you-mean affordance, with no extra
+     *          trailing `  ->  <label>` hyperlink -- the did-you-mean affordance, with no extra
      *          height and no strip. An empty \p fixId removes any suggestion. Clicking the link
      *          emits \ref suggestionActivated so the container can route it to the field's applyFix.
      **/
     void setSuggestion(const QString& fixId, const QString& payload, const QString& label);
 
-    //!< The exact generated-preview string currently shown (for tests / 23c).
+    //!< The exact generated-preview string currently shown (for tests).
     inline const QString& previewText() const;
 
 signals:

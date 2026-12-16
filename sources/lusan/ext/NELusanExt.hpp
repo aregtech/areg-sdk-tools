@@ -42,7 +42,7 @@ namespace NELusanExt
         , DesignEnd             //!< Design menu, after the last entry.
         , ToolsBegin            //!< Tools menu, before Options.
         , ToolsEnd              //!< Tools menu, after Options.
-        , HelpEnd               //!< Help menu, after About.
+        , HelpEnd               //!< Help menu, before the About entries.
         , ToolbarFile           //!< File toolbar, after the last button.
         , ToolbarEdit           //!< Edit toolbar, after the last button.
         , ToolbarView           //!< View toolbar, after the last button.

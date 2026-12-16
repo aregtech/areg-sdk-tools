@@ -159,7 +159,7 @@ signals:
     /**
      * \brief   Re-emitted from any level's scene: the active canvas tool changed. The Design
      *          page mirrors it on the tool actions (checked state) and on the canvas cursor,
-     *          so the armed tool is visible however it was picked (issue #541).
+     *          so the armed tool is visible however it was picked.
      **/
     void signalToolChanged(NESMDesign::eCanvasTool tool);
 

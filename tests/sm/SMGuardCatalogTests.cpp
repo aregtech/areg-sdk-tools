@@ -13,7 +13,7 @@
  *  \file        tests/sm/SMGuardCatalogTests.cpp
  *  \ingroup     Lusan - GUI Tool for Areg SDK
  *  \author      Artak Avetyan
- *  \brief       SM-21 (U2) headless tests: the guard editing-surface symbol catalog and the
+ *  \brief       Headless tests: the guard editing-surface symbol catalog and the
  *               did-you-mean edit-distance helper. Model-facing only (no widgets).
  *
  ************************************************************************/
@@ -195,7 +195,7 @@ namespace
         delete b.tree;
     }
 
-    // SM-21-04: the local use-count (bound references by symbol id) equals a manual id-count.
+    // The local use-count (bound references by symbol id) equals a manual id-count.
     void testUseCounts()
     {
         std::printf("[use-count] bound references counted by symbol id\n");
@@ -225,11 +225,11 @@ namespace
         delete res.tree;
     }
 
-    // SM-21-08 (W1): the raw-collision detector over a committed tree. Advisory, exact-match, and
+    // The raw-collision detector over a committed tree. Advisory, exact-match, and
     // never a linter -- only a whole bare identifier that matches an in-scope symbol name fires.
     void testRawCollisions()
     {
-        std::printf("[W1] raw-collision detection (SM-21-08)\n");
+        std::printf("raw-collision detection\n");
         StateMachineData data;
         const uint32_t transId = buildDoc(data);
 
@@ -277,7 +277,7 @@ namespace
             }
         }
 
-        // 4) A bare identifier matching nothing stays unchecked (D-RAW-UNCHECKED, no linter).
+        // 4) A bare identifier matching nothing stays unchecked (no linter).
         {
             SMGuardNode* tree = SMGuardNode::makeVerbatim(eKind::Raw, QStringLiteral("someLocalHelper"));
             const QList<SMGuardRawCollision> hits = SMGuardCatalog::rawCollisions(data, transId, tree);
@@ -314,7 +314,7 @@ namespace
 int main(int argc, char** argv)
 {
     QCoreApplication app(argc, argv);
-    std::printf("SMGuardCatalog tests (U2)\n");
+    std::printf("SMGuardCatalog tests\n");
     testCatalog();
     testNearestName();
     testAutoMapUniqueness();
