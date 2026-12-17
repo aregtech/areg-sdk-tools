@@ -5,6 +5,8 @@ It is the primary development and diagnostics companion for building, debugging,
 
 Areg is interface-centric by design. Lusan turns that model into a **concrete, visual, and controllable workflow** — from interface definition to runtime diagnostics.
 
+<div align="center"><a href="./docs/images/lusan-state-machine.png"><img src="./docs/images/lusan-state-machine.png" alt="Lusan with the state machine of a traffic light: the workspace on the left, the state graph in the middle, the properties and the outline on the right, the validation findings below" width="900"/></a></div>
+
 ---
 
 ## Why Lusan Is Essential
@@ -46,6 +48,8 @@ This is intentional: Areg’s logging system is tightly coupled with its runtime
 
 **This eliminates manual interface maintenance and prevents structural errors early.**
 
+<div align="center"><a href="./docs/images/lusan-service-interface.png"><img src="./docs/images/lusan-service-interface.png" alt="The Methods page of a service interface: requests, responses and a broadcast with their parameters, and the details of the selected request" width="720"/></a></div>
+
 Guide: [**Service Interface Designer**](https://github.com/aregtech/areg-sdk/blob/master/docs/wiki/06e-lusan-service-interface.md).
 
 ---
@@ -55,6 +59,8 @@ Guide: [**Service Interface Designer**](https://github.com/aregtech/areg-sdk/blo
 - Keep shared data types (structures, enumerations, containers) in their own `.dtml` documents
 - Import them into any service interface or state machine instead of declaring them twice
 - The same live validation as the other designers
+
+<div align="center"><a href="./docs/images/lusan-data-types.png"><img src="./docs/images/lusan-data-types.png" alt="A document of shared data types with an enumeration, a structure and a container" width="720"/></a></div>
 
 ---
 
@@ -90,6 +96,10 @@ Guide: [**Live Logging**](https://github.com/aregtech/areg-sdk/blob/master/docs/
 - Apply advanced filters and text search
 - Measure execution timing and performance characteristics
 - Analyze failures that cannot be reproduced live
+
+<div align="center"><a href="./docs/images/lusan-offline-log.png"><img src="./docs/images/lusan-offline-log.png" alt="A recorded log of three processes: the scopes on the left, the log entries in the middle, and below all calls made inside the selected call with its duration of 255 µs" width="720"/></a></div>
+
+*The log of three processes in one window. The panel below shows everything that ran inside the selected call, and how long the call took.*
 
 Guide: [**Offline Logging**](https://github.com/aregtech/areg-sdk/blob/master/docs/wiki/06g-lusan-offline-logging.md).
 

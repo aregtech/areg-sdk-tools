@@ -216,3 +216,9 @@ set_tests_properties(sm_perf mdi_window_tests workspace_watch_tests PROPERTIES R
 #   lusan_sm_internal_transition_shots <TrafficLight.fsml> <output directory>
 lusan_add_test_program(lusan_sm_internal_transition_shots
     "${LUSAN_ROOT}/tests/sm/SMInternalTransitionShots.cpp")
+
+# Saves the pictures of the application for the documents. Not registered with ctest: it is run
+# by hand on a real display.
+#   lusan_document_pictures <Areg SDK examples> <log archive> <output directory>
+lusan_add_test_program(lusan_document_pictures
+    "${LUSAN_ROOT}/tests/common/DocumentPictures.cpp")
