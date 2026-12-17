@@ -9,6 +9,12 @@ A `.fsml` document describes **one sequential machine**: its declarations (data 
 attributes, events, timers, methods, constants, includes), its state graph over any number
 of nested levels, and the diagram layout. Nothing about the running system is stored in it.
 
+![The State Machine Designer with a level of a traffic light machine](./images/lusan-state-machine.png)
+
+*The state machine of the `19_pubfsm` example of the Areg SDK: the workspace on the left, the
+state graph in the middle, **Properties** and **Outline** on the right, **Validation** below. The
+line above the canvas shows the open level.*
+
 ---
 
 ## Opening and creating documents
@@ -38,6 +44,11 @@ The editor has eight tabs, mirroring the service interface editor:
 | **Constants** | Named typed values usable anywhere a value is expected |
 | **Includes** | One list under three headings: `Include Files` (C++ headers the generated code must include), `Data Types` (`.dtml` documents), and `State Machines` (imported `.fsml` submachines, with their alias and pinned version). The heading a file lands under follows its extension, so `Add` never asks what kind it is |
 | **Design** | The state graph canvas |
+
+![The Methods page with triggers and actions](./images/fsm-methods.png)
+
+*The **Methods** page. The list holds the triggers, actions and conditions with their parameters,
+the right side edits the selected one.*
 
 A click on the first header of a list sorts it: A to Z, Z to A, then the document order again.
 The row menu offers the same under **Sort**. Sorting changes only what you see, never the
@@ -194,6 +205,11 @@ comparisons, condition-method calls, attributes, constants, stimulus parameters,
 and, where structure is not enough, verbatim C++ (a lambda or a raw expression). References
 are bound by element ID, so renames never break a guard.
 
+<img src="./images/fsm-guard.png" alt="The Conditions page of a transition with the guard needs_milk" width="375"/>
+
+*The guard of a transition. `#` in the text field picks a symbol, and the list below offers the
+condition methods of the machine.*
+
 **Operations** are the typed instructions a state's entry or exit list, or a transition, runs
 in list order:
 
@@ -203,6 +219,10 @@ in list order:
 | `AttributeSet` | Assigns to an attribute from a value, another declaration or a verbatim expression |
 | `TimerStart` / `TimerStop` | Starts or stops a timer, optionally overriding timeout and repeat |
 | `EventSend` | Raises a machine event with its payload mapped |
+
+<img src="./images/fsm-operations.png" alt="The Enter page of a state: the action vehicle_red and the start of the timer Red" width="375"/>
+
+*The operations that run when a state is entered: an action is called and a timer is started.*
 
 These five are the whole set. An operation list containing anything else is reported as an
 unknown element and the document does not generate. To run work periodically while a state is
@@ -234,9 +254,15 @@ the **Validation** tab with three severities:
 - **Information** covers declarations that are simply not used yet: an unused attribute or
   constant is legitimate at any point in a design and is never reported as a warning.
 
-The code generator is a separate track and is not part of this version. When it ships it
-re-runs the same validation headlessly and refuses to generate while any error remains, so a
-document that is clean here is a document it will accept.
+![The Validation tab with an error, and the transition it belongs to selected on the canvas](./images/fsm-validation.png)
+
+*A transition names a trigger that the machine does not declare. Activating the finding selects
+the transition on the canvas and in the outline.*
+
+The code of a machine is written by the code generator of the Areg SDK. In a CMake project one
+line adds it to the build: `addStateMachine(<library> <document.fsml>)`, see
+[CMake functions](https://github.com/aregtech/areg-sdk/blob/master/docs/wiki/02e-cmake-functions.md).
+The generator checks the document again before it writes code. Correct every error shown here first.
 
 ---
 
@@ -253,7 +279,8 @@ document that is clean here is a document it will accept.
   reindenting, no normalization.
 - Every element carries a document-unique numeric `ID` from one monotonic counter. IDs are
   never reused and never renumbered, and every reference between elements uses the ID.
-- `FormatVersion` on the root governs compatibility; the current version is **1.1.0**. An older
+- `FormatVersion` on the root governs compatibility. A document is saved as **1.1.0**, or as
+  **1.2.0** when it contains a history state. An older
   document is migrated in memory on open and the file is left untouched until you save. A
   document written by a newer **major** version is refused, unmodified. A newer minor or patch
   version opens, and content the current version does not recognize is preserved and written

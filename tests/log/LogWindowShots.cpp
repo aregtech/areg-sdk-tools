@@ -60,6 +60,7 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QFontMetrics>
 #include <QRadioButton>
@@ -1328,6 +1329,24 @@ int main(int argc, char* argv[])
 
         live->close();
         QApplication::processEvents();
+    }
+
+    std::printf("[scope analyzer] the duration field is high enough for its text\n");
+    {
+        // A lower field cuts the bottom of the letters, and the unit reads as another one.
+        const QLineEdit* duration{ window.getOutputScopeLogs().findChild<QLineEdit*>(QStringLiteral("editDuration")) };
+        CHECK(duration != nullptr);
+        for (OptionsManager::eAppTheme theme : NEAppThemes::allThemes())
+        {
+            NEAppThemes::applyTheme(theme);
+            QApplication::processEvents();
+            if ((duration != nullptr) && (duration->height() < duration->sizeHint().height()))
+            {
+                std::printf("  %s: height %d, the text needs %d\n", qPrintable(NEAppThemes::themeDisplayName(theme))
+                           , duration->height(), duration->sizeHint().height());
+                check(false, "the duration field shows whole letters");
+            }
+        }
     }
 
     std::printf("[scope analyzer] the table answers the right button, and reads what it is told to\n");
