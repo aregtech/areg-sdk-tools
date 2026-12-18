@@ -3,7 +3,7 @@
 #  This file is part of the Lusan project, an official component of the Areg SDK.
 #
 #  (c) 2023-2026 Aregtech (Artak Avetyan).
-#  file        lusan/res/logo/make-icons.py
+#  file        tools/make-icons.py
 #  brief       Rasterizes lusan.svg into the multi-resolution application
 #              icon assets (PNG set, Windows .ico, macOS .icns).
 #
@@ -13,18 +13,20 @@
 #  the .ico / .icns container formats with a tiny pure-Python writer -- no
 #  ImageMagick, Pillow, or other third-party dependency is required.
 #
-#  Usage:  python make-icons.py [path-to-chrome]
-#          (run from this directory; regenerate after editing lusan.svg)
+#  Usage:  python tools/make-icons.py [path-to-chrome]
+#          (regenerate after editing sources/lusan/res/logo/lusan.svg)
 #############################################################################
 
 import os
+import shutil
 import struct
 import subprocess
 import sys
 import tempfile
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SVG_PATH = os.path.join(HERE, "lusan.svg")
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LOGO_DIR = os.path.join(REPO_ROOT, "sources", "lusan", "res", "logo")
+SVG_PATH = os.path.join(LOGO_DIR, "lusan.svg")
 
 # Every pixel size we ever rasterize; individual targets pick a subset below.
 ALL_SIZES = [16, 24, 32, 48, 64, 128, 256, 512, 1024]
@@ -45,26 +47,29 @@ ICNS_TYPES = [
     (1024, b"ic10"),
 ]
 
-CHROME_CANDIDATES = [
-    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
-    "google-chrome",
-    "chromium",
-    "chromium-browser",
+BROWSER_COMMANDS = ["chrome", "google-chrome", "chromium", "chromium-browser", "msedge"]
+
+# Install folders below a Windows program folder: (environment variable, relative path).
+BROWSER_FOLDERS = [
+    ("ProgramFiles", r"Google\Chrome\Application\chrome.exe"),
+    ("ProgramFiles(x86)", r"Google\Chrome\Application\chrome.exe"),
+    ("LOCALAPPDATA", r"Google\Chrome\Application\chrome.exe"),
+    ("ProgramFiles(x86)", r"Microsoft\Edge\Application\msedge.exe"),
+    ("ProgramFiles", r"Microsoft\Edge\Application\msedge.exe"),
 ]
 
 
 def find_chrome():
     if len(sys.argv) > 1:
         return sys.argv[1]
-    for cand in CHROME_CANDIDATES:
-        if os.path.sep in cand:
-            if os.path.isfile(cand):
-                return cand
-        else:
-            return cand
+    for name in BROWSER_COMMANDS:
+        found = shutil.which(name)
+        if found:
+            return found
+    for variable, relative in BROWSER_FOLDERS:
+        base = os.environ.get(variable)
+        if base and os.path.isfile(os.path.join(base, relative)):
+            return os.path.join(base, relative)
     raise SystemExit("No Chrome/Chromium/Edge found; pass its path as an argument.")
 
 
@@ -144,21 +149,21 @@ def main():
         pngs[size] = render_png(chrome, svg_text, size, workdir)
 
     for size in PNG_SIZES:
-        out = os.path.join(HERE, "app-logo-%d.png" % size)
+        out = os.path.join(LOGO_DIR, "app-logo-%d.png" % size)
         with open(out, "wb") as f:
             f.write(pngs[size])
         print("wrote", os.path.basename(out))
 
     # A single 256 PNG for Linux hicolor installs.
-    with open(os.path.join(HERE, "lusan-256.png"), "wb") as f:
+    with open(os.path.join(LOGO_DIR, "lusan-256.png"), "wb") as f:
         f.write(pngs[256])
     print("wrote lusan-256.png")
 
-    with open(os.path.join(HERE, "lusan.ico"), "wb") as f:
+    with open(os.path.join(LOGO_DIR, "lusan.ico"), "wb") as f:
         f.write(build_ico(pngs))
     print("wrote lusan.ico")
 
-    with open(os.path.join(HERE, "lusan.icns"), "wb") as f:
+    with open(os.path.join(LOGO_DIR, "lusan.icns"), "wb") as f:
         f.write(build_icns(pngs))
     print("wrote lusan.icns")
 

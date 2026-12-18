@@ -26,6 +26,9 @@
 *.a
 *.lib
 
+# Python bytecode
+__pycache__/
+
 # Executables
 *.exe
 *.out
