@@ -1,6 +1,6 @@
 // Windows resources of the Lusan executable: the icon and the version information.
 // Configured by lusan_add_application() into the build directory. Regenerate lusan.ico with
-// res/logo/make-icons.py after editing lusan.svg.
+// tools/make-icons.py after editing lusan.svg.
 
 // The lowest-numbered ICON resource is the icon Explorer and the taskbar show for the .exe.
 1 ICON "@LUSAN_RC_ICON@"

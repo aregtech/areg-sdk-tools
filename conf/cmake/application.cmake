@@ -221,7 +221,7 @@ function(lusan_add_application target)
     # Per-platform application icon source: an .rc embedding the .ico and the version information
     # on Windows, and the .icns bundled into Resources on macOS. Linux uses the runtime QIcon plus
     # an installed .desktop entry and hicolor icons (see the install rules below). All are baked
-    # from res/logo/lusan.svg by res/logo/make-icons.py.
+    # from res/logo/lusan.svg by tools/make-icons.py.
     set(_app_icon)
     if (WIN32)
         set(LUSAN_RC_ICON "${LUSAN_BASE}/lusan/res/logo/lusan.ico")

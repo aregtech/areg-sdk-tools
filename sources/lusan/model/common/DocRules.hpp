@@ -20,9 +20,9 @@
  ************************************************************************/
 
 //////////////////////////////////////////////////////////////////////////
-// Generated from sources/lusan/res/schema/rules.xml. Do not edit by hand:
-// the build regenerates this file and fails when the two disagree. Change
-// the rule there, and both this tool and the code generator follow.
+// Generated from sources/lusan/res/schema/rules.xml by tools/intern/rules/rules.py.
+// Do not edit by hand. A rule changes in the code generator first, and the
+// registry here is a copy of the one areg-sdk publishes.
 //////////////////////////////////////////////////////////////////////////
 
 /**

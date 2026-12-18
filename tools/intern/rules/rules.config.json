@@ -1,0 +1,64 @@
+{
+  "_comment": [
+    "Paths rules.py works with, relative to the repository root. {aregRoot} is the areg-sdk",
+    "checkout, which rules.py finds itself. A copy whose parent directory does not exist is",
+    "skipped, so a checkout that is not present drops out of the run instead of failing it."
+  ],
+
+  "registry": "sources/lusan/res/schema/rules.xml",
+
+  "outputs": {
+    "header": "sources/lusan/model/common/DocRules.hpp"
+  },
+
+  "templates": {
+    "header": "tools/intern/rules/templates/DocRules.hpp.tpl"
+  },
+
+  "_mirrors": "Published copies of the registry, compared and never written. The code generator owns it.",
+  "mirrors": [
+    "{aregRoot}/tools/schema/rules.xml"
+  ],
+
+  "_coverage": [
+    "Where a rule counts as implemented: the tree scanned for a rule's name. A file listed in",
+    "'exclude' is skipped because it is generated from this registry and would name every rule",
+    "by construction."
+  ],
+  "coverage": {
+    "lusan": {
+      "roots": ["sources/lusan"],
+      "suffixes": [".cpp", ".hpp"],
+      "exclude": ["sources/lusan/model/common/DocRules.hpp"],
+      "pattern": "DocRules::(RULE_[A-Z_0-9]+)"
+    }
+  },
+
+  "_documentOwners": [
+    "The validator sources that prove which document kinds a rule reaches. A registry row may",
+    "declare more kinds than these show (the code generator carries rules the editor does not),",
+    "but it may not declare fewer."
+  ],
+  "documentOwners": {
+    "sources/lusan/model/common/DocRuleChecks.cpp": ["dtml", "siml", "fsml"],
+    "sources/lusan/model/common/LiteralValidator.cpp": ["dtml", "siml", "fsml"],
+    "sources/lusan/model/dt/DTValidator.cpp": ["dtml"],
+    "sources/lusan/model/si/SIValidator.cpp": ["siml"],
+    "sources/lusan/model/sm/SMValidator.cpp": ["fsml"],
+    "sources/lusan/model/sm/SMOperationValidation.cpp": ["fsml"],
+    "sources/lusan/model/sm/SMGuardValidation.cpp": ["fsml"]
+  },
+
+  "_ruleArgument": [
+    "Shared checks that take a rule number of their own, and which argument carries it.",
+    "'last' is the trailing argument; a number is a zero based position."
+  ],
+  "ruleArgument": {
+    "checkLiteral": "last",
+    "checkAssignment": "last",
+    "checkImportedDocuments": "last",
+    "noteFileNameMismatch": "last",
+    "noteUnusedImports": 1,
+    "noteUnknownElements": 1
+  }
+}
