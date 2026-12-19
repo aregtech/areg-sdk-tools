@@ -20,6 +20,7 @@ list(APPEND LUSAN_SRC
 )
 
 list(APPEND LUSAN_HDR
+    ${LUSAN}/view/log/IELogRowLines.hpp
     ${LUSAN}/view/log/LiveLogViewer.hpp
     ${LUSAN}/view/log/LogEmptyState.hpp
     ${LUSAN}/view/log/LogFilterChips.hpp

@@ -1888,6 +1888,7 @@ void LogViewerBase::_updateHighlightColumn()
         return;
 
     mHighlightColumn = mHeader->getColumnIndex(LoggingModelBase::eColumn::LogColumnMessage);
+    mLogTable->setRowLinesColumn(mHighlightColumn);
 
     if (mHighlight != nullptr)
     {
@@ -1995,11 +1996,14 @@ void LogViewerBase::_resetRowHeights()
     }
 }
 
-void LogViewerBase::measureShownRows(QTableView* table, int column, int least, int maxLines)
+void LogViewerBase::measureShownRows(QTableView* table, int column, int least, int maxLines, bool wrap /*= true*/)
 {
     const QAbstractItemModel* model{ table != nullptr ? table->model() : nullptr };
     const int rows{ model != nullptr ? model->rowCount(QModelIndex()) : 0 };
-    if ((rows <= 0) || (column < 0))
+    const LogTableView* logTable{ qobject_cast<const LogTableView*>(table) };
+    const bool lines{ (logTable != nullptr) && logTable->hasRowLines() };
+    wrap = wrap && (column >= 0);
+    if ((rows <= 0) || ((wrap == false) && (lines == false)))
         return;
 
     const int width{ table->columnWidth(column) - 6 };
@@ -2013,8 +2017,14 @@ void LogViewerBase::measureShownRows(QTableView* table, int column, int least, i
     // longer reaches the viewport, and the rows below keep the height they have.
     for (int used = 0; (row < rows) && (used < space); ++row)
     {
-        const QString text{ model->index(row, column).data(Qt::ItemDataRole::DisplayRole).toString() };
-        const int height{ qMax(least, LogTextHighlight::wrappedHeight(text, metrics, width, maxLines)) };
+        int height{ least };
+        if (wrap)
+        {
+            const QString text{ model->index(row, column).data(Qt::ItemDataRole::DisplayRole).toString() };
+            height = qMax(least, LogTextHighlight::wrappedHeight(text, metrics, width, maxLines));
+        }
+
+        height += (lines ? logTable->rowLinesHeight(row) : 0);
         if (table->rowHeight(row) != height)
         {
             table->setRowHeight(row, height);
@@ -2026,15 +2036,44 @@ void LogViewerBase::measureShownRows(QTableView* table, int column, int least, i
 
 void LogViewerBase::_measureShownRows()
 {
-    if ((mWordWrap == false) || mMeasuring || (mLogTable == nullptr) || (mHeader == nullptr))
+    if (mMeasuring || (mLogTable == nullptr) || (mHeader == nullptr) || ((mWordWrap == false) && (mLogTable->hasRowLines() == false)))
         return;
 
     mMeasuring = true;
     LogViewerBase::measureShownRows( mLogTable
                                    , mHeader->getColumnIndex(LoggingModelBase::eColumn::LogColumnMessage)
                                    , LusanApplication::getOptions().getLogRowHeight()
-                                   , LusanApplication::getOptions().getLogWrapLines());
+                                   , LusanApplication::getOptions().getLogWrapLines()
+                                   , mWordWrap);
     mMeasuring = false;
+}
+
+void LogViewerBase::addRowLines(IELogRowLines* lines)
+{
+    if ((mLogTable != nullptr) && (lines != nullptr))
+    {
+        mLogTable->addRowLines(lines);
+        refreshRowLines();
+    }
+}
+
+void LogViewerBase::removeRowLines(IELogRowLines* lines)
+{
+    if ((mLogTable != nullptr) && (lines != nullptr))
+    {
+        mLogTable->removeRowLines(lines);
+        _resetRowHeights();
+        refreshRowLines();
+    }
+}
+
+void LogViewerBase::refreshRowLines()
+{
+    if (mLogTable != nullptr)
+    {
+        _measureShownRows();
+        mLogTable->viewport()->update();
+    }
 }
 
 void LogViewerBase::setWordWrap(bool wrap)
@@ -2049,14 +2088,12 @@ void LogViewerBase::setWordWrap(bool wrap)
         mHighlight->setWordWrap(wrap, LusanApplication::getOptions().getLogWrapLines());
     }
 
-    if (wrap)
-    {
-        _measureShownRows();
-    }
-    else
+    if (wrap == false)
     {
         _resetRowHeights();
     }
+
+    _measureShownRows();
 
     if (mSessionBar != nullptr)
     {

@@ -27,6 +27,7 @@
 #include <QStringList>
 
 class IELusanExtension;
+class LogViewerBase;
 class LusanApplication;
 class MdiMainWindow;
 class QDialog;
@@ -102,6 +103,11 @@ public:
      * \brief   Lets every extension add widgets to the status bar at the anchor.
      **/
     static void populateStatusBar(NELusanExt::eAnchor anchor, QStatusBar& statusBar, MdiMainWindow& mainWindow);
+
+    /**
+     * \brief   Tells every extension that a log window was created.
+     **/
+    static void attachLogViewer(LogViewerBase& viewer, MdiMainWindow& mainWindow);
 
     /**
      * \brief   Returns the settings pages of every extension, in the order of the extensions.

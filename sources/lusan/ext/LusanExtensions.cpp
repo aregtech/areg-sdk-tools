@@ -166,6 +166,11 @@ void LusanExtensions::populateStatusBar(NELusanExt::eAnchor anchor, QStatusBar& 
     _forEachActive([&](IELusanExtension& extension) { extension.populateStatusBar(anchor, statusBar, mainWindow); });
 }
 
+void LusanExtensions::attachLogViewer(LogViewerBase& viewer, MdiMainWindow& mainWindow)
+{
+    _forEachActive([&](IELusanExtension& extension) { extension.attachLogViewer(viewer, mainWindow); });
+}
+
 QList<NELusanExt::sOptionPage> LusanExtensions::optionPages(QDialog& dialog)
 {
     QList<NELusanExt::sOptionPage> result;

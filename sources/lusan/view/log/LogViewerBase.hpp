@@ -25,6 +25,7 @@
 #include "lusan/model/log/LogSearchModel.hpp"
 #include "lusan/model/log/LogViewerFilter.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
+#include "lusan/view/log/LogTableView.hpp"
 #include "lusan/view/log/LogTextHighlight.hpp"
 #include "lusan/data/common/WorkspaceEntry.hpp"
 #include "areg/base/areg_global.h"
@@ -113,8 +114,11 @@ public:
      * \param   column      The logical index of the message column.
      * \param   least       The height a row keeps when its message fits on one line.
      * \param   maxLines    The most lines one row may take.
+     * \param   wrap        True if the message breaks over several lines. Otherwise a row
+     *                      keeps the least height.
+     * \note    The lines that extensions draw under a row add to its height.
      **/
-    static void measureShownRows(QTableView* table, int column, int least, int maxLines);
+    static void measureShownRows(QTableView* table, int column, int least, int maxLines, bool wrap = true);
 
 //////////////////////////////////////////////////////////////////////////
 // Constructor
@@ -366,6 +370,25 @@ protected:
      * \param   wrap    True to break a long message over several lines.
      **/
     void setWordWrap(bool wrap);
+
+    /**
+     * \brief   Adds lines that an extension draws under the log rows. The viewer does not own
+     *          them, and they must be removed before they are destroyed.
+     * \param   lines   The lines to add.
+     **/
+    void addRowLines(IELogRowLines* lines);
+
+    /**
+     * \brief   Removes lines added by addRowLines() and gives the rows their height again.
+     * \param   lines   The lines to remove.
+     **/
+    void removeRowLines(IELogRowLines* lines);
+
+    /**
+     * \brief   Measures the rows on screen again and draws them. Called when the lines under
+     *          the rows change.
+     **/
+    void refreshRowLines();
 
     /**
      * \brief   Returns true when a long message is broken over several lines.
@@ -646,7 +669,7 @@ private:
 protected:
     LoggingModelBase*           mLogModel;  //!< The logging model used by the log viewer, which provides the data for the log table.
     LogViewerFilter*            mFilter;    //!< The filter object
-    QTableView*                 mLogTable;  //!< The table view widget that displays the logs in the log viewer.
+    LogTableView*               mLogTable;  //!< The table view widget that displays the logs in the log viewer.
     SearchLineEdit*             mLogSearch; //!< The search line edit control, used for searching logs in the log viewer.
     QWidget*                    mMdiWindow; //!< MDI window widget, used for displaying the log viewer in a multi-document interface.
     LogTableHeader*             mHeader;    //!< Log table header object, used for managing the header of the log table.

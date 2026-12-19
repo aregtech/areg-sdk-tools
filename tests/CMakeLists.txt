@@ -166,6 +166,9 @@ lusan_add_test(design_pages TARGET lusan_design_pages LABEL ui SOURCE common/Des
 lusan_add_test(log_ui_tests TARGET lusan_log_ui_tests LABEL ui SOURCE log/LogUiTests.cpp
                ARGS ${CMAKE_CURRENT_BINARY_DIR}/log-shots)
 
+# The lines an extension draws under a log row: row height, painting, mouse and tooltip.
+lusan_add_test(log_row_lines_tests TARGET lusan_log_row_lines_tests LABEL ui SOURCE log/LogRowLinesTests.cpp)
+
 # The values the log column filters offer, and the time a filter change takes.
 lusan_add_test(log_filter_tests TARGET lusan_log_filter_tests LABEL ui SOURCE log/LogFilterTests.cpp)
 
