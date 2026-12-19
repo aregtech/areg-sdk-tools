@@ -171,6 +171,11 @@ void LusanExtensions::attachLogViewer(LogViewerBase& viewer, MdiMainWindow& main
     _forEachActive([&](IELusanExtension& extension) { extension.attachLogViewer(viewer, mainWindow); });
 }
 
+void LusanExtensions::populateLogRowMenu(QMenu& menu, const NELusanExt::sLogRow& row)
+{
+    _forEachActive([&](IELusanExtension& extension) { extension.populateLogRowMenu(menu, row); });
+}
+
 QList<NELusanExt::sOptionPage> LusanExtensions::optionPages(QDialog& dialog)
 {
     QList<NELusanExt::sOptionPage> result;

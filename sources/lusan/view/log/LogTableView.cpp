@@ -215,6 +215,20 @@ bool LogTableView::viewportEvent(QEvent* event)
     return QTableView::viewportEvent(event);
 }
 
+void LogTableView::populateLinesMenu(QMenu& menu, const QPoint& pos)
+{
+    if (mRowLines.isEmpty())
+        return;
+
+    uint32_t rowId{ 0u };
+    IELogRowLines::sArea area;
+    IELogRowLines* lines{ _linesAt(pos, rowId, area) };
+    if (lines != nullptr)
+    {
+        lines->populateRowLinesMenu(menu, rowId, pos, area);
+    }
+}
+
 IELogRowLines* LogTableView::_linesAt(const QPoint& pos, uint32_t& rowId, IELogRowLines::sArea& area) const
 {
     const int row{ rowAt(pos.y()) };

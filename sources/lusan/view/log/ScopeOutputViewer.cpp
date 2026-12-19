@@ -24,6 +24,7 @@
 #include "lusan/common/NELusanCommon.hpp"
 #include "lusan/common/NETimeUnits.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
+#include "lusan/ext/LusanExtensions.hpp"
 #include "lusan/view/common/OutputDock.hpp"
 #include "lusan/view/log/LogViewerBase.hpp"
 
@@ -393,6 +394,15 @@ void ScopeOutputViewer::onTableContextMenu(const QPoint& pos)
             mFilter->showHiddenRows();
             updateLogTable();
         });
+
+    QAction* section{ menu.addSeparator() };
+    const qsizetype fixed{ menu.actions().size() };
+    const uint32_t rowId{ clickedRow >= 0 ? clicked.data(LoggingModelBase::RowIdRole).toUInt() : 0u };
+    LusanExtensions::populateLogRowMenu(menu, NELusanExt::sLogRow{ NELusanExt::eLogRowPlace::ScopeOutput, qobject_cast<LogViewerBase*>(mMdiChild), rowId });
+    if (menu.actions().size() == fixed)
+    {
+        delete section;
+    }
 
     menu.addSeparator();
 

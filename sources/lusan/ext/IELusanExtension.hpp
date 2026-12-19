@@ -124,6 +124,16 @@ public:
     }
 
     /**
+     * \brief   Adds entries to the menu of a log row, in a section after the entries that act on
+     *          the row. The menu is built each time it opens.
+     * \param   menu    The menu to add entries to.
+     * \param   row     The row the menu is opened on.
+     **/
+    virtual void populateLogRowMenu(QMenu& /*menu*/, const NELusanExt::sLogRow& /*row*/)
+    {
+    }
+
+    /**
      * \brief   Returns the pages the extension adds to the settings dialog. The pages are
      *          listed after the pages of the application.
      * \param   dialog  The settings dialog. Every page must be created with it as the parent.

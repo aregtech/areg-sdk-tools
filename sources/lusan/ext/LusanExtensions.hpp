@@ -110,6 +110,11 @@ public:
     static void attachLogViewer(LogViewerBase& viewer, MdiMainWindow& mainWindow);
 
     /**
+     * \brief   Lets every extension add entries to the menu of a log row.
+     **/
+    static void populateLogRowMenu(QMenu& menu, const NELusanExt::sLogRow& row);
+
+    /**
      * \brief   Returns the settings pages of every extension, in the order of the extensions.
      * \param   dialog  The settings dialog that becomes the parent of the pages.
      **/

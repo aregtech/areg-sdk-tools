@@ -31,6 +31,7 @@
 #include "lusan/view/log/LogSessionBar.hpp"
 #include "lusan/view/log/LogTableHeader.hpp"
 #include "lusan/view/log/LogTableView.hpp"
+#include "lusan/ext/LusanExtensions.hpp"
 #include "lusan/view/log/LogViewPanels.hpp"
 #include "lusan/view/log/ScopeOutputViewer.hpp"
 
@@ -63,6 +64,23 @@
 
 #include <algorithm>
 
+namespace
+{
+    //!< Returns true if the action is in the menu or in one of its submenus.
+    bool _menuHolds(const QMenu* menu, const QAction& action)
+    {
+        for (const QObject* owner : action.associatedObjects())
+        {
+            for (const QWidget* widget{ qobject_cast<const QWidget*>(owner) }; widget != nullptr; widget = widget->parentWidget())
+            {
+                if (widget == menu)
+                    return true;
+            }
+        }
+
+        return false;
+    }
+}
 
 const QString& LogViewerBase::fileExtension()
 {
@@ -1257,7 +1275,16 @@ void LogViewerBase::onTableContextMenu(const QPoint& pos)
     // scope entries come from the navigation panel, so the two surfaces cannot drift apart.
     NaviLogScopeBase* panel{ _scopePanel() };
     QModelIndex scopeNode;
-    _populateSubjectMenus(&menu, idx.isValid() ? idx.row() : -1, panel, scopeNode);
+    const QMenu* scopeEntries{ _populateSubjectMenus(&menu, idx.isValid() ? idx.row() : -1, panel, scopeNode) };
+
+    QAction* section{ menu.addSeparator() };
+    const qsizetype fixed{ menu.actions().size() };
+    mLogTable->populateLinesMenu(menu, pos);
+    LusanExtensions::populateLogRowMenu(menu, NELusanExt::sLogRow{ NELusanExt::eLogRowPlace::LogWindow, this, mLogTable->rowIdAt(idx.row()) });
+    if (menu.actions().size() == fixed)
+    {
+        delete section;
+    }
 
     menu.addSeparator();
 
@@ -1282,7 +1309,7 @@ void LogViewerBase::onTableContextMenu(const QPoint& pos)
     }
 
     const QAction* chosen{ menu.exec(ctrlTable()->viewport()->mapToGlobal(pos)) };
-    if ((chosen != nullptr) && scopeNode.isValid() && (panel != nullptr))
+    if ((chosen != nullptr) && scopeNode.isValid() && (panel != nullptr) && _menuHolds(scopeEntries, *chosen))
     {
         panel->applyScopeMenu(*chosen, scopeNode);
     }
@@ -1502,9 +1529,10 @@ QMenu* LogViewerBase::_addSubjectMenu( QMenu* menu, const LogViewerFilter::sIsol
     return subject;
 }
 
-void LogViewerBase::_populateSubjectMenus(QMenu* menu, int row, NaviLogScopeBase* panel, QModelIndex& node)
+QMenu* LogViewerBase::_populateSubjectMenus(QMenu* menu, int row, NaviLogScopeBase* panel, QModelIndex& node)
 {
     node = QModelIndex();
+    QMenu* result{ nullptr };
 
     LogViewerFilter::sIsolation base;
     QString process;
@@ -1542,6 +1570,7 @@ void LogViewerBase::_populateSubjectMenus(QMenu* menu, int row, NaviLogScopeBase
                 if (panel->populateScopeMenu(*scopeMenu, found))
                 {
                     node = found;
+                    result = scopeMenu;
                 }
             }
         }
@@ -1560,6 +1589,8 @@ void LogViewerBase::_populateSubjectMenus(QMenu* menu, int row, NaviLogScopeBase
             _updateChips();
             _updateCounters();
         });
+
+    return result;
 }
 
 void LogViewerBase::selectMatching(const LogViewerFilter::sIsolation& pick)

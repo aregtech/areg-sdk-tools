@@ -21,6 +21,9 @@
 
 #include <QString>
 
+#include <cstdint>
+
+class LogViewerBase;
 class OptionPageBase;
 
 /**
@@ -47,6 +50,25 @@ namespace NELusanExt
         , ToolbarEdit           //!< Edit toolbar, after the last button.
         , ToolbarView           //!< View toolbar, after the last button.
         , StatusBarRight        //!< Status bar, right of the permanent indicators.
+    };
+
+    /**
+     * \brief   The table a log row menu is opened in.
+     **/
+    enum class eLogRowPlace : int
+    {
+          LogWindow     = 0 //!< The table of a log window, live or offline.
+        , ScopeOutput       //!< The table of the Scope Output page.
+    };
+
+    /**
+     * \brief   The log row a menu is opened on.
+     **/
+    struct sLogRow
+    {
+        eLogRowPlace    place   { eLogRowPlace::LogWindow };    //!< The table the menu is opened in.
+        LogViewerBase*  viewer  { nullptr };    //!< The log window the row belongs to, or nullptr.
+        uint32_t        rowId   { 0u };         //!< The database id of the row, or 0 if the menu is not on a row.
     };
 
     /**

@@ -28,6 +28,7 @@
 
 #include <cstdint>
 
+class QMenu;
 class QPainter;
 
 /**
@@ -105,6 +106,17 @@ public:
     virtual QString rowLinesToolTip(uint32_t /*rowId*/, const QPoint& /*pos*/, const sArea& /*area*/) const
     {
         return QString();
+    }
+
+    /**
+     * \brief   Adds entries to the menu of the row when it is opened on the lines.
+     * \param   menu        The menu of the row.
+     * \param   rowId       The database id of the row.
+     * \param   pos         The mouse position, in viewport coordinates.
+     * \param   area        The place of the lines.
+     **/
+    virtual void populateRowLinesMenu(QMenu& /*menu*/, uint32_t /*rowId*/, const QPoint& /*pos*/, const sArea& /*area*/)
+    {
     }
 
 private:

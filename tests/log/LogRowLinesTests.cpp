@@ -34,6 +34,7 @@
 #include <QImage>
 #include <QItemSelectionModel>
 #include <QList>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QStandardItemModel>
@@ -122,6 +123,13 @@ namespace
             return mTip;
         }
 
+        void populateRowLinesMenu(QMenu& menu, uint32_t rowId, const QPoint& /*pos*/, const sArea& area) override
+        {
+            mMenuRows.append(rowId);
+            mMenuArea = area;
+            menu.addAction(mMenuEntry);
+        }
+
         QHash<uint32_t, int>            mHeights;
         QColor                          mColour;
         bool                            mUseDouble  { false };
@@ -133,6 +141,9 @@ namespace
         sArea                           mPressedArea{ };
         QList<uint32_t>                 mDoubled    { };
         mutable QList<uint32_t>         mAskedTip   { };
+        QString                         mMenuEntry  { };
+        QList<uint32_t>                 mMenuRows   { };
+        sArea                           mMenuArea   { };
     };
 
     //! Returns a model of RowCount rows in three columns. Row r has the database id r + 1.
@@ -355,6 +366,28 @@ int main(int argc, char* argv[])
         CHECK(QToolTip::text() == red.mTip);
         CHECK(blue.mAskedTip.isEmpty());
         QToolTip::hideText();
+    }
+
+    std::printf("[menu] the menu of a row opened on its lines gets the entries of the lines under the mouse\n");
+    {
+        const int top{ table.rowViewportPosition(2) };
+        red.mMenuEntry = QStringLiteral("red entry");
+        blue.mMenuEntry = QStringLiteral("blue entry");
+
+        QMenu onBlue;
+        table.populateLinesMenu(onBlue, QPoint(textLeft + 10, top + RowHeight + 35));
+        CHECK(onBlue.actions().size() == 1);
+        CHECK((onBlue.actions().size() == 1) && (onBlue.actions().first()->text() == blue.mMenuEntry));
+        CHECK(blue.mMenuRows == QList<uint32_t>{ 3u });
+        CHECK(blue.mMenuArea.rect == QRect(0, top + RowHeight + 30, fullWidth, 12));
+        CHECK(red.mMenuRows.isEmpty());
+
+        QMenu onRow;
+        table.populateLinesMenu(onRow, QPoint(textLeft + 10, top + 5));
+        table.populateLinesMenu(onRow, QPoint(textLeft + 10, table.rowViewportPosition(1) + 5));
+        CHECK(onRow.actions().isEmpty());
+        CHECK(red.mMenuRows.isEmpty());
+        CHECK(blue.mMenuRows.size() == 1);
     }
 
     std::printf("[rows] lines that grow before the rows are measured never cover the row\n");

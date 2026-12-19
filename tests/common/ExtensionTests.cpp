@@ -41,6 +41,10 @@
 #include "lusan/view/log/LogViewerBase.hpp"
 #include "lusan/view/log/OfflineLogViewer.hpp"
 
+#include "lusan/model/log/LoggingModelBase.hpp"
+
+#include "areg/base/DateTime.hpp"
+#include "areg/logging/LoggingDefs.hpp"
 #include "aregextend/db/LogSqliteDatabase.hpp"
 
 #include "tests/common/UiTestEnv.hpp"
@@ -48,6 +52,7 @@
 #include <QAbstractItemModel>
 #include <QAction>
 #include <QApplication>
+#include <QContextMenuEvent>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -61,11 +66,14 @@
 #include <QStackedWidget>
 #include <QStandardPaths>
 #include <QStatusBar>
+#include <QTableView>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QToolBar>
 #include <QUrl>
 
 #include <cstdio>
+#include <cstring>
 
 namespace
 {
@@ -86,6 +94,72 @@ namespace
     QString anchorText(NELusanExt::eAnchor anchor)
     {
         return QStringLiteral("ext-anchor-%1").arg(static_cast<int>(anchor));
+    }
+
+    //!< The text of the entry the test extension adds to the menu of a log row.
+    const QString RowEntry{ QStringLiteral("ext-log-row") };
+
+    //!< Writes a log file with one process and one log.
+    bool writeLogFile(const QString& path)
+    {
+        constexpr ITEM_ID Process{ 256 };
+        areg::ext::LogSqliteDatabase db;
+        if (db.connect(areg::String(path.toUtf8().constData()), areg::DatabaseRole::Recorder) == false)
+            return false;
+
+        areg::ConnectedInstance instance;
+        instance.ciSource    = areg::MessageSource::SourceClient;
+        instance.ciBitness   = areg::InstanceBitness::Bitness64;
+        instance.ciCookie    = Process;
+        instance.ciTimestamp = 1;
+        instance.ciInstance  = "app";
+        instance.ciLocation  = "app";
+        db.log_instance_connected(instance, areg::DateTime::now());
+
+        areg::LogEntry entry{ };
+        entry.logMsgType     = areg::LogMessageType::MessageText;
+        entry.logMessagePrio = areg::LogPriority::PrioInfo;
+        entry.logDataType    = areg::LogDataType::Remote;
+        entry.logCookie      = Process;
+        entry.logModuleId    = Process;
+        entry.logThreadId    = 2u;
+        entry.logTimestamp   = 1000;
+        entry.logReceived    = 1000;
+        entry.logMessageLen  = 4u;
+        entry.logModuleLen   = 3u;
+        entry.logThreadLen   = 6u;
+        std::memcpy(entry.logMessage, "line"  , 5);
+        std::memcpy(entry.logModule , "app"   , 4);
+        std::memcpy(entry.logThread , "worker", 7);
+        db.log_message(entry);
+        db.commit(true);
+        db.disconnect();
+        return true;
+    }
+
+    //!< Opens the menu of the first row of the log window and returns its entries, a separator as "|".
+    QStringList rowMenuOf(LogViewerBase& viewer)
+    {
+        QStringList entries;
+        QTableView* table{ viewer.getLoggingTable() };
+        QTimer::singleShot(0, table, [&entries]() {
+                QMenu* menu{ qobject_cast<QMenu*>(QApplication::activePopupWidget()) };
+                if (menu == nullptr)
+                    return;
+
+                for (const QAction* action : menu->actions())
+                {
+                    entries.append(action->isSeparator() ? QStringLiteral("|") : action->text());
+                }
+
+                menu->close();
+            });
+
+        const QPoint where{ table->visualRect(table->model()->index(0, 0)).center() };
+        QContextMenuEvent ask(QContextMenuEvent::Reason::Mouse, where, table->viewport()->mapToGlobal(where));
+        QApplication::sendEvent(table->viewport(), &ask);
+        QApplication::processEvents();
+        return entries;
     }
 
     //!< A settings page that counts what the dialog asks of it.
@@ -211,6 +285,15 @@ namespace
             attached.append(&viewer);
         }
 
+        void populateLogRowMenu(QMenu& menu, const NELusanExt::sLogRow& row) override
+        {
+            rows.append(row);
+            if (addEntries)
+            {
+                menu.addAction(RowEntry);
+            }
+        }
+
         bool        addEntries{ false };
         int         menuCalls{ 0 };
         QString     overlay;
@@ -221,6 +304,7 @@ namespace
         QString     restoredGroup;
         TestPage*   page{ nullptr };
         QList<LogViewerBase*> attached;
+        QList<NELusanExt::sLogRow> rows;
 
     private:
         QString         mName;
@@ -583,9 +667,7 @@ namespace
             const QString archive{ QDir(QDir::tempPath()).filePath(QStringLiteral("lusan-extension-attach.sqlog")) };
             QFile::remove(archive);
             {
-                areg::ext::LogSqliteDatabase db;
-                check(db.connect(areg::String(archive.toUtf8().constData()), areg::DatabaseRole::Recorder), "the test log file is written");
-                db.disconnect();
+                check(writeLogFile(archive), "the test log file is written");
             }
 
             check(ext.attached.isEmpty(), "no log window is attached before one is opened");
@@ -595,6 +677,32 @@ namespace
             check((ext.attached.size() == 2) && (ext.attached.value(1) == window.getLiveLogViewer()), "the live log window is attached once");
             check(QMetaObject::invokeMethod(&window, "onFileNewLiveLog"), "the live log window is asked for again");
             check(ext.attached.size() == 2, "the live log window that exists is not attached again");
+
+            OfflineLogViewer* offline{ qobject_cast<OfflineLogViewer*>(ext.attached.value(0)) };
+            QTableView* table{ offline != nullptr ? offline->getLoggingTable() : nullptr };
+            LusanTest::waitFor([table]() { return (table != nullptr) && (table->model()->rowCount() > 0); }, 30000);
+            check((table != nullptr) && (table->model()->rowCount() > 0), "the log file shows its log");
+            if ((table != nullptr) && (table->model()->rowCount() > 0))
+            {
+                ext.addEntries = false;
+                ext.rows.clear();
+                const QStringList without{ rowMenuOf(*offline) };
+                check(ext.rows.size() == 1, "the extension is asked once for the menu of a log row");
+                const NELusanExt::sLogRow asked{ ext.rows.value(0) };
+                check(asked.place == NELusanExt::eLogRowPlace::LogWindow, "the menu is said to be in a log window");
+                check(asked.viewer == offline, "the menu names the log window of the row");
+                const uint32_t rowId{ table->model()->index(0, 0).data(LoggingModelBase::RowIdRole).toUInt() };
+                check((rowId != 0u) && (asked.rowId == rowId), "the menu names the database id of the row");
+
+                ext.addEntries = true;
+                const QStringList with{ rowMenuOf(*offline) };
+                QStringList expected{ without };
+                const int wrap{ static_cast<int>(without.indexOf(QStringLiteral("Word wrap"))) };
+                check(wrap > 0, "the menu of a log row has the word wrap entry");
+                expected.insert(wrap - 1, RowEntry);
+                expected.insert(wrap - 1, QStringLiteral("|"));
+                check(with == expected, "the entries of an extension stand in their own section before the view entries, and adding none leaves the menu as it is");
+            }
         }
 
         LusanExtensions::shutdown();

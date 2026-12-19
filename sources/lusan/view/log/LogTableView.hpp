@@ -113,6 +113,13 @@ public:
      **/
     uint32_t rowIdAt(int row) const;
 
+    /**
+     * \brief   Lets the lines under the position add entries to the menu of the row.
+     * \param   menu    The menu of the row.
+     * \param   pos     The position the menu is opened at, in viewport coordinates.
+     **/
+    void populateLinesMenu(QMenu& menu, const QPoint& pos);
+
 //////////////////////////////////////////////////////////////////////////
 // Protected overrides
 //////////////////////////////////////////////////////////////////////////

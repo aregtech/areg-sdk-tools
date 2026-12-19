@@ -559,8 +559,9 @@ private:
      * \param   panel   The scope panel that owns the scope entries, or nullptr.
      * \param   node    On output, the scope tree entry the scope submenu was filled for.
      *                  Invalid when the panel has nothing to say about the row.
+     * \return  The submenu that holds the entries of the panel, or nullptr if it added none.
      **/
-    void _populateSubjectMenus(QMenu* menu, int row, NaviLogScopeBase* panel, QModelIndex& node);
+    QMenu* _populateSubjectMenus(QMenu* menu, int row, NaviLogScopeBase* panel, QModelIndex& node);
 
     /**
      * \brief   Appends one subject submenu: the entry that names the subject, and the verbs
