@@ -32,7 +32,9 @@ namespace
     const QString   _xmlAttributeWidth  { "width"    };
     const QString   _xmlAttributeDb     { "database" };
     const QString   _xmlAttributeMode   { "mode"     };
+    const QString   _xmlAttributeShown  { "shown"    };
     const QString   _xmlModeOffline     { "offline"  };
+    const QString   _xmlModeLive        { "live"     };
 }
 
 QString WorkspaceEntry::nameFromRoot(const QString& root)
@@ -101,6 +103,7 @@ WorkspaceEntry::WorkspaceEntry(const WorkspaceEntry& src)
     , mLogFiles     (src.mLogFiles)
     , mLogDatabase  (src.mLogDatabase)
     , mLogColumns   (src.mLogColumns)
+    , mLogColumnsFile(src.mLogColumnsFile)
 {
 }
 
@@ -116,6 +119,7 @@ WorkspaceEntry::WorkspaceEntry(WorkspaceEntry&& src) noexcept
     , mLogFiles     (std::move(src.mLogFiles))
     , mLogDatabase  (std::move(src.mLogDatabase))
     , mLogColumns   (std::move(src.mLogColumns))
+    , mLogColumnsFile(std::move(src.mLogColumnsFile))
 {
 }
 
@@ -134,6 +138,7 @@ WorkspaceEntry& WorkspaceEntry::operator = (const WorkspaceEntry& src)
         mLogFiles       = src.mLogFiles;
         mLogDatabase    = src.mLogDatabase;
         mLogColumns     = src.mLogColumns;
+        mLogColumnsFile = src.mLogColumnsFile;
     }
 
     return *this;
@@ -154,6 +159,7 @@ WorkspaceEntry& WorkspaceEntry::operator = (WorkspaceEntry&& src) noexcept
         mLogFiles       = std::move(src.mLogFiles);
         mLogDatabase    = std::move(src.mLogDatabase);
         mLogColumns     = std::move(src.mLogColumns);
+        mLogColumnsFile = std::move(src.mLogColumnsFile);
     }
 
     return *this;
@@ -166,10 +172,8 @@ void WorkspaceEntry::_writeLogColumns(QXmlStreamWriter& xml, const WorkspaceEntr
         xml.writeStartElement(_xmlElementColumn);
             xml.writeAttribute(_xmlAttributeName, column.key);
             xml.writeAttribute(_xmlAttributeWidth, QString::number(column.width));
-            if (mode.isEmpty() == false)
-            {
-                xml.writeAttribute(_xmlAttributeMode, mode);
-            }
+            xml.writeAttribute(_xmlAttributeShown, column.shown ? QStringLiteral("true") : QStringLiteral("false"));
+            xml.writeAttribute(_xmlAttributeMode, mode);
         xml.writeEndElement();
     }
 }
@@ -196,17 +200,10 @@ void WorkspaceEntry::_readLogView(QXmlStreamReader& xml)
             WorkspaceEntry::sLogColumn column;
             column.key   = xml.attributes().value(_xmlAttributeName).toString();
             column.width = xml.attributes().value(_xmlAttributeWidth).toInt();
+            column.shown = (xml.attributes().value(_xmlAttributeShown) != QStringLiteral("false"));
             if (column.key.isEmpty() == false)
             {
-                // A file written before the two records existed carries no mode. Its one record
-                // then stands for both, so neither window loses what it had.
-                const QStringView mode{ xml.attributes().value(_xmlAttributeMode) };
-                if (mode.isEmpty())
-                {
-                    mLogColumns.append(column);
-                    mLogColumnsFile.append(column);
-                }
-                else if (mode == _xmlModeOffline)
+                if (xml.attributes().value(_xmlAttributeMode) == _xmlModeOffline)
                 {
                     mLogColumnsFile.append(column);
                 }
@@ -385,7 +382,7 @@ bool WorkspaceEntry::writeToXml(QXmlStreamWriter& xml) const
             {
                 xml.writeStartElement(_xmlElementLogView);
                     xml.writeAttribute(_xmlAttributeDb, mLogDatabase);
-                    _writeLogColumns(xml, mLogColumns, QString());
+                    _writeLogColumns(xml, mLogColumns, _xmlModeLive);
                     _writeLogColumns(xml, mLogColumnsFile, _xmlModeOffline);
                 xml.writeEndElement();
             }

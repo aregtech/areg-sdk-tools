@@ -511,8 +511,7 @@ void LogViewerBase::_updateCounters()
 
 QString LogViewerBase::_columnName(int column)
 {
-    const QStringList& names{ LoggingModelBase::getHeaderList() };
-    return ((column >= 0) && (column < names.size()) ? names.at(column) : QString());
+    return LoggingModelBase::getColumnName(static_cast<LoggingModelBase::eColumn>(column));
 }
 
 void LogViewerBase::_updateChips()
@@ -872,7 +871,7 @@ void LogViewerBase::_drawSearchState(bool allLogs)
     }
 }
 
-void LogViewerBase::_saveLayout(void) const
+void LogViewerBase::saveLayout(void) const
 {
     if ((mLogTable == nullptr) || (mLogModel == nullptr))
         return;
@@ -890,6 +889,17 @@ void LogViewerBase::_saveLayout(void) const
         column.key   = LoggingModelBase::getColumnKey(active[i]);
         column.width = mLogTable->columnWidth(i);
         if (column.key.isEmpty() == false)
+        {
+            columns.append(column);
+        }
+    }
+
+    for (const LoggingModelBase::eColumn hidden : LoggingModelBase::allColumns())
+    {
+        WorkspaceEntry::sLogColumn column;
+        column.key   = LoggingModelBase::getColumnKey(hidden);
+        column.shown = false;
+        if ((active.contains(hidden) == false) && (column.key.isEmpty() == false))
         {
             columns.append(column);
         }
@@ -917,30 +927,27 @@ void LogViewerBase::_restoreLayout(void)
     if (saved.isEmpty())
         return;
 
+    // A width belongs to a column, and the shaping may add the rail or the message back, so
+    // the widths are carried by column and given to the shaped list afterwards.
     QList<LoggingModelBase::eColumn> columns;
-    QList<int> widths;
+    QMap<int, int> byColumn;
+    QStringList named;
     for (const WorkspaceEntry::sLogColumn& column : saved)
     {
+        named.append(column.key);
         const LoggingModelBase::eColumn col{ LoggingModelBase::getColumnByKey(column.key) };
-        if ((col != LoggingModelBase::eColumn::LogColumnInvalid) && (columns.contains(col) == false))
+        if (column.shown && (col != LoggingModelBase::eColumn::LogColumnInvalid) && (columns.contains(col) == false))
         {
             columns.append(col);
-            widths.append(column.width);
+            byColumn.insert(static_cast<int>(col), column.width);
         }
     }
 
     if (columns.isEmpty())
         return;
 
-    // A width belongs to a column, and the shaping may add the rail or the message back, so
-    // the widths are carried by column and given to the shaped list afterwards.
-    QMap<int, int> byColumn;
-    for (int i = 0; i < columns.size(); ++i)
-    {
-        byColumn.insert(static_cast<int>(columns.at(i)), widths.at(i));
-    }
-
-    const QList<LoggingModelBase::eColumn> shaped{ LoggingModelBase::shapeColumns(columns) };
+    // A column the layout does not name came after it was saved, and is shown if it is by default.
+    const QList<LoggingModelBase::eColumn> shaped{ LoggingModelBase::shapeColumns(LoggingModelBase::withNewColumns(columns, named)) };
     mLogTable->setModel(nullptr);
     mLogModel->setActiveColumns(shaped);
     mLogTable->setModel(mFilter);
@@ -1886,7 +1893,7 @@ void LogViewerBase::onCurrentRowChanged(const QModelIndex &current, const QModel
 inline void LogViewerBase::_clearResources()
 {
     // The columns are read off the table, so this runs while the table is still alive.
-    _saveLayout();
+    saveLayout();
 
     if (mFilter != nullptr)
     {
@@ -2289,7 +2296,6 @@ void LogViewerBase::_populateColumnsMenu(QMenu* menu, int curRow)
 {
     // Get current active columns from the model
     const QList<LoggingModelBase::eColumn>& activeCols = mLogModel->getActiveColumns();
-    const QStringList& headers{ LoggingModelBase::getHeaderList() };
 
     QAction* actResetFilters = menu->addAction(tr("Reset Filters"));
     actResetFilters->setCheckable(false);
@@ -2300,17 +2306,16 @@ void LogViewerBase::_populateColumnsMenu(QMenu* menu, int curRow)
         });
 
     // Add actions for each available column
-    for (int i = 0; i < static_cast<int>(LoggingModelBase::eColumn::LogColumnCount); ++i)
+    for (const LoggingModelBase::eColumn col : LoggingModelBase::allColumns())
     {
-        LoggingModelBase::eColumn col = static_cast<LoggingModelBase::eColumn>(i);
         if (LoggingModelBase::isPinnedColumn(col))
             continue; // the table places these itself, so they are not offered.
 
         bool isVisible = activeCols.contains(col);
-        QAction* action = menu->addAction(headers[i]);
+        QAction* action = menu->addAction(LoggingModelBase::getColumnName(col));
         action->setCheckable(true);
         action->setChecked(isVisible);
-        action->setData(i); // Store index for later
+        action->setData(static_cast<int>(col));
 
         // The menu and the column panel take the same road, so a column shown from either
         // one lands in the same place and keeps the widths of the columns around it.

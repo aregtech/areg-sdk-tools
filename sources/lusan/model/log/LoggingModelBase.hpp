@@ -49,6 +49,7 @@
 /************************************************************************
  * Dependencies
  ************************************************************************/
+class IELogColumn;
 class LogViewerFilter;
 class ScopeLogViewerFilter;
 class ScopeRoot;
@@ -96,6 +97,8 @@ public:
         , LogColumnRail             //!< The narrow leading column carrying the priority rail
 
         , LogColumnCount            //!< Maximum number of columns
+
+        , LogColumnExtensionFirst = 64  //!< The id of the first column an extension adds
     };
 
     //!< The logging type, indicating the state of the logging model
@@ -159,9 +162,65 @@ public:
     static const QList<int>& getHeaderWidths();
     
     /**
-     * \brief   Returns the default list of header names.
+     * \brief   Returns the columns a table shows when it has no saved layout, with the
+     *          extension columns that are shown by default.
      **/
-    static const QList<LoggingModelBase::eColumn>& getDefaultColumns();
+    static QList<LoggingModelBase::eColumn> getDefaultColumns();
+
+    /**
+     * \brief   Returns every column a table can show, the extension columns last.
+     **/
+    static QList<LoggingModelBase::eColumn> allColumns();
+
+    /**
+     * \brief   Returns the text of the header of the column, empty for an unknown column.
+     **/
+    static QString getColumnTitle(LoggingModelBase::eColumn column);
+
+    /**
+     * \brief   Returns the name of the column in the column lists and menus, empty for an
+     *          unknown column.
+     **/
+    static QString getColumnName(LoggingModelBase::eColumn column);
+
+    /**
+     * \brief   Returns the width in pixels the column has when it is first shown.
+     **/
+    static int getColumnWidth(LoggingModelBase::eColumn column);
+
+    /**
+     * \brief   Adds a column of an extension to every log table. The columns are added once,
+     *          before the first log window is created, and live until they are cleared.
+     * \param   column  The column. Its key must differ from the key of every other column.
+     * \return  The id of the column, or LogColumnInvalid if its key is empty or taken.
+     **/
+    static LoggingModelBase::eColumn addExtensionColumn(IELogColumn& column);
+
+    /**
+     * \brief   Removes every column of the extensions. Called after the last log window is closed.
+     **/
+    static void clearExtensionColumns();
+
+    /**
+     * \brief   Returns the extension column of the id, or nullptr if the id is not one.
+     **/
+    static IELogColumn* getExtensionColumn(LoggingModelBase::eColumn column);
+
+    /**
+     * \brief   Returns the number of extension columns.
+     **/
+    static int extensionColumnCount();
+
+    /**
+     * \brief   Returns true if the id is in the range of the extension columns.
+     **/
+    static inline bool isExtensionColumn(LoggingModelBase::eColumn column);
+
+    /**
+     * \brief   Returns the index in the log model of an index of a view, through the filters
+     *          between them, or an invalid index if no log model is under the view.
+     **/
+    static QModelIndex toLogModelIndex(const QModelIndex& index);
 
     /**
      * \brief   Returns the stored name of the given column.
@@ -191,6 +250,14 @@ public:
      * \param   columns The list to shape. An empty list gives the default columns back.
      **/
     static QList<LoggingModelBase::eColumn> shapeColumns(const QList<LoggingModelBase::eColumn>& columns);
+
+    /**
+     * \brief   Adds to the shown columns of a saved layout the columns the layout does not
+     *          name and that are shown by default, each at its place.
+     * \param   shown   The columns the saved layout shows, in their order.
+     * \param   named   The keys of every column the saved layout names, shown or hidden.
+     **/
+    static QList<LoggingModelBase::eColumn> withNewColumns(const QList<LoggingModelBase::eColumn>& shown, const QStringList& named);
 
     /**
      * \brief   Returns the place a column takes when it is shown, so that every way of
@@ -988,6 +1055,11 @@ inline int LoggingModelBase::findColumn(LoggingModelBase::eColumn col) const
 inline const QList<LoggingModelBase::eColumn>& LoggingModelBase::getActiveColumns() const
 {
     return mActiveColumns;
+}
+
+inline bool LoggingModelBase::isExtensionColumn(LoggingModelBase::eColumn column)
+{
+    return (static_cast<int>(column) >= static_cast<int>(eColumn::LogColumnExtensionFirst));
 }
 
 inline int LoggingModelBase::getMaxColumCount() const

@@ -47,12 +47,12 @@
 #include "areg/logging/LoggingDefs.hpp"
 #include "aregextend/db/LogSqliteDatabase.hpp"
 
+#include "tests/common/MenuTestEnv.hpp"
 #include "tests/common/UiTestEnv.hpp"
 
 #include <QAbstractItemModel>
 #include <QAction>
 #include <QApplication>
-#include <QContextMenuEvent>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -68,7 +68,6 @@
 #include <QStatusBar>
 #include <QTableView>
 #include <QTemporaryDir>
-#include <QTimer>
 #include <QToolBar>
 #include <QUrl>
 
@@ -135,31 +134,6 @@ namespace
         db.commit(true);
         db.disconnect();
         return true;
-    }
-
-    //!< Opens the menu of the first row of the log window and returns its entries, a separator as "|".
-    QStringList rowMenuOf(LogViewerBase& viewer)
-    {
-        QStringList entries;
-        QTableView* table{ viewer.getLoggingTable() };
-        QTimer::singleShot(0, table, [&entries]() {
-                QMenu* menu{ qobject_cast<QMenu*>(QApplication::activePopupWidget()) };
-                if (menu == nullptr)
-                    return;
-
-                for (const QAction* action : menu->actions())
-                {
-                    entries.append(action->isSeparator() ? QStringLiteral("|") : action->text());
-                }
-
-                menu->close();
-            });
-
-        const QPoint where{ table->visualRect(table->model()->index(0, 0)).center() };
-        QContextMenuEvent ask(QContextMenuEvent::Reason::Mouse, where, table->viewport()->mapToGlobal(where));
-        QApplication::sendEvent(table->viewport(), &ask);
-        QApplication::processEvents();
-        return entries;
     }
 
     //!< A settings page that counts what the dialog asks of it.
@@ -686,7 +660,7 @@ namespace
             {
                 ext.addEntries = false;
                 ext.rows.clear();
-                const QStringList without{ rowMenuOf(*offline) };
+                const QStringList without{ LusanTest::rowMenuEntries(*table, 0) };
                 check(ext.rows.size() == 1, "the extension is asked once for the menu of a log row");
                 const NELusanExt::sLogRow asked{ ext.rows.value(0) };
                 check(asked.place == NELusanExt::eLogRowPlace::LogWindow, "the menu is said to be in a log window");
@@ -695,7 +669,7 @@ namespace
                 check((rowId != 0u) && (asked.rowId == rowId), "the menu names the database id of the row");
 
                 ext.addEntries = true;
-                const QStringList with{ rowMenuOf(*offline) };
+                const QStringList with{ LusanTest::rowMenuEntries(*table, 0) };
                 QStringList expected{ without };
                 const int wrap{ static_cast<int>(without.indexOf(QStringLiteral("Word wrap"))) };
                 check(wrap > 0, "the menu of a log row has the word wrap entry");

@@ -169,6 +169,9 @@ lusan_add_test(log_ui_tests TARGET lusan_log_ui_tests LABEL ui SOURCE log/LogUiT
 # The lines an extension draws under a log row: row height, painting, mouse and tooltip.
 lusan_add_test(log_row_lines_tests TARGET lusan_log_row_lines_tests LABEL ui SOURCE log/LogRowLinesTests.cpp)
 
+# The columns an extension adds to the log tables: ids, names, place, cells, painting and mouse.
+lusan_add_test(log_column_tests TARGET lusan_log_column_tests LABEL ui SOURCE log/LogColumnTests.cpp)
+
 # The values the log column filters offer, and the time a filter change takes.
 lusan_add_test(log_filter_tests TARGET lusan_log_filter_tests LABEL ui SOURCE log/LogFilterTests.cpp)
 

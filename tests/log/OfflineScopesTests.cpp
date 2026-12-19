@@ -33,6 +33,7 @@
 #include "lusan/view/common/NaviOfflineLogsScopes.hpp"
 #include "lusan/view/log/OfflineLogViewer.hpp"
 
+#include "tests/common/MenuTestEnv.hpp"
 #include "tests/common/UiTestEnv.hpp"
 
 #include "areg/base/DateTime.hpp"
@@ -41,13 +42,10 @@
 #include "aregextend/db/LogSqliteDatabase.hpp"
 
 #include <QApplication>
-#include <QContextMenuEvent>
-#include <QKeyEvent>
 #include <QMenu>
 #include <QSortFilterProxyModel>
 #include <QStandardPaths>
 #include <QTableView>
-#include <QTimer>
 #include <QTemporaryDir>
 #include <QToolButton>
 #include <QTreeView>
@@ -130,76 +128,6 @@ namespace
         db.commit(true);
         db.disconnect();
         return true;
-    }
-
-    using Match = std::function<bool(const QAction&)>;
-
-    //!< Returns true if the action is in a menu whose title starts with the given text.
-    bool inMenu(const QAction& action, const QString& title)
-    {
-        for (const QObject* owner : action.associatedObjects())
-        {
-            const QMenu* menu{ qobject_cast<const QMenu*>(owner) };
-            if ((menu != nullptr) && menu->title().startsWith(title))
-                return true;
-        }
-
-        return false;
-    }
-
-    //!< Collects the entries that lead from the menu to the first entry that matches, that entry last.
-    bool findRoute(const QMenu& menu, const Match& match, QList<QAction*>& route)
-    {
-        for (QAction* action : menu.actions())
-        {
-            route.append(action);
-            if (match(*action) || ((action->menu() != nullptr) && findRoute(*action->menu(), match, route)))
-                return true;
-
-            route.removeLast();
-        }
-
-        return false;
-    }
-
-    //!< Opens the menu of a row of the table and chooses the first entry that matches, the way a
-    //!< reader does with the keys. Returns false and closes the menu if no entry matches.
-    bool chooseInRowMenu(QTableView& table, int row, const Match& match, const std::function<void(const QMenu&)>& look = { })
-    {
-        bool chosen{ false };
-        QTimer::singleShot(0, &table, [&chosen, &match, &look]() {
-                QMenu* menu{ qobject_cast<QMenu*>(QApplication::activePopupWidget()) };
-                if (menu == nullptr)
-                    return;
-
-                if (look)
-                    look(*menu);
-
-                QList<QAction*> route;
-                if (findRoute(*menu, match, route) == false)
-                {
-                    menu->close();
-                    return;
-                }
-
-                QMenu* level{ menu };
-                for (int i = 0; (i < route.size()) && (level != nullptr); ++i)
-                {
-                    level->setActiveAction(route[i]);
-                    QKeyEvent key(QEvent::Type::KeyPress, (i + 1 == route.size()) ? Qt::Key_Return : Qt::Key_Right, Qt::KeyboardModifier::NoModifier);
-                    QApplication::sendEvent(level, &key);
-                    QApplication::processEvents();
-                    level = route[i]->menu();
-                }
-
-                chosen = true;
-            });
-
-        const QPoint where{ table.visualRect(table.model()->index(row, 0)).center() };
-        QContextMenuEvent ask(QContextMenuEvent::Reason::Mouse, where, table.viewport()->mapToGlobal(where));
-        QApplication::sendEvent(table.viewport(), &ask);
-        QApplication::processEvents();
-        return chosen;
     }
 
     //!< An archive opened in the main window, with the panel of its scopes.
@@ -389,8 +317,8 @@ int main(int argc, char* argv[])
 
         const QList<LoggingModelBase::eColumn> before{ archive.logs->getActiveColumns() };
         const QString title{ LoggingModelBase::getHeaderList()[static_cast<int>(LoggingModelBase::eColumn::LogColumnTimestamp)] };
-        const bool picked{ chooseInRowMenu(*archive.view->getLoggingTable(), row
-                                          , [&title](const QAction& action) { return (action.text() == title) && inMenu(action, QStringLiteral("Columns")); }
+        const bool picked{ LusanTest::chooseInRowMenu(*archive.view->getLoggingTable(), row
+                                          , [&title](const QAction& action) { return (action.text() == title) && LusanTest::inMenu(action, QStringLiteral("Columns")); }
                                           , look) };
 
         check(priority, QStringLiteral("the row menu offers the priority of the scope of the row"));
@@ -406,8 +334,8 @@ int main(int argc, char* argv[])
         if (row < 0)
             return;
 
-        const bool picked{ chooseInRowMenu(*archive.view->getLoggingTable(), row
-                                          , [](const QAction& action) { return (action.text() == QStringLiteral("&Error")) && inMenu(action, QStringLiteral("&Priority")); }) };
+        const bool picked{ LusanTest::chooseInRowMenu(*archive.view->getLoggingTable(), row
+                                          , [](const QAction& action) { return (action.text() == QStringLiteral("&Error")) && LusanTest::inMenu(action, QStringLiteral("&Priority")); }) };
 
         check(picked, QStringLiteral("the error priority is picked in the row menu"));
         archive.expect(5, QStringLiteral("the scope of the row is limited to errors"));

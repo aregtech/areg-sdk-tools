@@ -233,6 +233,7 @@ void OfflineLogViewer::cleanResources()
     Q_ASSERT(mLogModel != nullptr);
     Q_ASSERT(mFilter != nullptr);
 
+    saveLayout();
     setupSignals(false);
     disconnect(mFilter, nullptr, this, nullptr);
     disconnect(mLogModel, nullptr, this, nullptr);

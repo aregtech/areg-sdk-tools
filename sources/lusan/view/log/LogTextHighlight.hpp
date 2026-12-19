@@ -141,6 +141,12 @@ private:
      **/
     void _paintCell(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const;
 
+    /**
+     * \brief   Draws the cell of an extension column that draws its cells itself.
+     * \return  Returns false if the cell is not such a cell and nothing was drawn.
+     **/
+    bool _paintColumnCell(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const;
+
 //////////////////////////////////////////////////////////////////////////
 // Member variables
 //////////////////////////////////////////////////////////////////////////

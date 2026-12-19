@@ -421,6 +421,12 @@ protected:
     //!< Returns the pointer to the search backward button of the search line edit control.
     QToolButton* ctrlSearchBackward();
 
+    /**
+     * \brief   Writes the columns of the table and the open database into the workspace.
+     *          A log window calls it before it releases its table and its model.
+     **/
+    void saveLayout(void) const;
+
 //////////////////////////////////////////////////////////////////////////
 // Hidden methods
 //////////////////////////////////////////////////////////////////////////
@@ -526,11 +532,6 @@ private:
      *          Null when the main window is not known.
      **/
     NaviLogScopeBase* _scopePanel(void) const;
-
-    /**
-     * \brief   Writes the columns of the table and the open database into the workspace.
-     **/
-    void _saveLayout(void) const;
 
     /**
      * \brief   Applies the columns the workspace remembers. Does nothing when it holds none.

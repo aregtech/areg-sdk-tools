@@ -19,6 +19,7 @@
 
 #include "lusan/ext/LusanExtensions.hpp"
 #include "lusan/ext/IELusanExtension.hpp"
+#include "lusan/model/log/LoggingModelBase.hpp"
 
 #include <QSettings>
 
@@ -132,12 +133,24 @@ void LusanExtensions::initialize(LusanApplication& app)
             {
                 _entries()[index].state = taken ? eState::Active : eState::Failed;
             }
+
+            if (taken)
+            {
+                for (IELogColumn* column : extension->logColumns())
+                {
+                    if (column != nullptr)
+                    {
+                        LoggingModelBase::addExtensionColumn(*column);
+                    }
+                }
+            }
         }
     }
 }
 
 void LusanExtensions::shutdown()
 {
+    LoggingModelBase::clearExtensionColumns();
     for (int i = static_cast<int>(_entries().size()) - 1; i >= 0; --i)
     {
         if (i >= static_cast<int>(_entries().size()))

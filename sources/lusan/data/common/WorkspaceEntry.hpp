@@ -50,12 +50,14 @@ public:
 
     /**
      * \brief   One column of the log table, as the workspace remembers it. The order of the
-     *          list is the order of the columns.
+     *          list is the order of the shown columns. The list names every column the table
+     *          had, so a column it does not name came later and takes its default.
      **/
     struct sLogColumn
     {
-        QString key;    //!< The stored name of the column, from LoggingModelBase.
-        int     width;  //!< The width in pixels, zero when the column keeps the default.
+        QString key     { };        //!< The stored name of the column, from LoggingModelBase.
+        int     width   { 0 };      //!< The width in pixels, zero when the column keeps the default.
+        bool    shown   { true };   //!< False if the column is hidden.
     };
 
     using ListLogColumns = QList<WorkspaceEntry::sLogColumn>;

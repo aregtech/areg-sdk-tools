@@ -21,6 +21,7 @@
 
 #include "lusan/common/NELogPalette.hpp"
 #include "lusan/common/NELusanCommon.hpp"
+#include "lusan/model/log/IELogColumn.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
 #include "lusan/model/log/LogViewerFilter.hpp"
 #include "lusan/view/log/LogTableView.hpp"
@@ -101,6 +102,8 @@ void LogTextHighlight::_paintCell(QPainter* painter, const QStyleOptionViewItem&
     _paintPriorityRail(painter, option, index);
     _paintScopeMark(painter, option, index);
     _paintDayChange(painter, option, index);
+    if (_paintColumnCell(painter, option, index))
+        return;
 
     const QStyleOptionViewItem& cell{ option };
     const int foundColumn = static_cast<int>(mFoundPos.colFound);
@@ -150,6 +153,33 @@ void LogTextHighlight::_paintCell(QPainter* painter, const QStyleOptionViewItem&
                                : cell.rect.top() + ((cell.rect.height() - used) / 2.0) + 1.0 };
     layout.draw(painter, QPointF(cell.rect.left() + 2, top));
     painter->restore();
+}
+
+bool LogTextHighlight::_paintColumnCell(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const
+{
+    if (LoggingModelBase::extensionColumnCount() == 0)
+        return false;
+
+    const QModelIndex source{ LoggingModelBase::toLogModelIndex(index) };
+    const LoggingModelBase* model{ qobject_cast<const LoggingModelBase*>(source.model()) };
+    const IELogColumn* column{ model != nullptr ? LoggingModelBase::getExtensionColumn(model->fromIndexToColumn(source.column())) : nullptr };
+    if ((column == nullptr) || (column->paintsCells() == false))
+        return false;
+
+    // The table draws the ground and the selection, the column draws what stands on it.
+    QStyleOptionViewItem ground{ option };
+    initStyleOption(&ground, index);
+    ground.text.clear();
+    ground.icon = QIcon();
+    ground.features &= ~(QStyleOptionViewItem::ViewItemFeature::HasDisplay | QStyleOptionViewItem::ViewItemFeature::HasDecoration);
+    const QStyle* style{ ground.widget != nullptr ? ground.widget->style() : QApplication::style() };
+    style->drawControl(QStyle::ControlElement::CE_ItemViewItem, &ground, painter, ground.widget);
+
+    painter->save();
+    painter->setClipRect(option.rect, Qt::ClipOperation::IntersectClip);
+    column->paintCell(*painter, ground, *model, source.row(), model->getRowId(source.row()));
+    painter->restore();
+    return true;
 }
 
 void LogTextHighlight::_paintRevealed(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const

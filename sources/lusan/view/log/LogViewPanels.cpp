@@ -76,9 +76,7 @@ namespace
     //!< The name the reader sees for a column.
     QString columnName(LoggingModelBase::eColumn column)
     {
-        const int index{ static_cast<int>(column) };
-        const QStringList& names{ LoggingModelBase::getHeaderList() };
-        return ((index >= 0) && (index < names.size())) ? names.at(index) : QString();
+        return LoggingModelBase::getColumnName(column);
     }
 
     //!< Gives the list the height of the rows it holds, so the panel carries no empty box.
@@ -330,9 +328,8 @@ void LogColumnPicker::setColumns(const LogColumnPicker::ListColumns& active)
         }
     }
 
-    for (int i = 0; i < static_cast<int>(LoggingModelBase::eColumn::LogColumnCount); ++i)
+    for (const LoggingModelBase::eColumn column : LoggingModelBase::allColumns())
     {
-        const LoggingModelBase::eColumn column{ static_cast<LoggingModelBase::eColumn>(i) };
         if ((column != LoggingModelBase::eColumn::LogColumnRail) && (active.contains(column) == false))
         {
             _addRow(column, false);

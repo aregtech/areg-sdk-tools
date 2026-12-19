@@ -26,6 +26,7 @@
 #include <QString>
 #include <QStringList>
 
+class IELogColumn;
 class LogViewerBase;
 class LusanApplication;
 class MdiMainWindow;
@@ -131,6 +132,15 @@ public:
      **/
     virtual void populateLogRowMenu(QMenu& /*menu*/, const NELusanExt::sLogRow& /*row*/)
     {
+    }
+
+    /**
+     * \brief   Returns the columns the extension adds to the log tables. Called once, right
+     *          after `initialize` returns true. The columns must live until `shutdown`.
+     **/
+    virtual QList<IELogColumn*> logColumns()
+    {
+        return QList<IELogColumn*>();
     }
 
     /**

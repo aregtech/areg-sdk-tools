@@ -137,6 +137,12 @@ protected:
 //////////////////////////////////////////////////////////////////////////
 private:
     /**
+     * \brief   Passes a press on the cell of an extension column to the column.
+     * \param   pos     The mouse position, in viewport coordinates.
+     **/
+    void _pressColumnCell(const QPoint& pos);
+
+    /**
      * \brief   Finds the lines under the position.
      * \param   pos         The position, in viewport coordinates.
      * \param[out] rowId    The database id of the row.

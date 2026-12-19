@@ -23,6 +23,7 @@
 #include "lusan/model/log/LoggingModelBase.hpp"
 
 #include "lusan/data/log/ScopeNodes.hpp"
+#include "lusan/model/log/IELogColumn.hpp"
 #include "lusan/model/log/LogViewerFilter.hpp"
 #include "lusan/common/NELogPalette.hpp"
 #include "lusan/common/NETimeUnits.hpp"
@@ -30,6 +31,7 @@
 #include "lusan/model/log/ScopeLogViewerFilter.hpp"
 #include "areg/base/DateTime.hpp"
 
+#include <QAbstractProxyModel>
 #include <QBrush>
 #include <QColor>
 #include <QIcon>
@@ -68,9 +70,35 @@ const QList<int>& LoggingModelBase::getHeaderWidths()
     return _widths;
 }
 
-const QList<LoggingModelBase::eColumn>& LoggingModelBase::getDefaultColumns()
+namespace
 {
-    static QList<LoggingModelBase::eColumn>   _columnIds
+    //! The columns of an extension, in the order they were added. The id of a column is
+    //! LogColumnExtensionFirst plus its place in this list.
+    std::vector<IELogColumn*>& _extensionColumns()
+    {
+        static std::vector<IELogColumn*> _columns;
+        return _columns;
+    }
+
+    //! The order a column is placed in. An extension column follows the column it is placed
+    //! after, and two of them following the same column keep the order they were added in.
+    int64_t _orderOf(LoggingModelBase::eColumn column)
+    {
+        constexpr int64_t step{ 1024 };
+        const IELogColumn* added{ LoggingModelBase::getExtensionColumn(column) };
+        if (added == nullptr)
+            return static_cast<int64_t>(column) * step;
+
+        const LoggingModelBase::eColumn after{ added->placedAfter() };
+        const int64_t base{ (after == LoggingModelBase::eColumn::LogColumnRail) || LoggingModelBase::isExtensionColumn(after)
+                          ? -step : static_cast<int64_t>(after) * step };
+        return base + 1 + (static_cast<int64_t>(column) - static_cast<int64_t>(LoggingModelBase::eColumn::LogColumnExtensionFirst));
+    }
+}
+
+QList<LoggingModelBase::eColumn> LoggingModelBase::getDefaultColumns()
+{
+    static const QList<LoggingModelBase::eColumn>   _columnIds
     {
           eColumn::LogColumnRail
         , eColumn::LogColumnSourceId
@@ -80,7 +108,104 @@ const QList<LoggingModelBase::eColumn>& LoggingModelBase::getDefaultColumns()
         , eColumn::LogColumnMessage
     };
 
-    return _columnIds;
+    QList<LoggingModelBase::eColumn> result{ _columnIds };
+    const std::vector<IELogColumn*>& added{ _extensionColumns() };
+    for (int i = 0; i < static_cast<int>(added.size()); ++i)
+    {
+        if (added[i]->isShownByDefault())
+        {
+            const eColumn column{ static_cast<eColumn>(static_cast<int>(eColumn::LogColumnExtensionFirst) + i) };
+            result.insert(LoggingModelBase::placeOfColumn(result, column), column);
+        }
+    }
+
+    return result;
+}
+
+QList<LoggingModelBase::eColumn> LoggingModelBase::allColumns()
+{
+    const int added{ static_cast<int>(_extensionColumns().size()) };
+    QList<LoggingModelBase::eColumn> result;
+    result.reserve(static_cast<int>(eColumn::LogColumnCount) + added);
+    for (int i = 0; i < static_cast<int>(eColumn::LogColumnCount); ++i)
+    {
+        result.append(static_cast<eColumn>(i));
+    }
+
+    for (int i = 0; i < added; ++i)
+    {
+        result.append(static_cast<eColumn>(static_cast<int>(eColumn::LogColumnExtensionFirst) + i));
+    }
+
+    return result;
+}
+
+QString LoggingModelBase::getColumnTitle(LoggingModelBase::eColumn column)
+{
+    const IELogColumn* added{ getExtensionColumn(column) };
+    if (added != nullptr)
+        return added->columnTitle();
+
+    const int index{ static_cast<int>(column) };
+    const QStringList& names{ getHeaderList() };
+    return ((index >= 0) && (index < static_cast<int>(names.size()))) ? names.at(index) : QString();
+}
+
+QString LoggingModelBase::getColumnName(LoggingModelBase::eColumn column)
+{
+    const IELogColumn* added{ getExtensionColumn(column) };
+    return (added != nullptr) ? added->columnName() : getColumnTitle(column);
+}
+
+int LoggingModelBase::getColumnWidth(LoggingModelBase::eColumn column)
+{
+    const IELogColumn* added{ getExtensionColumn(column) };
+    if (added != nullptr)
+        return added->columnWidth();
+
+    const int index{ static_cast<int>(column) };
+    const QList<int>& widths{ getHeaderWidths() };
+    return ((index >= 0) && (index < static_cast<int>(widths.size()))) ? widths.at(index) : 0;
+}
+
+LoggingModelBase::eColumn LoggingModelBase::addExtensionColumn(IELogColumn& column)
+{
+    const QString key{ column.columnKey() };
+    if (key.isEmpty() || (getColumnByKey(key) != eColumn::LogColumnInvalid))
+        return eColumn::LogColumnInvalid;
+
+    std::vector<IELogColumn*>& added{ _extensionColumns() };
+    added.push_back(&column);
+    return static_cast<eColumn>(static_cast<int>(eColumn::LogColumnExtensionFirst) + static_cast<int>(added.size()) - 1);
+}
+
+int LoggingModelBase::extensionColumnCount()
+{
+    return static_cast<int>(_extensionColumns().size());
+}
+
+void LoggingModelBase::clearExtensionColumns()
+{
+    _extensionColumns().clear();
+}
+
+IELogColumn* LoggingModelBase::getExtensionColumn(LoggingModelBase::eColumn column)
+{
+    const int index{ static_cast<int>(column) - static_cast<int>(eColumn::LogColumnExtensionFirst) };
+    const std::vector<IELogColumn*>& added{ _extensionColumns() };
+    return ((index >= 0) && (index < static_cast<int>(added.size()))) ? added[index] : nullptr;
+}
+
+QModelIndex LoggingModelBase::toLogModelIndex(const QModelIndex& index)
+{
+    QModelIndex result{ index };
+    while (result.isValid() && (qobject_cast<const LoggingModelBase*>(result.model()) == nullptr))
+    {
+        const QAbstractProxyModel* proxy{ qobject_cast<const QAbstractProxyModel*>(result.model()) };
+        result = (proxy != nullptr) ? proxy->mapToSource(result) : QModelIndex();
+    }
+
+    return result;
 }
 
 namespace
@@ -111,7 +236,8 @@ QString LoggingModelBase::getColumnKey(LoggingModelBase::eColumn column)
             return QString::fromLatin1(entry.key);
     }
 
-    return QString();
+    const IELogColumn* added{ getExtensionColumn(column) };
+    return (added != nullptr) ? added->columnKey() : QString();
 }
 
 LoggingModelBase::eColumn LoggingModelBase::getColumnByKey(const QString& key)
@@ -120,6 +246,13 @@ LoggingModelBase::eColumn LoggingModelBase::getColumnByKey(const QString& key)
     {
         if (key == QLatin1String(entry.key))
             return entry.column;
+    }
+
+    const std::vector<IELogColumn*>& added{ _extensionColumns() };
+    for (int i = 0; i < static_cast<int>(added.size()); ++i)
+    {
+        if (added[i]->columnKey() == key)
+            return static_cast<eColumn>(static_cast<int>(eColumn::LogColumnExtensionFirst) + i);
     }
 
     return LoggingModelBase::eColumn::LogColumnInvalid;
@@ -140,7 +273,8 @@ QList<LoggingModelBase::eColumn> LoggingModelBase::shapeColumns(const QList<Logg
     for (LoggingModelBase::eColumn column : columns)
     {
         const int index{ static_cast<int>(column) };
-        if ((index < 0) || (index >= static_cast<int>(LoggingModelBase::eColumn::LogColumnCount)))
+        const bool known{ (index >= 0) && (index < static_cast<int>(LoggingModelBase::eColumn::LogColumnCount)) };
+        if ((known == false) && (LoggingModelBase::getExtensionColumn(column) == nullptr))
             continue;
         else if (LoggingModelBase::isPinnedColumn(column) || result.contains(column))
             continue;
@@ -150,6 +284,20 @@ QList<LoggingModelBase::eColumn> LoggingModelBase::shapeColumns(const QList<Logg
 
     result.append(LoggingModelBase::eColumn::LogColumnMessage);
     return (result.size() > 2 ? result : LoggingModelBase::getDefaultColumns());
+}
+
+QList<LoggingModelBase::eColumn> LoggingModelBase::withNewColumns(const QList<LoggingModelBase::eColumn>& shown, const QStringList& named)
+{
+    QList<LoggingModelBase::eColumn> result{ shown };
+    for (const LoggingModelBase::eColumn column : getDefaultColumns())
+    {
+        if ((result.contains(column) == false) && (named.contains(getColumnKey(column)) == false))
+        {
+            result.insert(placeOfColumn(result, column), column);
+        }
+    }
+
+    return result;
 }
 
 int LoggingModelBase::placeOfColumn(const QList<LoggingModelBase::eColumn>& active, LoggingModelBase::eColumn column)
@@ -164,7 +312,7 @@ int LoggingModelBase::placeOfColumn(const QList<LoggingModelBase::eColumn>& acti
         const LoggingModelBase::eColumn shown{ active.at(i) };
         if (LoggingModelBase::isPinnedColumn(shown))
             continue;
-        else if (static_cast<int>(shown) < static_cast<int>(column))
+        else if (_orderOf(shown) < _orderOf(column))
             place = i + 1;
     }
 
@@ -224,9 +372,14 @@ QVariant LoggingModelBase::headerData(int section, Qt::Orientation orientation, 
     
     case Qt::ItemDataRole::SizeHintRole:
     {
-        const QList<int>& widths = getHeaderWidths();
-        eColumn col = mActiveColumns.at(section);
-        return (static_cast<int>(col) < static_cast<int>(widths.size()) ? QVariant(QSize(widths[static_cast<int>(col)], 28)) : QVariant());
+        const int width{ getColumnWidth(mActiveColumns.at(section)) };
+        return (width > 0 ? QVariant(QSize(width, 28)) : QVariant());
+    }
+
+    case Qt::ItemDataRole::ToolTipRole:
+    {
+        const eColumn col{ mActiveColumns.at(section) };
+        return (isExtensionColumn(col) ? QVariant(getColumnName(col)) : QVariant());
     }
     
     default:
@@ -306,6 +459,14 @@ QVariant LoggingModelBase::data(const QModelIndex& index, int role) const
         return QVariant(getRowId(row));
 
     eColumn column = mActiveColumns.at(col);
+    if (isExtensionColumn(column) && (role != Qt::ItemDataRole::UserRole))
+    {
+        const IELogColumn* added{ getExtensionColumn(column) };
+        const QVariant value{ added != nullptr ? added->cellData(*this, row, getRowId(row), role) : QVariant() };
+        if (value.isValid() || (role == Qt::ItemDataRole::DisplayRole) || (role == Qt::ItemDataRole::ToolTipRole) || (role == Qt::ItemDataRole::DecorationRole))
+            return value;
+    }
+
     switch (static_cast<Qt::ItemDataRole>(role))
     {
     case Qt::DisplayRole:
@@ -362,9 +523,7 @@ QString LoggingModelBase::getHeaderName(int colIndex) const
 {
     if ((colIndex >= 0) && (colIndex < mActiveColumns.size()))
     {
-        eColumn col = mActiveColumns.at(colIndex);
-        const QStringList& header = getHeaderList();
-        return header.at(static_cast<int>(col));
+        return getColumnTitle(mActiveColumns.at(colIndex));
     }
     else
     {

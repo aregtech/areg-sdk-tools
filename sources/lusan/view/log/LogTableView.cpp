@@ -18,6 +18,7 @@
  ************************************************************************/
 
 #include "lusan/view/log/LogTableView.hpp"
+#include "lusan/model/log/IELogColumn.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
 
 #include <QHeaderView>
@@ -156,16 +157,46 @@ void LogTableView::paintEvent(QPaintEvent* event)
 void LogTableView::mousePressEvent(QMouseEvent* event)
 {
     QTableView::mousePressEvent(event);
-    if ((event->button() != Qt::MouseButton::LeftButton) || mRowLines.isEmpty())
+    if (event->button() != Qt::MouseButton::LeftButton)
         return;
 
     const QPoint pos{ event->position().toPoint() };
-    uint32_t rowId{ 0u };
-    IELogRowLines::sArea area;
-    IELogRowLines* lines{ _linesAt(pos, rowId, area) };
-    if ((lines != nullptr) && lines->rowLinesPressed(rowId, pos, area))
+    if (mRowLines.isEmpty() == false)
     {
-        viewport()->update(area.rect);
+        uint32_t rowId{ 0u };
+        IELogRowLines::sArea area;
+        IELogRowLines* lines{ _linesAt(pos, rowId, area) };
+        if (lines != nullptr)
+        {
+            if (lines->rowLinesPressed(rowId, pos, area))
+            {
+                viewport()->update(area.rect);
+            }
+
+            return;
+        }
+    }
+
+    _pressColumnCell(pos);
+}
+
+void LogTableView::_pressColumnCell(const QPoint& pos)
+{
+    if (LoggingModelBase::extensionColumnCount() == 0)
+        return;
+
+    const QModelIndex index{ indexAt(pos) };
+    const QModelIndex source{ LoggingModelBase::toLogModelIndex(index) };
+    const LoggingModelBase* model{ qobject_cast<const LoggingModelBase*>(source.model()) };
+    IELogColumn* column{ model != nullptr ? LoggingModelBase::getExtensionColumn(model->fromIndexToColumn(source.column())) : nullptr };
+    if (column == nullptr)
+        return;
+
+    QRect cell{ visualRect(index) };
+    cell.setHeight(cell.height() - shownLinesHeight(index.row()));
+    if (cell.contains(pos) && column->cellPressed(*model, source.row(), model->getRowId(source.row()), pos, cell))
+    {
+        viewport()->update(cell);
     }
 }
 

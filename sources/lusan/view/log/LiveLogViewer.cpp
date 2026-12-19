@@ -348,6 +348,7 @@ void LiveLogViewer::cleanResources()
     Q_ASSERT(mLogModel != nullptr);
     Q_ASSERT(mFilter != nullptr);
 
+    saveLayout();
     setupSignals(false);
     mFollowTimer->stop();
     mSaveTimer->stop();

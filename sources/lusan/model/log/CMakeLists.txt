@@ -15,6 +15,7 @@
 list(APPEND LUSAN_HDR
     ${LUSAN}/model/log/LiveLogsModel.hpp
     ${LUSAN}/model/log/LiveScopesModel.hpp
+    ${LUSAN}/model/log/IELogColumn.hpp
     ${LUSAN}/model/log/LoggingModelBase.hpp
     ${LUSAN}/model/log/LoggingScopesModelBase.hpp
     ${LUSAN}/model/log/LogClockSkew.hpp
