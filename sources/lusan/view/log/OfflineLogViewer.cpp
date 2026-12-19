@@ -95,7 +95,7 @@ void OfflineLogViewer::onWindowClosing(bool isActive)
 
     LogViewerBase::onWindowClosing(isActive);
     setupSignals(false);
-    if (isActive)
+    if (mMainWindow->getNaviOfflineScopes().getLoggingModel() == mLogModel)
     {
         mMainWindow->getNaviOfflineScopes().setLoggingModel(nullptr);
     }

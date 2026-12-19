@@ -1383,7 +1383,7 @@ void MdiMainWindow::checkOpenDocuments()
     for (QMdiSubWindow* window : subWindows)
     {
         MdiChild* child = (window != nullptr) ? qobject_cast<MdiChild*>(window->widget()) : nullptr;
-        if ((child != nullptr) && (child->isClosing() == false) && (child->isLogViewerWindow() == false) && (child->currentFile().isEmpty() == false))
+        if ((child != nullptr) && (child->isClosing() == false) && (child->isAnyLogViewerWindow() == false) && (child->currentFile().isEmpty() == false))
         {
             affected.append(QPointer<MdiChild>(child));
         }
@@ -1429,7 +1429,7 @@ void MdiMainWindow::refreshDocumentWatch()
     for (QMdiSubWindow* window : subWindows)
     {
         MdiChild* child = (window != nullptr) ? qobject_cast<MdiChild*>(window->widget()) : nullptr;
-        if ((child == nullptr) || child->isClosing() || child->isLogViewerWindow() || child->currentFile().isEmpty())
+        if ((child == nullptr) || child->isClosing() || child->isAnyLogViewerWindow() || child->currentFile().isEmpty())
             continue;
 
         // The file and every folder up to the workspace root, so a renamed or deleted folder is seen.
@@ -1520,6 +1520,7 @@ void MdiMainWindow::onSubWindowActivated(QMdiSubWindow* mdiSubWindow)
 
     _updateSchemaIndicator(mdiActive);
     syncDesignWidgets();
+    emit signalMdiWindowActivated(mdiActive);
 }
 
 void MdiMainWindow::onWarmupServiceInterface()
@@ -2247,6 +2248,11 @@ void MdiMainWindow::_createDockWindows()
     mOutputDockWidget->setWidget(&mOutputDock, ads::CDockWidget::ForceNoScrollArea);
     mOutputDockWidget->setMinimumSizeHintMode(ads::CDockWidget::MinimumSizeHintFromContentMinimumSize);
     mDockManager->addDockWidget(ads::BottomDockWidgetArea, mOutputDockWidget);
+
+    for (const NELusanExt::sOutputPage& page : LusanExtensions::outputPages(mOutputDock, *this))
+    {
+        mOutputDock.getTabWidget().addTab(page.page, page.title);
+    }
 
     // A dock dragged out and back keeps its floating size, which is far bigger than the strip
     // it came from; both docks are clamped back to a usable extent on re-docking.

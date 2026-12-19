@@ -364,6 +364,12 @@ signals:
     void signalMdiWindowCreated(MdiChild* child);
 
     /**
+     * \brief   The signal triggered when another MDI child window becomes the active one.
+     * \param   child   The active MDI child window, or nullptr if no window is active.
+     **/
+    void signalMdiWindowActivated(MdiChild* child);
+
+    /**
      * \brief   The signal triggered when the options dialog is opened.
      **/
     void signalOptionsOpening();

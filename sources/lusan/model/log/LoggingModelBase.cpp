@@ -27,6 +27,7 @@
 #include "lusan/model/log/LogViewerFilter.hpp"
 #include "lusan/common/NELogPalette.hpp"
 #include "lusan/common/NETimeUnits.hpp"
+#include "lusan/ext/LusanExtensions.hpp"
 #include "lusan/model/log/LogIconFactory.hpp"
 #include "lusan/model/log/ScopeLogViewerFilter.hpp"
 #include "areg/base/DateTime.hpp"
@@ -34,6 +35,7 @@
 #include <QAbstractProxyModel>
 #include <QBrush>
 #include <QColor>
+#include <QDateTime>
 #include <QIcon>
 #include <QSize>
 
@@ -457,6 +459,11 @@ QVariant LoggingModelBase::data(const QModelIndex& index, int role) const
         return QVariant(isDayChange(row));
     else if (role == LoggingModelBase::RowIdRole)
         return QVariant(getRowId(row));
+    else if (role == LoggingModelBase::MarkerRole)
+    {
+        const std::vector<LogMarker>* markers{ getMarkers(getRowId(row)) };
+        return (markers != nullptr ? QVariant(static_cast<int>(getMarkerLevel(*markers))) : QVariant());
+    }
 
     eColumn column = mActiveColumns.at(col);
     if (isExtensionColumn(column) && (role != Qt::ItemDataRole::UserRole))
@@ -486,6 +493,13 @@ QVariant LoggingModelBase::data(const QModelIndex& index, int role) const
 
         
     case Qt::ToolTipRole:
+        if ((column == eColumn::LogColumnRail) && (mMarkers.isEmpty() == false))
+        {
+            const QString markers{ getMarkersText(getRowId(row)) };
+            if (markers.isEmpty() == false)
+                return getTooltipData(logMessage, column) + QStringLiteral("\n\n") + markers;
+        }
+
         return getTooltipData(logMessage, column);
 
     case Qt::TextAlignmentRole:
@@ -497,6 +511,99 @@ QVariant LoggingModelBase::data(const QModelIndex& index, int role) const
     default:
         return QVariant();
     }
+}
+
+void LoggingModelBase::readMarkers()
+{
+    mMarkers.clear();
+    if (LusanExtensions::showsLogMarkers())
+        return;
+
+    std::vector<LogMarker> markers;
+    mDatabase.read_markers(markers);
+    for (LogMarker& marker : markers)
+    {
+        if (areg::ext::LogSqliteDatabase::is_marker_level(marker.level))
+        {
+            mMarkers[marker.masterId].push_back(std::move(marker));
+        }
+    }
+}
+
+int LoggingModelBase::findRowOfId(uint32_t rowId) const
+{
+    if (rowId == 0u)
+        return -1;
+
+    const auto pos{ std::find(mRowIds.begin(), mRowIds.end(), rowId) };
+    return (pos != mRowIds.end() ? static_cast<int>(std::distance(mRowIds.begin(), pos)) : -1);
+}
+
+const std::vector<LoggingModelBase::LogMarker>* LoggingModelBase::getMarkers(uint32_t rowId) const
+{
+    const auto pos{ mMarkers.constFind(rowId) };
+    return (pos != mMarkers.constEnd() ? &pos.value() : nullptr);
+}
+
+QString LoggingModelBase::getMarkersText(uint32_t rowId) const
+{
+    const std::vector<LogMarker>* markers{ getMarkers(rowId) };
+    if (markers == nullptr)
+        return QString();
+
+    const QString separator{ QStringLiteral(" ") + QChar(0x00B7) + QStringLiteral(" ") };
+    QStringList blocks;
+    for (const LogMarker& marker : *markers)
+    {
+        QStringList head{ QString(QChar(0x2691)) + QChar(' ') + getMarkerName(marker.level) };
+        if (marker.author.is_empty() == false)
+        {
+            head.append(QString::fromUtf8(marker.author.as_string()));
+        }
+
+        head.append(QDateTime::fromMSecsSinceEpoch(static_cast<qint64>(marker.timeSet / 1000)).toString(QStringLiteral("yyyy-MM-dd HH:mm")));
+        if (marker.editor.is_empty() == false)
+        {
+            head.append(tr("edited by %1").arg(QString::fromUtf8(marker.editor.as_string())));
+        }
+
+        QString block{ head.join(separator) };
+        if (marker.note.is_empty() == false)
+        {
+            block += QChar('\n') + QString::fromUtf8(marker.note.as_string());
+        }
+
+        blocks.append(block);
+    }
+
+    return blocks.join(QStringLiteral("\n\n"));
+}
+
+QString LoggingModelBase::getMarkerName(areg::LogPriority level)
+{
+    switch (level)
+    {
+    case areg::LogPriority::PrioMarkerError:
+        return tr("Error");
+    case areg::LogPriority::PrioMarkerWarning:
+        return tr("Warning");
+    case areg::LogPriority::PrioMarkerInfo:
+        return tr("Info");
+    default:
+        return tr("Bookmark");
+    }
+}
+
+areg::LogPriority LoggingModelBase::getMarkerLevel(const std::vector<LogMarker>& markers)
+{
+    constexpr areg::LogPriority order[]{ areg::LogPriority::PrioMarkerError, areg::LogPriority::PrioMarkerWarning, areg::LogPriority::PrioMarkerInfo };
+    for (const areg::LogPriority level : order)
+    {
+        if (std::any_of(markers.begin(), markers.end(), [level](const LogMarker& marker) { return marker.level == level; }))
+            return level;
+    }
+
+    return areg::LogPriority::PrioMarker;
 }
 
 QString LoggingModelBase::getCellData(const areg::LogEntry* logMessage, eColumn column) const

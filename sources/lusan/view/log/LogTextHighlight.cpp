@@ -30,6 +30,7 @@
 
 #include <QApplication>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPalette>
 #include <QFontMetrics>
 #include <QTextLayout>
@@ -100,7 +101,11 @@ void LogTextHighlight::_paintCell(QPainter* painter, const QStyleOptionViewItem&
     _paintAnalyzed(painter, option, index);
     _paintRevealed(painter, option, index);
     _paintPriorityRail(painter, option, index);
-    _paintScopeMark(painter, option, index);
+    if (_paintMarkerFlag(painter, option, index) == false)
+    {
+        _paintScopeMark(painter, option, index);
+    }
+
     _paintDayChange(painter, option, index);
     if (_paintColumnCell(painter, option, index))
         return;
@@ -265,6 +270,40 @@ void LogTextHighlight::_paintScopeMark(QPainter* painter, const QStyleOptionView
     painter->save();
     (enters ? mMarkEnter : mMarkExit).paint(painter, box);
     painter->restore();
+}
+
+bool LogTextHighlight::_paintMarkerFlag(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const
+{
+    if (index.column() != 0)
+        return false;
+
+    const QVariant level{ index.data(LoggingModelBase::MarkerRole) };
+    if (level.isValid() == false)
+        return false;
+
+    const int side{ qMin(LogTextHighlight::MarkSide, option.rect.height() - 2) };
+    if (side <= 0)
+        return false;
+
+    const QRectF box( option.rect.left() + LogTextHighlight::MarkLeft
+                    , option.rect.top() + ((option.rect.height() - side) / 2)
+                    , side
+                    , side);
+    const QColor color{ NELogPalette::markerColor(static_cast<areg::LogPriority>(level.toInt())) };
+
+    // A pole on the left and a pennant that takes the upper part of the box.
+    QPainterPath pennant;
+    pennant.moveTo(box.left() + 1.5, box.top());
+    pennant.lineTo(box.right(), box.top() + side * 0.3);
+    pennant.lineTo(box.left() + 1.5, box.top() + side * 0.6);
+    pennant.closeSubpath();
+
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing, true);
+    painter->fillRect(QRectF(box.left(), box.top(), 1.5, side), color);
+    painter->fillPath(pennant, color);
+    painter->restore();
+    return true;
 }
 
 void LogTextHighlight::_paintPriorityRail(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const

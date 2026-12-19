@@ -24,6 +24,8 @@
  *                    the place the anchor names.
  *                 4. The title, the style sheet and the settings dialog take what the
  *                    extension supplies, and a page of the extension can refuse OK.
+ *                 5. The pages of an extension are the last tabs of the Output Window and
+ *                    live as long as the main window, which tells when a window becomes active.
  *
  *  Usage: lusan_extension_tests
  *
@@ -36,6 +38,7 @@
 #include "lusan/ext/LusanExtensions.hpp"
 #include "lusan/view/common/MdiMainWindow.hpp"
 #include "lusan/view/common/OptionPageBase.hpp"
+#include "lusan/view/common/OutputDock.hpp"
 #include "lusan/view/common/ProjectSettings.hpp"
 #include "lusan/view/log/LiveLogViewer.hpp"
 #include "lusan/view/log/LogViewerBase.hpp"
@@ -59,13 +62,17 @@
 #include <QFile>
 #include <QLabel>
 #include <QListView>
+#include <QMdiArea>
+#include <QMdiSubWindow>
 #include <QMenu>
 #include <QMenuBar>
+#include <QPointer>
 #include <QPushButton>
 #include <QSettings>
 #include <QStackedWidget>
 #include <QStandardPaths>
 #include <QStatusBar>
+#include <QTabWidget>
 #include <QTableView>
 #include <QTemporaryDir>
 #include <QToolBar>
@@ -228,6 +235,17 @@ namespace
             return QList<NELusanExt::sOptionPage>{ NELusanExt::sOptionPage{ QStringLiteral("Extension Page"), page } };
         }
 
+        QList<NELusanExt::sOutputPage> outputPages(OutputDock& dock, MdiMainWindow& /*mainWindow*/) override
+        {
+            ++outputCalls;
+            if (addEntries == false)
+                return QList<NELusanExt::sOutputPage>();
+
+            outputPage = new QLabel(QStringLiteral("output"), &dock);
+            return QList<NELusanExt::sOutputPage>{ NELusanExt::sOutputPage{ QStringLiteral("Extension Output"), outputPage }
+                                                 , NELusanExt::sOutputPage{ QStringLiteral("No Page"), nullptr } };
+        }
+
         QString themeOverlay(OptionsManager::eAppTheme /*theme*/) const override
         {
             return overlay;
@@ -277,6 +295,8 @@ namespace
         QString     restored;
         QString     restoredGroup;
         TestPage*   page{ nullptr };
+        int         outputCalls{ 0 };
+        QPointer<QWidget> outputPage;
         QList<LogViewerBase*> attached;
         QList<NELusanExt::sLogRow> rows;
 
@@ -344,6 +364,19 @@ namespace
             {
                 result += (action->text() == text) ? 1 : 0;
             }
+        }
+
+        return result;
+    }
+
+    //!< The texts of the tabs of the Output Window, in their order.
+    QStringList outputTabs(MdiMainWindow& window)
+    {
+        QStringList result;
+        OutputDock* dock{ window.findChild<OutputDock*>() };
+        for (int i = 0; (dock != nullptr) && (i < dock->getTabWidget().count()); ++i)
+        {
+            result.append(dock->getTabWidget().tabText(i));
         }
 
         return result;
@@ -537,10 +570,13 @@ namespace
 
         NEAppThemes::applyTheme(OptionsManager::eAppTheme::ModernLight);
         sSurfaceCounts plain;
+        QStringList plainTabs;
         {
             MdiMainWindow window;
             QApplication::processEvents();
             plain = countSurfaces(window);
+            plainTabs = outputTabs(window);
+            check(plainTabs.size() >= 2, "the Output Window has the tabs of the application");
             check(window.windowTitle() == QStringLiteral("Lusan"), "without an extension the title is the application name");
             check(window.statusBar()->findChild<QLabel*>(QStringLiteral("extStatus")) == nullptr, "without an extension the status bar is unchanged");
         }
@@ -568,6 +604,11 @@ namespace
             check(counts.barEdit == plain.barEdit + 1, "the Edit toolbar carries one anchor");
             check(counts.barView == plain.barView + 1, "the View toolbar carries one anchor");
             check(counts.status  == plain.status  + 1, "the status bar carries one anchor");
+
+            check(ext.outputCalls == 1, "the extension is asked once for its Output Window pages");
+            check(outputTabs(window) == plainTabs + QStringList{ QStringLiteral("Extension Output") }, "the page of the extension is the last tab of the Output Window, and a page that is null is left out");
+            OutputDock* dock{ window.findChild<OutputDock*>() };
+            check((dock != nullptr) && (ext.outputPage != nullptr) && (dock->getTabWidget().indexOf(ext.outputPage) == dock->getTabWidget().count() - 1), "the last tab shows the page of the extension");
 
             QMenu* file{ topMenu(window, QStringLiteral("&File")) };
             const int fileOpen{ indexOf(file, anchorText(NELusanExt::eAnchor::FileOpen)) };
@@ -644,6 +685,11 @@ namespace
                 check(writeLogFile(archive), "the test log file is written");
             }
 
+            QList<MdiChild*> activated;
+            QObject::connect(&window, &MdiMainWindow::signalMdiWindowActivated, &window, [&activated](MdiChild* child) { activated.append(child); });
+            window.show();
+            QApplication::processEvents();
+
             check(ext.attached.isEmpty(), "no log window is attached before one is opened");
             check(window.openFile(archive), "the log file opens in a window");
             check((ext.attached.size() == 1) && (qobject_cast<OfflineLogViewer*>(ext.attached.value(0)) != nullptr), "the offline log window is attached once");
@@ -653,6 +699,16 @@ namespace
             check(ext.attached.size() == 2, "the live log window that exists is not attached again");
 
             OfflineLogViewer* offline{ qobject_cast<OfflineLogViewer*>(ext.attached.value(0)) };
+            check(activated.contains(offline) && (activated.value(activated.size() - 1) == window.getLiveLogViewer()), "the main window tells which window became active, the last opened one at last");
+            QMdiArea* area{ window.findChild<QMdiArea*>() };
+            QMdiSubWindow* offlineFrame{ (offline != nullptr) && (area != nullptr) ? qobject_cast<QMdiSubWindow*>(offline->parentWidget()) : nullptr };
+            check(offlineFrame != nullptr, "the offline log window has its frame in the window area");
+            if (offlineFrame != nullptr)
+            {
+                activated.clear();
+                area->setActiveSubWindow(offlineFrame);
+                check(activated == QList<MdiChild*>{ offline }, "the window chosen again is told once as the active one");
+            }
             QTableView* table{ offline != nullptr ? offline->getLoggingTable() : nullptr };
             LusanTest::waitFor([table]() { return (table != nullptr) && (table->model()->rowCount() > 0); }, 30000);
             check((table != nullptr) && (table->model()->rowCount() > 0), "the log file shows its log");
@@ -677,7 +733,23 @@ namespace
                 expected.insert(wrap - 1, QStringLiteral("|"));
                 check(with == expected, "the entries of an extension stand in their own section before the view entries, and adding none leaves the menu as it is");
             }
+
+            if (area != nullptr)
+            {
+                activated.clear();
+                for (MdiChild* child : ext.attached)
+                {
+                    child->setModified(false);
+                }
+
+                area->closeAllSubWindows();
+                QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+                QApplication::processEvents();
+                check(area->subWindowList().isEmpty() && (activated.isEmpty() == false) && (activated.value(activated.size() - 1) == nullptr), "with every window closed the main window tells that none is active");
+            }
         }
+
+        check(ext.outputPage.isNull(), "the page of the extension is deleted with its main window");
 
         LusanExtensions::shutdown();
         LusanExtensions::unregisterExtension(ext);

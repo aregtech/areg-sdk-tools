@@ -89,6 +89,11 @@ public:
     inline bool hasRowLines() const;
 
     /**
+     * \brief   Returns the added lines, in the order they were added.
+     **/
+    inline const QList<IELogRowLines*>& rowLines() const;
+
+    /**
      * \brief   Sets the column whose left edge the lines align their text to.
      * \param   logical     The logical index of the column, or -1 for the left edge of the table.
      **/
@@ -180,6 +185,11 @@ private:
 inline bool LogTableView::hasRowLines() const
 {
     return (mRowLines.isEmpty() == false);
+}
+
+inline const QList<IELogRowLines*>& LogTableView::rowLines() const
+{
+    return mRowLines;
 }
 
 #endif  // LUSAN_VIEW_LOG_LOGTABLEVIEW_HPP

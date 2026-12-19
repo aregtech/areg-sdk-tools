@@ -37,6 +37,8 @@ namespace
 {
     constexpr int   MarkHeight  { 2 };      //!< The height of one mark, so a single row stays visible.
     constexpr qreal ProblemPart { 0.55 };   //!< The share of the width the severity marks take.
+    constexpr qreal LanePart    { 0.40 };   //!< The share of the severity marks when the row marks have a lane.
+    constexpr qreal MarkPart    { 0.70 };   //!< Where the lane of the row marks ends.
 }
 
 LogHitMap::LogHitMap(QTableView* table)
@@ -49,6 +51,9 @@ LogHitMap::LogHitMap(QTableView* table)
     , mLines    ( )
     , mHits     ( )
     , mCurrent  (-1)
+    , mRowMarks ( )
+    , mMarkColors( )
+    , mMarkWeight( )
 {
     setAttribute(Qt::WidgetAttribute::WA_TransparentForMouseEvents);
     setAttribute(Qt::WidgetAttribute::WA_NoSystemBackground);
@@ -99,6 +104,16 @@ void LogHitMap::clearHits(void)
 
     mHits.clear();
     mCurrent = -1;
+    _build();
+    update();
+}
+
+void LogHitMap::setRowMarks(const LogHitMap::RowMarks& marks)
+{
+    if (marks.isEmpty() && mRowMarks.isEmpty())
+        return;
+
+    mRowMarks = marks;
     _build();
     update();
 }
@@ -157,6 +172,16 @@ void LogHitMap::_build(void)
     mLines.fill(static_cast<uint8_t>(LogHitMap::eMark::MarkNone), lines > 0 ? lines : 0);
 #endif  // QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
 
+    mMarkColors.clear();
+    mMarkWeight.clear();
+    if (mRowMarks.isEmpty() == false)
+    {
+        mMarkColors.resize(lines > 0 ? lines : 0);
+        mMarkColors.fill(0u);
+        mMarkWeight.resize(mMarkColors.size());
+        mMarkWeight.fill(0);
+    }
+
     if ((lines <= 0) || (mModel == nullptr) || (mFilter == nullptr))
         return;
 
@@ -169,6 +194,17 @@ void LogHitMap::_build(void)
     for (int row = 0; row < shown; ++row)
     {
         const QModelIndex source{ mFilter->mapToSource(mFilter->index(row, 0)) };
+        if (mRowMarks.isEmpty() == false)
+        {
+            const auto pos{ mRowMarks.constFind(mModel->getRowId(source.row())) };
+            const int line{ (row * lines) / shown };
+            if ((pos != mRowMarks.constEnd()) && ((mMarkColors[line] == 0u) || (pos->weight > mMarkWeight[line])))
+            {
+                mMarkColors[line] = pos->color.rgba();
+                mMarkWeight[line] = pos->weight;
+            }
+        }
+
         const areg::LogEntry* entry{ mModel->getLogData(source.row()) };
         if (LoggingModelBase::isProblemEntry(entry) == false)
             continue;
@@ -212,13 +248,20 @@ void LogHitMap::paintEvent(QPaintEvent* /*event*/)
 
     QPainter painter(this);
     const int   full   { width() };
-    const int   partial{ static_cast<int>(full * ProblemPart) };
+    const bool  lane   { mMarkColors.isEmpty() == false };
+    const int   partial{ static_cast<int>(full * (lane ? LanePart : ProblemPart)) };
+    const int   marked { lane ? static_cast<int>(full * MarkPart) : partial };
     const QColor error { NELogPalette::railColor(NELogPalette::eLogColorRole::RoleError) };
     const QColor warn  { NELogPalette::railColor(NELogPalette::eLogColorRole::RoleWarning) };
     const QColor hit   { palette().color(QPalette::ColorRole::Highlight) };
 
     for (int line = 0; line < mLines.size(); ++line)
     {
+        if (lane && (mMarkColors[line] != 0u))
+        {
+            painter.fillRect(partial, line, marked - partial, MarkHeight, QColor::fromRgba(mMarkColors[line]));
+        }
+
         const uint8_t mark{ mLines[line] };
         if (mark == LogHitMap::eMark::MarkNone)
             continue;
@@ -240,7 +283,7 @@ void LogHitMap::paintEvent(QPaintEvent* /*event*/)
         }
         else if ((mark & LogHitMap::eMark::MarkHit) != 0)
         {
-            painter.fillRect(partial, line, full - partial, MarkHeight, hit);
+            painter.fillRect(marked, line, full - marked, MarkHeight, hit);
         }
     }
 }

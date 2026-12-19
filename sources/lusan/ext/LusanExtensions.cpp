@@ -206,6 +206,33 @@ QList<NELusanExt::sOptionPage> LusanExtensions::optionPages(QDialog& dialog)
     return result;
 }
 
+bool LusanExtensions::showsLogMarkers()
+{
+    bool result{ false };
+    _forEachActive([&](IELusanExtension& extension) {
+        result = result || extension.showsLogMarkers();
+    });
+
+    return result;
+}
+
+QList<NELusanExt::sOutputPage> LusanExtensions::outputPages(OutputDock& dock, MdiMainWindow& mainWindow)
+{
+    QList<NELusanExt::sOutputPage> result;
+    _forEachActive([&](IELusanExtension& extension) {
+        const QList<NELusanExt::sOutputPage> pages{ extension.outputPages(dock, mainWindow) };
+        for (const NELusanExt::sOutputPage& entry : pages)
+        {
+            if (entry.page != nullptr)
+            {
+                result.append(entry);
+            }
+        }
+    });
+
+    return result;
+}
+
 QString LusanExtensions::themeOverlay(OptionsManager::eAppTheme theme)
 {
     QString result;

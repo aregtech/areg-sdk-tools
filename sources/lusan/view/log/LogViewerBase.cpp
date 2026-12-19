@@ -27,6 +27,7 @@
 #include "lusan/view/log/LogFilterChips.hpp"
 #include "lusan/view/log/LogHeaderItem.hpp"
 #include "lusan/view/log/LogHitMap.hpp"
+#include "lusan/model/log/IELogRowCondition.hpp"
 #include "lusan/view/common/NaviLogScopeBase.hpp"
 #include "lusan/view/log/LogSessionBar.hpp"
 #include "lusan/view/log/LogTableHeader.hpp"
@@ -61,6 +62,7 @@
 #include <QTableView>
 #include <QTimer>
 #include <QToolButton>
+#include <QUndoStack>
 
 #include <algorithm>
 
@@ -108,6 +110,7 @@ LogViewerBase::LogViewerBase(MdiChild::eMdiWindow windowType, LoggingModelBase* 
     , mCountTimer(nullptr)
     , mEmptyState(nullptr)
     , mHitMap   (nullptr)
+    , mUndoStack( )
     , mPickColumns(nullptr)
     , mPickFilters(nullptr)
     , mSkew     ( )
@@ -288,6 +291,10 @@ void LogViewerBase::setupWidgets()
     _updateHighlightColumn();
     _restoreLayout();
 
+    connect(mFilter, &LogViewerFilter::signalRowConditionsChanged, this, [this]() {
+                _updateChips();
+                _updateCounters();
+            });
     connect(mFilter, &QAbstractItemModel::columnsInserted, this
             , [this](const QModelIndex&, int, int) {
                 _updateHighlightColumn();
@@ -553,6 +560,17 @@ void LogViewerBase::_updateChips()
         chips.append(chip);
     }
 
+    const QList<IELogRowCondition*>& conditions{ mFilter->rowConditions() };
+    for (int i = 0; i < conditions.size(); ++i)
+    {
+        LogFilterChips::sChip chip;
+        chip.kind   = LogFilterChips::eChipKind::ChipCondition;
+        chip.column = i;
+        chip.label  = conditions.at(i)->conditionLabel();
+        chip.hint   = conditions.at(i)->conditionHint();
+        chips.append(chip);
+    }
+
     if (mLogModel->hasRefusedScopes())
     {
         LogFilterChips::sChip chip;
@@ -579,6 +597,14 @@ void LogViewerBase::_dropChip(const LogFilterChips::sChip& chip)
     else if (chip.kind == LogFilterChips::eChipKind::ChipPriority)
     {
         mSessionBar->resetPriorityFilter();
+    }
+    else if (chip.kind == LogFilterChips::eChipKind::ChipCondition)
+    {
+        IELogRowCondition* condition{ mFilter->rowConditions().value(chip.column, nullptr) };
+        if (condition != nullptr)
+        {
+            mFilter->removeRowCondition(*condition);
+        }
     }
     else if (chip.kind == LogFilterChips::eChipKind::ChipColumn)
     {
@@ -612,6 +638,7 @@ void LogViewerBase::clearEveryFilter()
 {
     resetFilters();
     mFilter->clearIsolation();
+    mFilter->clearRowConditions();
     mIsolationText.clear();
     mSessionBar->resetPriorityFilter();
     if (mLogModel->hasRefusedScopes())
@@ -1075,6 +1102,11 @@ QString LogViewerBase::_filterSummary() const
         }
     }
 
+    for (const IELogRowCondition* condition : mFilter->rowConditions())
+    {
+        names.append(condition->conditionLabel());
+    }
+
     if (mLogModel->hasRefusedScopes())
     {
         names.append(tr("hidden scopes"));
@@ -1198,6 +1230,71 @@ void LogViewerBase::selectSourceElement(const QModelIndex & index)
                                    , tr("Drop the filters"));
         }
     }
+}
+
+bool LogViewerBase::showLogRow(uint32_t rowId)
+{
+    const int row{ mLogModel != nullptr ? mLogModel->findRowOfId(rowId) : -1 };
+    if (row < 0)
+        return false;
+
+    selectSourceElement(mLogModel->index(row, 0));
+    return true;
+}
+
+void LogViewerBase::setRowMarks(const LogHitMap::RowMarks& marks)
+{
+    if (mHitMap != nullptr)
+    {
+        mHitMap->setRowMarks(marks);
+    }
+}
+
+void LogViewerBase::setUndoStack(QUndoStack* stack)
+{
+    if (mUndoStack == stack)
+        return;
+
+    if (mUndoStack != nullptr)
+    {
+        disconnect(mUndoStack, nullptr, this, nullptr);
+    }
+
+    mUndoStack = stack;
+    if (stack != nullptr)
+    {
+        connect(stack, &QUndoStack::canUndoChanged, this, &MdiChild::signalCanUndoChanged);
+        connect(stack, &QUndoStack::canRedoChanged, this, &MdiChild::signalCanRedoChanged);
+    }
+
+    emit signalCanUndoChanged(canUndo());
+    emit signalCanRedoChanged(canRedo());
+}
+
+void LogViewerBase::undo()
+{
+    if (mUndoStack != nullptr)
+    {
+        mUndoStack->undo();
+    }
+}
+
+void LogViewerBase::redo()
+{
+    if (mUndoStack != nullptr)
+    {
+        mUndoStack->redo();
+    }
+}
+
+bool LogViewerBase::canUndo() const
+{
+    return (mUndoStack != nullptr) && mUndoStack->canUndo();
+}
+
+bool LogViewerBase::canRedo() const
+{
+    return (mUndoStack != nullptr) && mUndoStack->canRedo();
 }
 
 void LogViewerBase::resetColumnOrder()
@@ -1652,18 +1749,7 @@ void LogViewerBase::analyzeSelection(void)
     if ((mMainWindow == nullptr) || (mFilter == nullptr) || (mLogModel == nullptr))
         return;
 
-    const QList<int> rows{ _selectedRows() };
-    QList<int> sourceRows;
-    sourceRows.reserve(rows.size());
-    for (int row : rows)
-    {
-        const QModelIndex source{ mFilter->mapToSource(mFilter->index(row, 0, QModelIndex())) };
-        if (source.isValid())
-        {
-            sourceRows.append(source.row());
-        }
-    }
-
+    const QList<int> sourceRows{ _selectedSourceRows() };
     if (sourceRows.isEmpty())
         return;
 
@@ -1702,11 +1788,33 @@ QList<int> LogViewerBase::_selectedRows(void) const
     return result;
 }
 
-QString LogViewerBase::_rowsToText(const QList<int>& rows, bool fullLayout) const
+QList<int> LogViewerBase::_selectedSourceRows(void) const
+{
+    QList<int> result;
+    if (mFilter == nullptr)
+        return result;
+
+    const QList<int> rows{ _selectedRows() };
+    result.reserve(rows.size());
+    for (int row : rows)
+    {
+        const QModelIndex source{ mFilter->mapToSource(mFilter->index(row, 0, QModelIndex())) };
+        if (source.isValid())
+        {
+            result.append(source.row());
+        }
+    }
+
+    return result;
+}
+
+QString LogViewerBase::rowsText(const QList<int>& rows, bool fullLayout, bool rowLines /*= true*/) const
 {
     if ((mLogModel == nullptr) || rows.isEmpty())
         return QString();
 
+    const QList<IELogRowLines*> noLines;
+    const QList<IELogRowLines*>& extras{ rowLines && (mLogTable != nullptr) ? mLogTable->rowLines() : noLines };
     QStringList lines;
     lines.reserve(rows.size());
 
@@ -1716,66 +1824,67 @@ QString LogViewerBase::_rowsToText(const QList<int>& rows, bool fullLayout) cons
         if (entry == nullptr)
             continue;
 
-        const QString message{ QString::fromUtf8(entry->logMessage) };
-        if (fullLayout == false)
+        lines.append(fullLayout ? _rowLayout(*entry) : QString::fromUtf8(entry->logMessage));
+        for (const IELogRowLines* extra : extras)
         {
-            lines.append(message);
-            continue;
-        }
-
-        // The layout the target writes into its own log file, see areg.init, with the two
-        // fields the framework's own lines drop: the scope name on a message row, and the
-        // elapsed time on an exit row.
-        //   message  %d: [ %a.%x.%t.%z.%p >>> ] %m
-        //   enter    %d: [ %a.%x.%t.%z: Enter -->]
-        //   exit     %d: [ %a.%x.%t.%z: Exit <-- ] (elapsed)
-        const bool enters{ entry->logMsgType == areg::LogMessageType::ScopeEnter };
-        const bool leaves{ entry->logMsgType == areg::LogMessageType::ScopeExit  };
-
-        QString scope{ mLogModel->getScopeName(entry->logCookie, entry->logScopeId) };
-        if (scope.isEmpty())
-        {
-            // An enter or exit row carries the scope name as its message, so it names itself
-            // even when the target never announced its scopes.
-            scope = (enters || leaves) ? message : QString("scope %1").arg(entry->logScopeId);
-        }
-
-        const QString stamp{ QString::fromStdString(areg::DateTime(entry->logTimestamp).format_time().data()) };
-        const QString head { QString("%1: [ %2.%3.%4.%5")
-                                .arg(stamp)
-                                .arg(static_cast<quint64>(entry->logCookie))
-                                .arg(QString::fromUtf8(entry->logModule))
-                                .arg(static_cast<quint64>(entry->logThreadId))
-                                .arg(scope) };
-
-        if (enters)
-        {
-            lines.append(head + ": Enter -->]");
-        }
-        else if (leaves)
-        {
-            lines.append(head + QString(": Exit <-- ] (%1 ms)")
-                                    .arg(static_cast<double>(entry->logDuration) / 1000.0, 0, 'f', 3));
-        }
-        else
-        {
-            const QString prio{ QString::fromStdString(areg::priority_to_string(entry->logMessagePrio).data()) };
-            QString tail{ message };
-            if (areg::is_log_message_cut(*entry))
+            for (const QString& line : extra->rowLinesText(mLogModel->getRowId(row)))
             {
-                tail += QString(" [message cut, %1 characters original]").arg(entry->logMessageLen);
+                lines.append(QStringLiteral("    ") + line);
             }
-
-            lines.append(head + "." + prio + " >>> ] " + tail);
         }
     }
 
     return lines.join(QChar('\n'));
 }
 
+QString LogViewerBase::_rowLayout(const areg::LogEntry& entry) const
+{
+    const QString message{ QString::fromUtf8(entry.logMessage) };
+
+    // The layout the target writes into its own log file, see areg.init, with the two
+    // fields the framework's own lines drop: the scope name on a message row, and the
+    // elapsed time on an exit row.
+    //   message  %d: [ %a.%x.%t.%z.%p >>> ] %m
+    //   enter    %d: [ %a.%x.%t.%z: Enter -->]
+    //   exit     %d: [ %a.%x.%t.%z: Exit <-- ] (elapsed)
+    const bool enters{ entry.logMsgType == areg::LogMessageType::ScopeEnter };
+    const bool leaves{ entry.logMsgType == areg::LogMessageType::ScopeExit  };
+
+    QString scope{ mLogModel->getScopeName(entry.logCookie, entry.logScopeId) };
+    if (scope.isEmpty())
+    {
+        // An enter or exit row carries the scope name as its message, so it names itself
+        // even when the target never announced its scopes.
+        scope = (enters || leaves) ? message : QString("scope %1").arg(entry.logScopeId);
+    }
+
+    const QString stamp{ QString::fromStdString(areg::DateTime(entry.logTimestamp).format_time().data()) };
+    const QString head { QString("%1: [ %2.%3.%4.%5")
+                            .arg(stamp)
+                            .arg(static_cast<quint64>(entry.logCookie))
+                            .arg(QString::fromUtf8(entry.logModule))
+                            .arg(static_cast<quint64>(entry.logThreadId))
+                            .arg(scope) };
+
+    if (enters)
+        return head + ": Enter -->]";
+
+    if (leaves)
+        return head + QString(": Exit <-- ] (%1 ms)").arg(static_cast<double>(entry.logDuration) / 1000.0, 0, 'f', 3);
+
+    const QString prio{ QString::fromStdString(areg::priority_to_string(entry.logMessagePrio).data()) };
+    QString tail{ message };
+    if (areg::is_log_message_cut(entry))
+    {
+        tail += QString(" [message cut, %1 characters original]").arg(entry.logMessageLen);
+    }
+
+    return head + "." + prio + " >>> ] " + tail;
+}
+
 void LogViewerBase::onCopyMessage(void)
 {
-    const QString text{ _rowsToText(_selectedRows(), false) };
+    const QString text{ rowsText(_selectedSourceRows(), false) };
     if (text.isEmpty() == false)
     {
         QGuiApplication::clipboard()->setText(text);
@@ -1784,7 +1893,7 @@ void LogViewerBase::onCopyMessage(void)
 
 void LogViewerBase::onCopyRow(void)
 {
-    const QString text{ _rowsToText(_selectedRows(), true) };
+    const QString text{ rowsText(_selectedSourceRows(), true) };
     if (text.isEmpty() == false)
     {
         QGuiApplication::clipboard()->setText(text);

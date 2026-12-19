@@ -25,6 +25,7 @@
 
 class LogViewerBase;
 class OptionPageBase;
+class QWidget;
 
 /**
  * \namespace   NELusanExt
@@ -78,6 +79,15 @@ namespace NELusanExt
     {
         QString         title;  //!< The name shown in the page list of the settings dialog.
         OptionPageBase* page;   //!< The page, created with the settings dialog as its parent.
+    };
+
+    /**
+     * \brief   A page an extension adds to the Output Window, shown as a tab.
+     **/
+    struct sOutputPage
+    {
+        QString     title;  //!< The text of the tab.
+        QWidget*    page;   //!< The page, created with the Output Window content as its parent.
     };
 }
 

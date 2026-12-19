@@ -25,6 +25,7 @@
 #include <QPoint>
 #include <QRect>
 #include <QString>
+#include <QStringList>
 
 #include <cstdint>
 
@@ -117,6 +118,16 @@ public:
      **/
     virtual void populateRowLinesMenu(QMenu& /*menu*/, uint32_t /*rowId*/, const QPoint& /*pos*/, const sArea& /*area*/)
     {
+    }
+
+    /**
+     * \brief   Returns the lines shown under the row as text, one entry per line. A copy of the
+     *          row puts them under it, indented. Returns an empty list when none are shown.
+     * \param   rowId       The database id of the row.
+     **/
+    virtual QStringList rowLinesText(uint32_t /*rowId*/) const
+    {
+        return QStringList();
     }
 
 private:

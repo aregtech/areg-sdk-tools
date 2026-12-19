@@ -42,11 +42,14 @@
 #include "aregextend/db/LogSqliteDatabase.hpp"
 
 #include <QApplication>
+#include <QDateTime>
+#include <QFile>
 #include <QMenu>
 #include <QSortFilterProxyModel>
 #include <QStandardPaths>
 #include <QTableView>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QToolButton>
 #include <QTreeView>
 
@@ -354,6 +357,52 @@ int main(int argc, char* argv[])
             check(close->isEnabled() == false, QStringLiteral("there is nothing left to close"));
         }
     });
+
+    std::printf("--- a log window closed while another window is active\n");
+    {
+        QWidget other;
+        {
+            Archive archive(window, path);
+            check(archive.isReady() && (archive.navi.getLoggingModel() == archive.logs), QStringLiteral("the panel shows the logs of the window"));
+            other.show();
+            other.activateWindow();
+            LusanTest::waitFor([&]() { return window.isActiveWindow() == false; }, NeverMs);
+            check(window.isActiveWindow() == false, QStringLiteral("another window is active"));
+        }
+
+        check(window.getNaviOfflineScopes().getLoggingModel() == nullptr, QStringLiteral("the panel lets go of the logs of a closed window"));
+        other.hide();
+        window.activateWindow();
+        Archive again(window, path);
+        check(again.isReady() && (again.navi.getLoggingModel() == again.logs), QStringLiteral("the next window gives the panel its logs"));
+    }
+
+    std::printf("--- a log file that changes while it is open asks nothing\n");
+    {
+        Archive archive(window, path);
+        check(archive.isReady(), QStringLiteral("the archive is open"));
+        QFile file(path);
+        const bool touched{ file.open(QIODevice::ReadWrite) && file.setFileTime(QDateTime::currentDateTime().addSecs(120), QFileDevice::FileModificationTime) };
+        file.close();
+        check(touched, QStringLiteral("the time of the file changes"));
+
+        bool asked{ false };
+        QTimer watch;
+        QObject::connect(&watch, &QTimer::timeout, &watch, [&asked]()
+            {
+                QWidget* modal{ QApplication::activeModalWidget() };
+                if (modal != nullptr)
+                {
+                    asked = true;
+                    modal->close();
+                }
+            });
+        watch.start(20);
+        emit qGuiApp->applicationStateChanged(Qt::ApplicationState::ApplicationActive);
+        LusanTest::waitFor([&asked]() { return asked; }, 1500);
+        watch.stop();
+        check(asked == false, QStringLiteral("no reload question for a log file"));
+    }
 
     std::printf("Done: %d checks, %d failures\n", gChecks, gFailures);
     return (gFailures == 0) ? 0 : 1;

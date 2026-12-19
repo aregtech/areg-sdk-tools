@@ -22,6 +22,7 @@
 #include "lusan/model/log/LogClockSkew.hpp"
 #include "lusan/view/log/LogEmptyState.hpp"
 #include "lusan/view/log/LogFilterChips.hpp"
+#include "lusan/view/log/LogHitMap.hpp"
 #include "lusan/model/log/LogSearchModel.hpp"
 #include "lusan/model/log/LogViewerFilter.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
@@ -29,6 +30,8 @@
 #include "lusan/view/log/LogTextHighlight.hpp"
 #include "lusan/data/common/WorkspaceEntry.hpp"
 #include "areg/base/areg_global.h"
+
+#include <QPointer>
 
 /************************************************************************
  * Dependencies
@@ -42,6 +45,7 @@ class NaviLogScopeBase;
 class LogSessionBar;
 class LogTableHeader;
 class LogViewerFilter;
+class QUndoStack;
 class SearchLineEdit;
 
 
@@ -200,6 +204,66 @@ public:
     void selectSourceElement(const QModelIndex & index);
 
     /**
+     * \brief   Selects the log row with the given database id and scrolls it into view. A row a
+     *          filter hides is let through and marked, as a search hit is.
+     * \param   rowId   The database id of the row, the `logs.id` of the log file.
+     * \return  Returns false if the window does not hold the row, for example when a live window
+     *          has already dropped it.
+     **/
+    bool showLogRow(uint32_t rowId);
+
+    /**
+     * \brief   Sets the marks of rows on the map of the scrollbar, in a lane of their own beside
+     *          the search marks. An empty list removes the lane.
+     * \param   marks   The marks by the database id of the row.
+     **/
+    void setRowMarks(const LogHitMap::RowMarks& marks);
+
+    /**
+     * \brief   Gives the window an undo history, or takes it away with nullptr. While the window
+     *          is active, Edit > Undo and Redo act on it. The caller owns the history.
+     **/
+    void setUndoStack(QUndoStack* stack);
+
+    /**
+     * \brief   Adds lines that an extension draws under the log rows. The viewer does not own
+     *          them, and they must be removed before they are destroyed.
+     * \param   lines   The lines to add.
+     **/
+    void addRowLines(IELogRowLines* lines);
+
+    /**
+     * \brief   Removes lines added by addRowLines() and gives the rows their height again.
+     * \param   lines   The lines to remove.
+     **/
+    void removeRowLines(IELogRowLines* lines);
+
+    /**
+     * \brief   Measures the rows on screen again and draws them. Called when the lines under
+     *          the rows change.
+     **/
+    void refreshRowLines();
+
+    /**
+     * \brief   Returns true when a long message is broken over several lines.
+     **/
+    inline bool isWordWrap(void) const;
+
+    /**
+     * \brief   Returns the rows of the log as the text they are copied with, one row per line.
+     * \param   rows        The rows of the log model, in the order to write them.
+     * \param   fullLayout  If true, uses the target's own log file layout; otherwise
+     *                      writes the message text alone.
+     * \param   rowLines    If true, writes the lines shown under a row below it, indented.
+     **/
+    QString rowsText(const QList<int>& rows, bool fullLayout, bool rowLines = true) const;
+
+    void undo() override;
+    void redo() override;
+    bool canUndo() const override;
+    bool canRedo() const override;
+
+    /**
      * \brief   Marks every row the table draws that belongs to the process, thread, scope or
      *          scope call the given subject names, and brings the first of them into view.
      * \param   pick    What the rows are recognised by.
@@ -345,8 +409,8 @@ protected:
     void resetFilters();
 
     /**
-     * \brief   Drops every filter that keeps a row out of this window: the column filters and
-     *          the scopes the navigation tree refuses.
+     * \brief   Drops every filter that keeps a row out of this window: the column filters, the
+     *          conditions of extensions and the scopes the navigation tree refuses.
      **/
     void clearEveryFilter();
 
@@ -370,30 +434,6 @@ protected:
      * \param   wrap    True to break a long message over several lines.
      **/
     void setWordWrap(bool wrap);
-
-    /**
-     * \brief   Adds lines that an extension draws under the log rows. The viewer does not own
-     *          them, and they must be removed before they are destroyed.
-     * \param   lines   The lines to add.
-     **/
-    void addRowLines(IELogRowLines* lines);
-
-    /**
-     * \brief   Removes lines added by addRowLines() and gives the rows their height again.
-     * \param   lines   The lines to remove.
-     **/
-    void removeRowLines(IELogRowLines* lines);
-
-    /**
-     * \brief   Measures the rows on screen again and draws them. Called when the lines under
-     *          the rows change.
-     **/
-    void refreshRowLines();
-
-    /**
-     * \brief   Returns true when a long message is broken over several lines.
-     **/
-    inline bool isWordWrap(void) const;
 
 //////////////////////////////////////////////////////////////////////////
 // attributes
@@ -447,12 +487,15 @@ private:
     QList<int> _selectedRows() const;
 
     /**
-     * \brief   Builds the clipboard text of the given rows.
-     * \param   rows        The rows to format.
-     * \param   fullLayout  If true, uses the target's own log file layout; otherwise
-     *                      returns the message text alone.
+     * \brief   Returns the rows of the log model that the selected rows of the table show, in
+     *          view order. Falls back to the current row when there is no selection.
      **/
-    QString _rowsToText(const QList<int>& rows, bool fullLayout) const;
+    QList<int> _selectedSourceRows() const;
+
+    /**
+     * \brief   Returns the log entry in the target's own log file layout.
+     **/
+    QString _rowLayout(const areg::LogEntry& entry) const;
 
     /**
      * \brief   Updates the current logical index of the "Message" column.
@@ -687,6 +730,7 @@ protected:
     QTimer*                     mCountTimer;//!< Collects the row changes so the counters are drawn once instead of once per row.
     LogEmptyState*              mEmptyState;//!< What the table says when it has no row to draw.
     LogHitMap*                  mHitMap;    //!< The marks on the scrollbar naming the hits and the rows above a severity.
+    QPointer<QUndoStack>        mUndoStack; //!< The undo history Edit > Undo and Redo act on, or null.
     LogColumnPicker*            mPickColumns;//!< The panel that chooses the columns of the table.
     LogFilterPanel*             mPickFilters;//!< The panel that lists every filter the window has on.
     LogClockSkew                mSkew;      //!< Watches the sources for a clock that disagrees with the collector.

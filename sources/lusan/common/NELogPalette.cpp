@@ -298,6 +298,24 @@ QColor NELogPalette::markColor(NELogPalette::eLogMarkRole role)
     return isDarkTheme() ? _markDark[markIndex(role)] : _markLight[markIndex(role)];
 }
 
+QColor NELogPalette::markerColor(areg::LogPriority level)
+{
+    switch (level)
+    {
+    case areg::LogPriority::PrioMarkerError:
+        return NELogPalette::railColor(NELogPalette::eLogColorRole::RoleError);
+
+    case areg::LogPriority::PrioMarkerWarning:
+        return NELogPalette::railColor(NELogPalette::eLogColorRole::RoleWarning);
+
+    case areg::LogPriority::PrioMarkerInfo:
+        return NELogPalette::railColor(NELogPalette::eLogColorRole::RoleInformation);
+
+    default:
+        return QApplication::palette().color(QPalette::ColorRole::Highlight);
+    }
+}
+
 QColor NELogPalette::stateColor(NELogPalette::eLogStateRole role)
 {
     switch (role)

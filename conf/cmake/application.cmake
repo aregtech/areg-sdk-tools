@@ -90,6 +90,41 @@ function(lusan_source_revision directory out_var)
 endfunction(lusan_source_revision)
 
 # ###########################################################################
+# function ...: lusan_place_offscreen_plugin
+# usage ......: lusan_place_offscreen_plugin()
+# ###########################################################################
+#
+# \brief    Places the offscreen platform plugin of Qt beside the executables, for the tests
+#           that drive real widgets. windeployqt installs only the plugins the application needs,
+#           and without this one such a test aborts before main behind a dialog that names no
+#           test. Copied while configuring, because windeployqt resets the plugin directory
+#           whenever it runs and a step tied to the application does not run when only the
+#           tests are rebuilt. Does nothing on other systems.
+#
+function(lusan_place_offscreen_plugin)
+
+    if (NOT WIN32)
+        return()
+    endif()
+
+    if (CMAKE_BUILD_TYPE STREQUAL "Debug")
+        set(_plugin "qoffscreend.dll")
+    else()
+        set(_plugin "qoffscreen.dll")
+    endif()
+
+    set(_source "${_qt_bin_dir}/../plugins/platforms/${_plugin}")
+    if (EXISTS "${_source}")
+        file(COPY "${_source}" DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/platforms")
+        message(STATUS "LUSAN: >>> ${_plugin} placed beside the executable for the widget tests")
+    else()
+        message(WARNING "LUSAN: ${_source} was not found. The widget tests abort "
+                        "before main until it is placed beside the executable.")
+    endif()
+
+endfunction(lusan_place_offscreen_plugin)
+
+# ###########################################################################
 # function ...: lusan_add_core
 # usage ......: lusan_add_core(<target>)
 # ###########################################################################

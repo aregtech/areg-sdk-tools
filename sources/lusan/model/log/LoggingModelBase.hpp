@@ -81,6 +81,16 @@ public:
     //!< Zero if the row has no id in the file.
     static constexpr int    RowIdRole       { Qt::ItemDataRole::UserRole + 4 };
 
+    //!< The role that answers the level of the most severe marker of the row, as an int.
+    //!< Nothing if the row has no marker.
+    static constexpr int    MarkerRole      { Qt::ItemDataRole::UserRole + 5 };
+
+    //!< A marker of a log row, as the log file keeps it.
+    using LogMarker     = areg::ext::LogSqliteDatabase::LogMarker;
+
+    //!< The markers of the log rows, by the database id of the row, each list in the order set.
+    using MapMarkers    = QHash<uint32_t, std::vector<LogMarker>>;
+
     enum class eColumn : int
     {
           LogColumnInvalid  = -1    //!< Invalid column index, used for error checking
@@ -491,6 +501,12 @@ public:
     inline uint32_t getRowId(int row) const;
 
     /**
+     * \brief   Returns the row of the log with the given database id, or -1 if the model does
+     *          not hold that log.
+     **/
+    int findRowOfId(uint32_t rowId) const;
+
+    /**
      * \brief   Returns true if the entry is a problem row, meaning warning priority or worse.
      *          The scrollbar marks and the step to the next problem read the same answer here.
      * \param   entry   The entry to weigh, may be nullptr.
@@ -508,6 +524,28 @@ public:
     inline void setScopeFiler(ScopeLogViewerFilter* filter);
     
     inline areg::ext::LogSqliteDatabase& getDatabase();
+
+    /**
+     * \brief   Returns the markers of the log row with the given database id, in the order
+     *          they were set, or nullptr if the row has none.
+     **/
+    const std::vector<LogMarker>* getMarkers(uint32_t rowId) const;
+
+    /**
+     * \brief   Returns the text that describes the markers of a log row: per marker its type,
+     *          author, time and note. Empty if the row has no marker.
+     **/
+    QString getMarkersText(uint32_t rowId) const;
+
+    /**
+     * \brief   Returns the name of a marker level: Bookmark, Info, Warning or Error.
+     **/
+    static QString getMarkerName(areg::LogPriority level);
+
+    /**
+     * \brief   Returns the most severe of the given markers: Error, then Warning, Info and Bookmark.
+     **/
+    static areg::LogPriority getMarkerLevel(const std::vector<LogMarker>& markers);
     inline const areg::ext::LogSqliteDatabase& getDatabase() const;
 
 /************************************************************************
@@ -927,6 +965,12 @@ protected:
     inline void _closeDatabase();
 
     /**
+     * \brief   Reads the markers of the open log file, unless an extension shows them itself.
+     *          Runs before the reading thread starts, as the database is not shared then.
+     **/
+    void readMarkers();
+
+    /**
      * \brief   Quits the worker thread, which reads log messages from database.
      **/
     inline void _quitThread();
@@ -1041,6 +1085,7 @@ protected:
     areg::Mutex             mQuitThread;    //!< The event to notify when data is ready.
     ScopeLogViewerFilter*   mScopeFilter;   //<!< The filter for scope logs, can be nullptr.
     MapRefused              mRefused;       //!< The stretches of time each scope is kept out of the view.
+    MapMarkers              mMarkers;       //!< The markers of the open log file, by row id.
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -1215,6 +1260,7 @@ inline void LoggingModelBase::_closeDatabase()
 {
     _quitThread();
     _disconnectDatabase();
+    mMarkers.clear();
     dataReset();
 }
 

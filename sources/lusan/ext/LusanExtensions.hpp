@@ -30,6 +30,7 @@ class IELusanExtension;
 class LogViewerBase;
 class LusanApplication;
 class MdiMainWindow;
+class OutputDock;
 class QDialog;
 class QMenu;
 class QSettings;
@@ -119,6 +120,18 @@ public:
      * \param   dialog  The settings dialog that becomes the parent of the pages.
      **/
     static QList<NELusanExt::sOptionPage> optionPages(QDialog& dialog);
+
+    /**
+     * \brief   Returns true if an extension shows the markers of a log file itself.
+     **/
+    static bool showsLogMarkers();
+
+    /**
+     * \brief   Returns the Output Window pages of every extension, in the order of the extensions.
+     * \param   dock        The content of the Output Window that becomes the parent of the pages.
+     * \param   mainWindow  The main window that holds the Output Window.
+     **/
+    static QList<NELusanExt::sOutputPage> outputPages(OutputDock& dock, MdiMainWindow& mainWindow);
 
     /**
      * \brief   Returns the style sheet rules of every extension for the theme, one block per

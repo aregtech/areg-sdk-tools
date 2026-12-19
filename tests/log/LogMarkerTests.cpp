@@ -1,0 +1,589 @@
+/************************************************************************
+ *  This file is part of the Lusan project, an official component of the Areg SDK.
+ *  Lusan is a graphical user interface (GUI) tool designed to support the development,
+ *  debugging, and testing of applications built with the Areg Framework.
+ *
+ *  Lusan is available as free and open-source software under the Apache version 2.0 License,
+ *  providing essential features for developers.
+ *
+ *  For detailed licensing terms, please refer to the LICENSE file included
+ *  with this distribution or contact us at info[at]areg.tech.
+ *
+ *  \copyright   (c) 2023-2026 Aregtech (Artak Avetyan).
+ *  \file        tests/log/LogMarkerTests.cpp
+ *  \ingroup     Lusan - GUI Tool for Areg SDK
+ *  \author      Artak Avetyan
+ *  \brief       The markers a log file carries, as a log window shows them: a flag in the
+ *               gutter of a marked row in the colour of its most severe marker, and the
+ *               markers in the tooltip of the rail. An extension that shows the markers
+ *               itself turns both off. A log window also selects a row by its database id,
+ *               which is how a marker list jumps to its row, and draws the marks of rows
+ *               on the map of its scrollbar in a lane of their own. Edit > Undo and Redo act on
+ *               the undo history a log window is given, and the rows pass the conditions an
+ *               extension sets, which show and drop like the filters of the window.
+ *
+ *  Usage: lusan_log_marker_tests
+ *
+ ************************************************************************/
+
+#include "lusan/app/LusanApplication.hpp"
+#include "lusan/common/NELogPalette.hpp"
+#include "lusan/ext/IELusanExtension.hpp"
+#include "lusan/ext/LusanExtensions.hpp"
+#include "lusan/model/log/IELogRowCondition.hpp"
+#include "lusan/model/log/LoggingModelBase.hpp"
+#include "lusan/model/log/LogViewerFilter.hpp"
+#include "lusan/view/common/MdiMainWindow.hpp"
+#include "lusan/view/log/LogFilterChips.hpp"
+#include "lusan/view/log/IELogRowLines.hpp"
+#include "lusan/view/log/LogHitMap.hpp"
+#include "lusan/view/log/LogTextHighlight.hpp"
+#include "lusan/view/log/OfflineLogViewer.hpp"
+
+#include "tests/common/MenuTestEnv.hpp"
+#include "tests/common/UiTestEnv.hpp"
+
+#include "areg/base/DateTime.hpp"
+#include "areg/logging/LoggingDefs.hpp"
+#include "aregextend/db/LogSqliteDatabase.hpp"
+
+#include <QAction>
+#include <QApplication>
+#include <QClipboard>
+#include <QColor>
+#include <QGuiApplication>
+#include <QHeaderView>
+#include <QImage>
+#include <QItemSelectionModel>
+#include <QLabel>
+#include <QSet>
+#include <QStandardPaths>
+#include <QTableView>
+#include <QTemporaryDir>
+#include <QToolButton>
+#include <QUndoCommand>
+#include <QUndoStack>
+
+#include <cstdio>
+#include <cstring>
+
+namespace
+{
+    int gChecks = 0;
+    int gFailures = 0;
+
+    void check(bool condition, const char* what)
+    {
+        ++gChecks;
+        if (condition == false)
+        {
+            ++gFailures;
+            std::printf("  [FAIL] %s\n", what);
+        }
+    }
+
+    #define CHECK(cond)  check((cond), #cond)
+
+    //!< The number of logs in the test file. The last one enters a scope.
+    constexpr int   LogCount    { 4 };
+
+    //!< The rows a log window shows for the file: the line that reports the process, and the logs.
+    constexpr int   RowCount    { LogCount + 1 };
+
+    //!< Lines an extension draws under one row of a log window.
+    class NoteLines : public IELogRowLines
+    {
+    public:
+        int rowLinesHeight(uint32_t rowId, int /*textWidth*/) const override
+        {
+            return (rowId == mRowId ? mHeight : 0);
+        }
+
+        void paintRowLines(QPainter& /*painter*/, uint32_t /*rowId*/, const sArea& /*area*/) const override
+        {
+        }
+
+        QStringList rowLinesText(uint32_t rowId) const override
+        {
+            return (rowId == mRowId ? QStringList{ QStringLiteral("first note"), QStringLiteral("second note") } : QStringList());
+        }
+
+        uint32_t    mRowId{ 0u };
+        int         mHeight{ 0 };
+    };
+
+    //!< An extension that shows the markers itself.
+    class MarkerExtension : public IELusanExtension
+    {
+    public:
+        QString name() const override
+        {
+            return QStringLiteral("markers");
+        }
+
+        bool showsLogMarkers() const override
+        {
+            return true;
+        }
+    };
+
+    bool writeLogFile(const QString& path)
+    {
+        constexpr ITEM_ID Process{ 256 };
+        areg::ext::LogSqliteDatabase db;
+        if (db.connect(areg::String(path.toUtf8().constData()), areg::DatabaseRole::Recorder) == false)
+            return false;
+
+        areg::ConnectedInstance instance;
+        instance.ciSource    = areg::MessageSource::SourceClient;
+        instance.ciBitness   = areg::InstanceBitness::Bitness64;
+        instance.ciCookie    = Process;
+        instance.ciTimestamp = 1;
+        instance.ciInstance  = "app";
+        instance.ciLocation  = "app";
+        db.log_instance_connected(instance, areg::DateTime::now());
+
+        for (int i = 0; i < LogCount; ++i)
+        {
+            areg::LogEntry entry{ };
+            entry.logMsgType     = (i == LogCount - 1) ? areg::LogMessageType::ScopeEnter : areg::LogMessageType::MessageText;
+            entry.logMessagePrio = areg::LogPriority::PrioInfo;
+            entry.logDataType    = areg::LogDataType::Remote;
+            entry.logCookie      = Process;
+            entry.logModuleId    = Process;
+            entry.logThreadId    = 2u;
+            entry.logTimestamp   = 1000 + i;
+            entry.logReceived    = 1000 + i;
+            entry.logMessageLen  = 4u;
+            entry.logModuleLen   = 3u;
+            entry.logThreadLen   = 6u;
+            std::memcpy(entry.logMessage, "line"  , 5);
+            std::memcpy(entry.logModule , "app"   , 4);
+            std::memcpy(entry.logThread , "worker", 7);
+            db.log_message(entry);
+        }
+
+        db.commit(true);
+        db.disconnect();
+        return true;
+    }
+
+    //!< Opens the log file in the main window and waits until its rows are shown.
+    OfflineLogViewer* openLog(MdiMainWindow& window, const QString& path)
+    {
+        window.openFile(path);
+        OfflineLogViewer* view{ nullptr };
+        LusanTest::waitFor([&]() { view = window.findChild<OfflineLogViewer*>(); return (view != nullptr) && (view->getLoggingModel()->rowCount() == RowCount); }, 30000);
+        return ((view != nullptr) && (view->getLoggingModel()->rowCount() == RowCount) ? view : nullptr);
+    }
+
+    //!< Closes the log window and lets it go.
+    void closeLog(OfflineLogViewer& view)
+    {
+        view.setModified(false);
+        view.parentWidget()->close();
+        QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QApplication::processEvents();
+    }
+
+    //!< A step of an undo history that counts how often it was done.
+    class CountCommand : public QUndoCommand
+    {
+    public:
+        explicit CountCommand(int& count)
+            : mCount(count)
+        {
+        }
+
+        void redo() override
+        {
+            ++mCount;
+        }
+
+        void undo() override
+        {
+            --mCount;
+        }
+
+    private:
+        int&    mCount;
+    };
+
+    //!< A condition that lets through the rows of the given database ids.
+    class IdCondition : public IELogRowCondition
+    {
+    public:
+        bool acceptsLogRow(const areg::LogEntry& /*entry*/, uint32_t rowId) const override
+        {
+            return ids.contains(rowId);
+        }
+
+        QString conditionLabel() const override
+        {
+            return QStringLiteral("only picked rows");
+        }
+
+        QString conditionHint() const override
+        {
+            return QStringLiteral("rows picked by the test");
+        }
+
+        QSet<uint32_t>  ids;
+    };
+
+    //!< The drop button of the filter chip with the given text, or nullptr if no chip says it.
+    QToolButton* chipDrop(QWidget& view, const QString& label)
+    {
+        LogFilterChips* chips{ view.findChild<LogFilterChips*>() };
+        const QList<QLabel*> texts{ chips != nullptr ? chips->findChildren<QLabel*>() : QList<QLabel*>() };
+        for (QLabel* text : texts)
+        {
+            if ((text->text() == label) && (text->parentWidget() != nullptr))
+                return text->parentWidget()->findChild<QToolButton*>();
+        }
+
+        return nullptr;
+    }
+
+    //!< The action of the main window with the given text.
+    QAction* mainAction(MdiMainWindow& window, const QString& text)
+    {
+        const QList<QAction*> actions{ window.findChildren<QAction*>() };
+        for (QAction* action : actions)
+        {
+            if (action->text() == text)
+                return action;
+        }
+
+        return nullptr;
+    }
+
+    //!< The tooltip of the rail of a row.
+    QString railTip(const LoggingModelBase& model, int row)
+    {
+        return model.index(row, model.fromColumnToIndex(LoggingModelBase::eColumn::LogColumnRail)).data(Qt::ItemDataRole::ToolTipRole).toString();
+    }
+
+    //!< The colour inside the pennant of the flag in the gutter of a row.
+    QColor flagColor(QTableView& table, int row)
+    {
+        const QImage shot{ table.viewport()->grab().toImage() };
+        const QRect cell{ table.visualRect(table.model()->index(row, 0)) };
+        const int side{ qMin(LogTextHighlight::MarkSide, cell.height() - 2) };
+        const QPoint inside{ cell.left() + LogTextHighlight::MarkLeft + 3, cell.top() + ((cell.height() - side) / 2) + (side * 3 / 10) };
+        return QColor(shot.pixel(inside));
+    }
+}
+
+int main(int argc, char* argv[])
+{
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    LusanTest::prepareUiEnvironment();
+    QStandardPaths::setTestModeEnabled(true);
+    LusanApplication app(argc, argv);
+
+    QTemporaryDir dir;
+    const QString path{ dir.filePath(QStringLiteral("markers.sqlog")) };
+    CHECK(writeLogFile(path));
+
+    MdiMainWindow window;
+    window.resize(1400, 900);
+    window.show();
+    QApplication::processEvents();
+
+    QList<uint32_t> ids;
+    std::printf("[no markers] a file without markers shows no flag and no marker in the tooltip\n");
+    {
+        OfflineLogViewer* view{ openLog(window, path) };
+        CHECK(view != nullptr);
+        if (view != nullptr)
+        {
+            const LoggingModelBase& model{ *view->getLoggingModel() };
+            for (int row = 0; row < RowCount; ++row)
+            {
+                ids.append(model.getRowId(row));
+                CHECK(model.index(row, 0).data(LoggingModelBase::MarkerRole).isValid() == false);
+                CHECK(railTip(model, row).contains(QStringLiteral("line")) == false);
+            }
+
+            closeLog(*view);
+        }
+    }
+
+    CHECK(ids.size() == RowCount);
+    if (ids.size() != RowCount)
+    {
+        std::printf("%d checks, %d failures\n", gChecks, gFailures);
+        return 1;
+    }
+
+    {
+        areg::ext::LogSqliteDatabase db;
+        CHECK(db.connect(areg::String(path.toUtf8().constData()), areg::DatabaseRole::Recorder));
+        CHECK(db.add_marker(ids[1], areg::LogPriority::PrioMarker, "mia", "Same pattern as before") != 0u);
+        CHECK(db.add_marker(ids[1], areg::LogPriority::PrioMarkerWarning, "avety", "Second retry") != 0u);
+        CHECK(db.add_marker(ids[1], areg::LogPriority::PrioMarkerInfo, "mia", "Seen") != 0u);
+        const uint32_t info{ db.add_marker(ids[2], areg::LogPriority::PrioMarkerInfo, "", "") };
+        CHECK(info != 0u);
+        CHECK(db.update_marker(info, areg::LogPriority::PrioMarkerInfo, "Checked", "mia", areg::DateTime::timestamp()));
+        CHECK(db.add_marker(ids[4], areg::LogPriority::PrioMarkerInfo, "mia", "Scope entered") != 0u);
+        CHECK(db.add_marker(ids[4], areg::LogPriority::PrioMarkerError, "avety", "Root cause") != 0u);
+        db.commit(true);
+        db.disconnect();
+    }
+
+    std::printf("[markers] a marked row tells its most severe marker, and the rail lists them all\n");
+    {
+        OfflineLogViewer* view{ openLog(window, path) };
+        CHECK(view != nullptr);
+        if (view != nullptr)
+        {
+            const LoggingModelBase& model{ *view->getLoggingModel() };
+            QTableView& table{ *view->getLoggingTable() };
+            const auto level = [&table](int row) { return table.model()->index(row, 0).data(LoggingModelBase::MarkerRole); };
+
+            CHECK(level(0).isValid() == false);
+            CHECK(level(1).toInt() == static_cast<int>(areg::LogPriority::PrioMarkerWarning));
+            CHECK(level(2).toInt() == static_cast<int>(areg::LogPriority::PrioMarkerInfo));
+            CHECK(level(3).isValid() == false);
+            CHECK(level(4).toInt() == static_cast<int>(areg::LogPriority::PrioMarkerError));
+
+            const QString first{ railTip(model, 1) };
+            const QString bookmark{ LoggingModelBase::getMarkerName(areg::LogPriority::PrioMarker) };
+            const QString warning{ LoggingModelBase::getMarkerName(areg::LogPriority::PrioMarkerWarning) };
+            CHECK(first.startsWith(model.index(1, model.fromColumnToIndex(LoggingModelBase::eColumn::LogColumnPriority)).data().toString()));
+            CHECK(first.contains(bookmark) && first.contains(QStringLiteral("mia")) && first.contains(QStringLiteral("Same pattern as before")));
+            CHECK(first.contains(warning) && first.contains(QStringLiteral("avety")) && first.contains(QStringLiteral("Second retry")));
+            CHECK(first.indexOf(QStringLiteral("Same pattern as before")) < first.indexOf(QStringLiteral("Second retry")));
+
+            const QString edited{ railTip(model, 2) };
+            CHECK(edited.contains(LoggingModelBase::getMarkerName(areg::LogPriority::PrioMarkerInfo)) && edited.contains(QStringLiteral("Checked")) && edited.contains(QStringLiteral("mia")));
+            CHECK(railTip(model, 3).contains(LoggingModelBase::getMarkerName(areg::LogPriority::PrioMarkerError)) == false);
+
+            std::printf("[markers] the flag has the colour of the most severe marker, also on a scope row\n");
+            CHECK(flagColor(table, 1) == NELogPalette::markerColor(areg::LogPriority::PrioMarkerWarning));
+            CHECK(flagColor(table, 2) == NELogPalette::markerColor(areg::LogPriority::PrioMarkerInfo));
+            CHECK(flagColor(table, 4) == NELogPalette::markerColor(areg::LogPriority::PrioMarkerError));
+            const QColor plain{ flagColor(table, 3) };
+            CHECK((plain != NELogPalette::markerColor(areg::LogPriority::PrioMarkerWarning)) && (plain != NELogPalette::markerColor(areg::LogPriority::PrioMarkerError)));
+
+            std::printf("[show row] a row is selected by its database id, also when a filter hides it\n");
+            LogViewerFilter* filter{ qobject_cast<LogViewerFilter*>(table.model()) };
+            CHECK(filter != nullptr);
+            CHECK(view->showLogRow(ids[2]));
+            CHECK(filter->mapToSource(table.currentIndex()).row() == 2);
+            CHECK(table.selectionModel()->isRowSelected(table.currentIndex().row(), QModelIndex()));
+            CHECK(view->showLogRow(0u) == false);
+            CHECK(view->showLogRow(ids[RowCount - 1] + 1000u) == false);
+            CHECK(filter->mapToSource(table.currentIndex()).row() == 2);
+
+            if (filter != nullptr)
+            {
+                filter->setViewPriority(static_cast<uint16_t>(areg::LogPriority::PrioError));
+                CHECK(filter->mapFromSource(model.index(3, 0)).isValid() == false);
+                CHECK(view->showLogRow(ids[3]));
+                const QModelIndex shown{ table.currentIndex() };
+                CHECK(filter->mapToSource(shown).row() == 3);
+                CHECK(shown.data(LogViewerFilter::RevealedRole).toBool());
+                filter->setViewPriority(0u);
+            }
+
+            std::printf("[undo] Edit > Undo and Redo act on the history the log window is given\n");
+            {
+                QAction* undo{ mainAction(window, QStringLiteral("&Undo")) };
+                QAction* redo{ mainAction(window, QStringLiteral("&Redo")) };
+                CHECK((undo != nullptr) && (redo != nullptr));
+                CHECK((view->canUndo() == false) && (view->canRedo() == false));
+                if ((undo != nullptr) && (redo != nullptr))
+                {
+                    CHECK(undo->isEnabled() == false);
+                    int count{ 0 };
+                    QUndoStack stack;
+                    stack.push(new CountCommand(count));
+                    view->setUndoStack(&stack);
+                    CHECK(view->canUndo() && (view->canRedo() == false));
+                    CHECK(undo->isEnabled() && (redo->isEnabled() == false));
+
+                    undo->trigger();
+                    CHECK(count == 0);
+                    CHECK((undo->isEnabled() == false) && redo->isEnabled());
+                    redo->trigger();
+                    CHECK(count == 1);
+
+                    view->setUndoStack(nullptr);
+                    CHECK((view->canUndo() == false) && (undo->isEnabled() == false));
+                    undo->trigger();
+                    CHECK(count == 1);
+
+                    {
+                        QUndoStack brief;
+                        brief.push(new CountCommand(count));
+                        view->setUndoStack(&brief);
+                        CHECK(undo->isEnabled());
+                    }
+
+                    CHECK((view->canUndo() == false) && (undo->isEnabled() == false));
+                }
+            }
+
+            std::printf("[row condition] a condition of an extension filters the rows like a filter of the window\n");
+            if (filter != nullptr)
+            {
+                int changes{ 0 };
+                QObject::connect(filter, &LogViewerFilter::signalRowConditionsChanged, filter, [&changes]() { ++changes; });
+                IdCondition picked;
+                picked.ids = QSet<uint32_t>{ ids[1], ids[3] };
+                CHECK(filter->hasWindowFilters() == false);
+                filter->addRowCondition(picked);
+                filter->addRowCondition(picked);
+                CHECK((changes == 1) && (filter->rowConditions().size() == 1));
+                CHECK(filter->rowCount() == 2);
+                CHECK((filter->mapToSource(filter->index(0, 0)).row() == 1) && (filter->mapToSource(filter->index(1, 0)).row() == 3));
+                CHECK(filter->hasWindowFilters());
+                CHECK(chipDrop(*view, picked.conditionLabel()) != nullptr);
+
+                picked.ids.insert(ids[2]);
+                filter->refreshRowConditions();
+                CHECK(filter->rowCount() == 3);
+
+                CHECK(view->showLogRow(ids[4]));
+                CHECK((filter->rowCount() == 4) && table.currentIndex().data(LogViewerFilter::RevealedRole).toBool());
+                filter->clearRevealedRows();
+
+                QToolButton* drop{ chipDrop(*view, picked.conditionLabel()) };
+                CHECK(drop != nullptr);
+                if (drop != nullptr)
+                {
+                    drop->click();
+                    QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+                    QApplication::processEvents();
+                }
+
+                CHECK(filter->rowConditions().isEmpty() && (changes == 2));
+                CHECK(filter->rowCount() == RowCount);
+                CHECK(chipDrop(*view, picked.conditionLabel()) == nullptr);
+
+                filter->addRowCondition(picked);
+                LogFilterChips* chips{ view->findChild<LogFilterChips*>() };
+                CHECK(chips != nullptr);
+                if (chips != nullptr)
+                {
+                    emit chips->signalClearAll();
+                    QApplication::processEvents();
+                }
+
+                CHECK(filter->rowConditions().isEmpty() && (filter->rowCount() == RowCount));
+                filter->removeRowCondition(picked);
+                CHECK(changes == 4);
+
+                std::printf("[copy] a copied row is the row picked in the table, also when a filter hides rows above it\n");
+                picked.ids = QSet<uint32_t>{ ids[1], ids[3] };
+                filter->addRowCondition(picked);
+                CHECK(filter->rowCount() == 2);
+                table.selectRow(1);
+                QGuiApplication::clipboard()->clear();
+                const bool copied{ LusanTest::chooseInRowMenu(table, 1, [](const QAction& action) { return action.shortcut() == QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_C); }) };
+                CHECK(copied);
+                CHECK(QGuiApplication::clipboard()->text().contains(QStringLiteral("Enter -->")));
+                filter->removeRowCondition(picked);
+            }
+
+            std::printf("[hit map] the marks of rows have a lane of their own, and a shared line shows the heavier mark\n");
+            LogHitMap* map{ view->findChild<LogHitMap*>() };
+            CHECK(map != nullptr);
+            if (map != nullptr)
+            {
+                table.setVerticalScrollBarPolicy(Qt::ScrollBarPolicy::ScrollBarAlwaysOn);
+                QApplication::processEvents();
+                const QColor red(200, 30, 30);
+                const QColor blue(30, 30, 200);
+                const int shown{ table.model()->rowCount() };
+                const int lane{ (static_cast<int>(map->width() * 0.4) + static_cast<int>(map->width() * 0.7)) / 2 };
+                const auto pixel = [map](int x, int y) { return QColor(map->grab().toImage().pixel(x, y)); };
+
+                CHECK((map->height() > shown) && (shown == RowCount));
+                view->setRowMarks(LogHitMap::RowMarks{ { ids[2], LogHitMap::sRowMark{ red, 1 } } });
+                const int line{ (2 * map->height()) / shown };
+                CHECK(pixel(lane, line) == red);
+                CHECK(pixel(0, line) != red);
+                CHECK(pixel(map->width() - 1, line) != red);
+
+                // Three lines for five rows put the rows 2 and 3 on the same line.
+                map->resize(map->width(), 3);
+                view->setRowMarks(LogHitMap::RowMarks{ { ids[2], LogHitMap::sRowMark{ red, 1 } }, { ids[3], LogHitMap::sRowMark{ blue, 2 } } });
+                CHECK(pixel(lane, 1) == blue);
+                view->setRowMarks(LogHitMap::RowMarks{ { ids[2], LogHitMap::sRowMark{ red, 3 } }, { ids[3], LogHitMap::sRowMark{ blue, 2 } } });
+                CHECK(pixel(lane, 1) == red);
+
+                view->setRowMarks(LogHitMap::RowMarks{ });
+                CHECK((pixel(lane, 1) != red) && (pixel(lane, 1) != blue));
+            }
+
+            closeLog(*view);
+        }
+    }
+
+    std::printf("[extension] an extension that shows the markers itself turns the flag and the tooltip off\n");
+    {
+        MarkerExtension extension;
+        LusanExtensions::registerExtension(extension);
+        LusanExtensions::initialize(app);
+        CHECK(LusanExtensions::showsLogMarkers());
+
+        OfflineLogViewer* view{ openLog(window, path) };
+        CHECK(view != nullptr);
+        if (view != nullptr)
+        {
+            const LoggingModelBase& model{ *view->getLoggingModel() };
+            for (int row = 0; row < RowCount; ++row)
+            {
+                CHECK(model.index(row, 0).data(LoggingModelBase::MarkerRole).isValid() == false);
+            }
+
+            CHECK(railTip(model, 1).contains(QStringLiteral("Second retry")) == false);
+            CHECK(flagColor(*view->getLoggingTable(), 4) != NELogPalette::markerColor(areg::LogPriority::PrioMarkerError));
+            closeLog(*view);
+        }
+
+        LusanExtensions::shutdown();
+        LusanExtensions::unregisterExtension(extension);
+        CHECK(LusanExtensions::showsLogMarkers() == false);
+    }
+
+    std::printf("[row lines] an extension adds lines under a row of a log window, copies them with the row, changes them and takes them away\n");
+    {
+        OfflineLogViewer* view{ openLog(window, path) };
+        CHECK(view != nullptr);
+        if (view != nullptr)
+        {
+            QTableView& table{ *view->getLoggingTable() };
+            const int row{ view->getLoggingModel()->findRowOfId(ids[2]) };
+            const int line{ table.verticalHeader()->defaultSectionSize() };
+            const int before{ table.rowHeight(row) };
+            NoteLines lines;
+            lines.mRowId = ids[2];
+            lines.mHeight = line;
+            view->addRowLines(&lines);
+            CHECK(table.rowHeight(row) == before + line);
+            lines.mHeight = 3 * line;
+            view->refreshRowLines();
+            CHECK(table.rowHeight(row) == before + 3 * line);
+            CHECK(table.rowHeight(row + 1) == before);
+
+            CHECK(view->rowsText({ row, row + 1 }, false) == QStringLiteral("line\n    first note\n    second note\nline"));
+            CHECK(view->rowsText({ row, row + 1 }, false, false) == QStringLiteral("line\nline"));
+            table.selectRow(row);
+            QGuiApplication::clipboard()->clear();
+            CHECK(LusanTest::chooseInRowMenu(table, row, [](const QAction& action) { return action.shortcut() == QKeySequence(QKeySequence::Copy); }));
+            CHECK(QGuiApplication::clipboard()->text() == QStringLiteral("line\n    first note\n    second note"));
+
+            view->removeRowLines(&lines);
+            CHECK(table.rowHeight(row) == before);
+            CHECK(view->rowsText({ row }, false) == QStringLiteral("line"));
+            closeLog(*view);
+        }
+    }
+
+    std::printf("%d checks, %d failures\n", gChecks, gFailures);
+    return (gFailures == 0 ? 0 : 1);
+}

@@ -126,6 +126,12 @@ private:
     void _paintScopeMark(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const;
 
     /**
+     * \brief   Draws a flag in the gutter of a row that has markers, in the colour of the most
+     *          severe one. Returns true if the flag was drawn; it takes the place of a scope mark.
+     **/
+    bool _paintMarkerFlag(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const;
+
+    /**
      * brief   Draws the tint and the leading edge of a row that belongs to the call the
      *         Scope Analyzer currently holds.
      **/

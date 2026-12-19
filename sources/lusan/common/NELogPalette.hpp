@@ -210,6 +210,12 @@ namespace NELogPalette
     QColor markColor(eLogMarkRole role);
 
     /**
+     * \brief   Returns the colour of a marker of the given level: the rail colour of Error,
+     *          Warning or Information, and the accent colour of the theme for a bookmark.
+     **/
+    QColor markerColor(areg::LogPriority level);
+
+    /**
      * \brief   Maps a log entry to the role its colours come from.
      **/
     eLogColorRole roleOf(const areg::LogEntry & entry);

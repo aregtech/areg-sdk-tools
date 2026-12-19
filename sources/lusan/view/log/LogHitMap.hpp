@@ -24,6 +24,8 @@
  ************************************************************************/
 #include <QWidget>
 
+#include <QColor>
+#include <QHash>
 #include <QList>
 #include <QVector>
 
@@ -67,6 +69,18 @@ public:
         , MarkCurrent   = 0x08  //!< The hit the search is standing on.
     };
 
+    /**
+     * \brief   A mark set on the map for one row from outside the search.
+     **/
+    struct sRowMark
+    {
+        QColor  color   { };    //!< The colour of the mark.
+        int     weight  { 0 };  //!< When several marked rows share a line, the line shows the greatest weight.
+    };
+
+    //!< The marks of the rows, by the database id of the row.
+    using RowMarks  = QHash<uint32_t, LogHitMap::sRowMark>;
+
 //////////////////////////////////////////////////////////////////////////
 // Constructor / Destructor
 //////////////////////////////////////////////////////////////////////////
@@ -101,6 +115,13 @@ public:
      * \brief   Drops every mark and redraws the map empty.
      **/
     void clearHits(void);
+
+    /**
+     * \brief   Sets the marks of rows, drawn in a lane of their own between the severity marks
+     *          and the search marks. An empty list removes the lane.
+     * \param   marks   The marks by the database id of the row.
+     **/
+    void setRowMarks(const LogHitMap::RowMarks& marks);
 
     /**
      * \brief   Asks for the marks to be built again. Several calls in a row cost one build.
@@ -147,6 +168,9 @@ private:
     QVector<uint8_t>    mLines;     //!< One mark set per line of the map, top to bottom.
     QList<uint32_t>     mHits;      //!< The rows the search phrase matches, ascending.
     int                 mCurrent;   //!< The row the search is standing on, or -1.
+    RowMarks            mRowMarks;  //!< The marks of rows by database id.
+    QVector<QRgb>       mMarkColors;//!< The colour of the row mark per line of the map, 0 for none.
+    QVector<int>        mMarkWeight;//!< The weight of the row mark per line of the map.
 
 //////////////////////////////////////////////////////////////////////////
 // Forbidden calls
