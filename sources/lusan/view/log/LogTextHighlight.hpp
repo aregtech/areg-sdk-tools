@@ -136,6 +136,11 @@ private:
      **/
     void _paintDayChange(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const;
 
+    /**
+     * \brief   Draws the content of one cell in the given place.
+     **/
+    void _paintCell(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const;
+
 //////////////////////////////////////////////////////////////////////////
 // Member variables
 //////////////////////////////////////////////////////////////////////////

@@ -26,6 +26,7 @@
 #include <QString>
 #include <QStringList>
 
+class LogViewerBase;
 class LusanApplication;
 class MdiMainWindow;
 class QDialog;
@@ -108,6 +109,17 @@ public:
      * \param   mainWindow  The main window that owns the status bar.
      **/
     virtual void populateStatusBar(NELusanExt::eAnchor /*anchor*/, QStatusBar& /*statusBar*/, MdiMainWindow& /*mainWindow*/)
+    {
+    }
+
+    /**
+     * \brief   Called once for each log window, live or offline, right after it is created and
+     *          before a log is opened in it. Objects made for the window should be its children,
+     *          so they are destroyed with it.
+     * \param   viewer      The log window.
+     * \param   mainWindow  The main window that holds the log window.
+     **/
+    virtual void attachLogViewer(LogViewerBase& /*viewer*/, MdiMainWindow& /*mainWindow*/)
     {
     }
 

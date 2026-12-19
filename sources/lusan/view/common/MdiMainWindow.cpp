@@ -241,6 +241,13 @@ MdiMainWindow::MdiMainWindow()
     QTimer::singleShot(0, this, &MdiMainWindow::onWarmupServiceInterface);
 }
 
+MdiMainWindow::~MdiMainWindow()
+{
+    // The docks are destroyed before the MDI area, and the windows in it still use them.
+    const QList<QMdiSubWindow*> windows{ mMdiArea.subWindowList() };
+    qDeleteAll(windows);
+}
+
 const QString& MdiMainWindow::fileFilters() const
 {
     static const QString _filter {
@@ -548,6 +555,7 @@ void MdiMainWindow::onFileNewLiveLog()
     if (mLogViewer == nullptr)
     {
         mLogViewer = new LiveLogViewer(this, &mMdiArea);
+        LusanExtensions::attachLogViewer(*mLogViewer, *this);
         mLiveLogWnd = mMdiArea.addSubWindow(mLogViewer);
         mLiveLogWnd->setWindowIcon(NELusanCommon::iconLiveLogWindow(NELusanCommon::SizeSmall));
         mLogViewer->setMdiSubwindow(mLiveLogWnd);
@@ -1693,6 +1701,7 @@ DataTypeDocument* MdiMainWindow::createDataTypeView(const QString& filePath /*= 
 LiveLogViewer* MdiMainWindow::createLogViewerView(const QString& filePath /*= QString()*/)
 {
     LiveLogViewer* child = new LiveLogViewer(this, &mMdiArea);
+    LusanExtensions::attachLogViewer(*child, *this);
     QMdiSubWindow* mdiSub = mMdiArea.addSubWindow(child);
     child->setMdiSubwindow(mdiSub);
     mdiSub->setWindowIcon(NELusanCommon::iconLiveLogWindow(NELusanCommon::SizeSmall));
@@ -1705,6 +1714,7 @@ LiveLogViewer* MdiMainWindow::createLogViewerView(const QString& filePath /*= QS
 OfflineLogViewer* MdiMainWindow::createOfflineLogViewer(const QString& filePath, bool cloneLive)
 {
     OfflineLogViewer* child = cloneLive && (mLogViewer != nullptr) ? new OfflineLogViewer(this, *mLogViewer, &mMdiArea) : new OfflineLogViewer(this, &mMdiArea);
+    LusanExtensions::attachLogViewer(*child, *this);
     QMdiSubWindow* mdiSub = mMdiArea.addSubWindow(child);
     child->setMdiSubwindow(mdiSub);
     mdiSub->setWindowIcon(NELusanCommon::iconOfflineLogWindow(NELusanCommon::SizeSmall));

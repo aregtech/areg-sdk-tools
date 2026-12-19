@@ -22,6 +22,9 @@
 /************************************************************************
  * Includes
  ************************************************************************/
+#include "lusan/view/log/IELogRowLines.hpp"
+
+#include <QList>
 #include <QTableView>
 
 //////////////////////////////////////////////////////////////////////////
@@ -36,6 +39,9 @@
  *          colour and its scope mark. Revealing a cell of a column that stands past the
  *          right edge would take the rail off the left edge, so a row is revealed by its
  *          height alone and the horizontal position is left where the reader put it.
+ *
+ *          Extensions may draw lines under a row. The row keeps its own content in its upper
+ *          part, and the table draws the lines in the part below it, across all columns.
  **/
 class LogTableView : public QTableView
 {
@@ -61,11 +67,106 @@ public:
     virtual void scrollTo(const QModelIndex& index, ScrollHint hint = EnsureVisible) override;
 
 //////////////////////////////////////////////////////////////////////////
+// Lines under a row
+//////////////////////////////////////////////////////////////////////////
+public:
+    /**
+     * \brief   Adds lines that are drawn under the rows. Lines added later are drawn lower.
+     *          The table does not own them. Adding the same lines twice does nothing.
+     * \param   lines   The lines to add.
+     **/
+    void addRowLines(IELogRowLines* lines);
+
+    /**
+     * \brief   Removes lines added by addRowLines().
+     * \param   lines   The lines to remove.
+     **/
+    void removeRowLines(IELogRowLines* lines);
+
+    /**
+     * \brief   Returns true if any lines were added.
+     **/
+    inline bool hasRowLines() const;
+
+    /**
+     * \brief   Sets the column whose left edge the lines align their text to.
+     * \param   logical     The logical index of the column, or -1 for the left edge of the table.
+     **/
+    void setRowLinesColumn(int logical);
+
+    /**
+     * \brief   Returns the height of all lines the extensions want under the row.
+     * \param   row     The row of the table.
+     **/
+    int rowLinesHeight(int row) const;
+
+    /**
+     * \brief   Returns the height of the lines drawn under the row now: the wanted height, cut
+     *          to what the row height leaves free, so the lines never cover the row content.
+     * \param   row     The row of the table.
+     **/
+    int shownLinesHeight(int row) const;
+
+    /**
+     * \brief   Returns the database id of the row, or 0 if it has none.
+     * \param   row     The row of the table.
+     **/
+    uint32_t rowIdAt(int row) const;
+
+//////////////////////////////////////////////////////////////////////////
+// Protected overrides
+//////////////////////////////////////////////////////////////////////////
+protected:
+    virtual void paintEvent(QPaintEvent* event) override;
+
+    virtual void mousePressEvent(QMouseEvent* event) override;
+
+    virtual void mouseDoubleClickEvent(QMouseEvent* event) override;
+
+    virtual bool viewportEvent(QEvent* event) override;
+
+//////////////////////////////////////////////////////////////////////////
+// Hidden members
+//////////////////////////////////////////////////////////////////////////
+private:
+    /**
+     * \brief   Finds the lines under the position.
+     * \param   pos         The position, in viewport coordinates.
+     * \param[out] rowId    The database id of the row.
+     * \param[out] area     The place of the found lines.
+     * \return  Returns the found lines, or nullptr if the position is not on lines.
+     **/
+    IELogRowLines* _linesAt(const QPoint& pos, uint32_t& rowId, IELogRowLines::sArea& area) const;
+
+    /**
+     * \brief   Returns the place of the lines under the row, which take the given height.
+     **/
+    IELogRowLines::sArea _linesArea(int row, int height) const;
+
+    /**
+     * \brief   Returns the width from the left edge of the text column to the right edge of the last column.
+     **/
+    int _linesTextWidth() const;
+
+private:
+    QList<IELogRowLines*>   mRowLines;      //!< The lines drawn under the rows, in the order they were added.
+    int                     mLinesColumn;   //!< The logical index of the column the lines align their text to.
+
+//////////////////////////////////////////////////////////////////////////
 // Forbidden calls
 //////////////////////////////////////////////////////////////////////////
 private:
     LogTableView(const LogTableView& /*src*/) = delete;
     LogTableView& operator = (const LogTableView& /*src*/) = delete;
 };
+
+//////////////////////////////////////////////////////////////////////////
+// LogTableView inline methods
+//////////////////////////////////////////////////////////////////////////
+
+inline bool LogTableView::hasRowLines() const
+{
+    return (mRowLines.isEmpty() == false);
+}
 
 #endif  // LUSAN_VIEW_LOG_LOGTABLEVIEW_HPP
