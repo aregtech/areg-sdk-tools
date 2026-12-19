@@ -37,6 +37,11 @@
 #include "lusan/view/common/MdiMainWindow.hpp"
 #include "lusan/view/common/OptionPageBase.hpp"
 #include "lusan/view/common/ProjectSettings.hpp"
+#include "lusan/view/log/LiveLogViewer.hpp"
+#include "lusan/view/log/LogViewerBase.hpp"
+#include "lusan/view/log/OfflineLogViewer.hpp"
+
+#include "aregextend/db/LogSqliteDatabase.hpp"
 
 #include "tests/common/UiTestEnv.hpp"
 
@@ -45,6 +50,8 @@
 #include <QApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDir>
+#include <QFile>
 #include <QLabel>
 #include <QListView>
 #include <QMenu>
@@ -199,6 +206,11 @@ namespace
             restored = settings.value(QStringLiteral("value")).toString();
         }
 
+        void attachLogViewer(LogViewerBase& viewer, MdiMainWindow& /*mainWindow*/) override
+        {
+            attached.append(&viewer);
+        }
+
         bool        addEntries{ false };
         int         menuCalls{ 0 };
         QString     overlay;
@@ -208,6 +220,7 @@ namespace
         QString     restored;
         QString     restoredGroup;
         TestPage*   page{ nullptr };
+        QList<LogViewerBase*> attached;
 
     private:
         QString         mName;
@@ -566,6 +579,22 @@ namespace
                     check(ext.page->applied == 0, "nothing is applied while a page cannot accept");
                 }
             }
+
+            const QString archive{ QDir(QDir::tempPath()).filePath(QStringLiteral("lusan-extension-attach.sqlog")) };
+            QFile::remove(archive);
+            {
+                areg::ext::LogSqliteDatabase db;
+                check(db.connect(areg::String(archive.toUtf8().constData()), areg::DatabaseRole::Recorder), "the test log file is written");
+                db.disconnect();
+            }
+
+            check(ext.attached.isEmpty(), "no log window is attached before one is opened");
+            check(window.openFile(archive), "the log file opens in a window");
+            check((ext.attached.size() == 1) && (qobject_cast<OfflineLogViewer*>(ext.attached.value(0)) != nullptr), "the offline log window is attached once");
+            check(QMetaObject::invokeMethod(&window, "onFileNewLiveLog"), "a live log window is asked for");
+            check((ext.attached.size() == 2) && (ext.attached.value(1) == window.getLiveLogViewer()), "the live log window is attached once");
+            check(QMetaObject::invokeMethod(&window, "onFileNewLiveLog"), "the live log window is asked for again");
+            check(ext.attached.size() == 2, "the live log window that exists is not attached again");
         }
 
         LusanExtensions::shutdown();

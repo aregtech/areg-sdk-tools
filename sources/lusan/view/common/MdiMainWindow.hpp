@@ -127,6 +127,11 @@ public:
     MdiMainWindow();
 
     /**
+     * \brief  Destroys the document and log windows before the docks they use.
+     **/
+    virtual ~MdiMainWindow();
+
+    /**
      * \brief   Returns the rich text of the About box: the edition, the build information, the
      *          lines of the extensions and the document formats in use.
      **/
