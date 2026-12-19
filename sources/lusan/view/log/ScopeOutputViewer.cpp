@@ -26,6 +26,7 @@
 #include "lusan/model/log/LoggingModelBase.hpp"
 #include "lusan/ext/LusanExtensions.hpp"
 #include "lusan/view/common/OutputDock.hpp"
+#include "lusan/view/log/LogTableView.hpp"
 #include "lusan/view/log/LogViewerBase.hpp"
 
 #include "areg/logging/areg_log.h"
@@ -108,6 +109,7 @@ ScopeOutputViewer::ScopeOutputViewer(MdiMainWindow* wndMain, QWidget* parent)
         shapeLogTable();
     });
     connect(ctrlTable()->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int) { shapeLogTable(); });
+    connect(ctrlTable(), &LogTableView::signalRowLinesChanged, this, [this]() { shapeLogTable(); });
     connect(mFilter, &QAbstractItemModel::columnsInserted, this
             , [this](const QModelIndex&, int, int) { NELusanCommon::refitRowSelection(ctrlTable()); });
     connect(mFilter, &QAbstractItemModel::columnsRemoved, this
@@ -286,31 +288,41 @@ void ScopeOutputViewer::copyRows(const QList<int>& rows, bool messageOnly) const
 
     const int message{ mLogModel->fromColumnToIndex(LoggingModelBase::eColumn::LogColumnMessage) };
     const int columns{ mFilter->columnCount() };
+    const LogTableView* table{ ctrlTable() };
+    const bool rowLines{ (table != nullptr) && table->hasRowLines() };
     QString text;
     for (int row : rows)
     {
         if (messageOnly)
         {
-            if (message >= 0)
-            {
-                text += mFilter->index(row, message).data(Qt::ItemDataRole::DisplayRole).toString();
-                text += QLatin1Char('\n');
-            }
+            if (message < 0)
+                continue;
 
-            continue;
+            text += mFilter->index(row, message).data(Qt::ItemDataRole::DisplayRole).toString();
+            text += QLatin1Char('\n');
         }
-
-        QStringList cells;
-        for (int column = 0; column < columns; ++column)
+        else
         {
-            if (column != mLogModel->fromColumnToIndex(LoggingModelBase::eColumn::LogColumnRail))
+            QStringList cells;
+            for (int column = 0; column < columns; ++column)
             {
-                cells.append(mFilter->index(row, column).data(Qt::ItemDataRole::DisplayRole).toString());
+                if (column != mLogModel->fromColumnToIndex(LoggingModelBase::eColumn::LogColumnRail))
+                {
+                    cells.append(mFilter->index(row, column).data(Qt::ItemDataRole::DisplayRole).toString());
+                }
             }
+
+            text += cells.join(QLatin1Char('\t'));
+            text += QLatin1Char('\n');
         }
 
-        text += cells.join(QLatin1Char('\t'));
-        text += QLatin1Char('\n');
+        if (rowLines)
+        {
+            for (const QString& line : table->rowLinesText(table->rowIdAt(row)))
+            {
+                text += QStringLiteral("    ") + line + QLatin1Char('\n');
+            }
+        }
     }
 
     if (text.isEmpty() == false)
@@ -603,7 +615,7 @@ void ScopeOutputViewer::onFilterChanged(const QModelIndex & indexStart, const QM
     }
 }
 
-inline QTableView* ScopeOutputViewer::ctrlTable() const
+inline LogTableView* ScopeOutputViewer::ctrlTable() const
 {
     return ui->logTable;
 }
@@ -665,7 +677,7 @@ inline QToolButton* ScopeOutputViewer::ctrlScopePrev() const
 
 void ScopeOutputViewer::shapeLogTable()
 {
-    QTableView* table{ ctrlTable() };
+    LogTableView* table{ ctrlTable() };
     if ((table == nullptr) || (mLogModel == nullptr) || (table->model() == nullptr))
         return;
 
@@ -687,8 +699,10 @@ void ScopeOutputViewer::shapeLogTable()
         table->setColumnWidth(rail, LoggingModelBase::RailWidth);
     }
 
+    const int message{ mLogModel->fromColumnToIndex(LoggingModelBase::eColumn::LogColumnMessage) };
+    table->setRowLinesColumn(message);
     LogViewerBase::measureShownRows( table
-                                   , mLogModel->fromColumnToIndex(LoggingModelBase::eColumn::LogColumnMessage)
+                                   , message
                                    , LusanApplication::getOptions().getLogRowHeight()
                                    , LusanApplication::getOptions().getLogWrapLines());
 }

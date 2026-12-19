@@ -36,7 +36,7 @@ class QCheckBox;
 class QLineEdit;
 class QMenu;
 class QRadioButton;
-class QTableView;
+class LogTableView;
 class QToolButton;
 namespace Ui {
     class ScopeOutputViewer;
@@ -238,7 +238,8 @@ private:
     //!< nothing is selected. The rows are in the coordinates of this window's filter.
     QList<int> selectedRows(void) const;
 
-    //!< Puts the given rows of the table on the clipboard. One column when @p messageOnly.
+    //!< Puts the given rows of the table on the clipboard, each with the lines under it,
+    //!< indented. One column when @p messageOnly.
     void copyRows(const QList<int>& rows, bool messageOnly) const;
 
 private:
@@ -260,7 +261,7 @@ private:
     void refreshSlowTip(void);
 
     //!< Returns the pointer to the table view control.
-    inline QTableView* ctrlTable() const;
+    inline LogTableView* ctrlTable() const;
 
     //!< Returns the pointer to the "show logs of the session" radio button control.
     inline QRadioButton* ctrlRadioSession() const;

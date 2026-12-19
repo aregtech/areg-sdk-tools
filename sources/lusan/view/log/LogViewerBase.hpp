@@ -226,25 +226,6 @@ public:
     void setUndoStack(QUndoStack* stack);
 
     /**
-     * \brief   Adds lines that an extension draws under the log rows. The viewer does not own
-     *          them, and they must be removed before they are destroyed.
-     * \param   lines   The lines to add.
-     **/
-    void addRowLines(IELogRowLines* lines);
-
-    /**
-     * \brief   Removes lines added by addRowLines() and gives the rows their height again.
-     * \param   lines   The lines to remove.
-     **/
-    void removeRowLines(IELogRowLines* lines);
-
-    /**
-     * \brief   Measures the rows on screen again and draws them. Called when the lines under
-     *          the rows change.
-     **/
-    void refreshRowLines();
-
-    /**
      * \brief   Returns true when a long message is broken over several lines.
      **/
     inline bool isWordWrap(void) const;

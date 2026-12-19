@@ -37,8 +37,10 @@
 #include "lusan/view/log/LogFilterChips.hpp"
 #include "lusan/view/log/IELogRowLines.hpp"
 #include "lusan/view/log/LogHitMap.hpp"
+#include "lusan/view/log/LogTableView.hpp"
 #include "lusan/view/log/LogTextHighlight.hpp"
 #include "lusan/view/log/OfflineLogViewer.hpp"
+#include "lusan/view/log/ScopeOutputViewer.hpp"
 
 #include "tests/common/MenuTestEnv.hpp"
 #include "tests/common/UiTestEnv.hpp"
@@ -556,17 +558,18 @@ int main(int argc, char* argv[])
         CHECK(view != nullptr);
         if (view != nullptr)
         {
-            QTableView& table{ *view->getLoggingTable() };
+            LogTableView& table{ *qobject_cast<LogTableView*>(view->getLoggingTable()) };
             const int row{ view->getLoggingModel()->findRowOfId(ids[2]) };
+            CHECK(table.rowOfId(ids[2]) == row);
             const int line{ table.verticalHeader()->defaultSectionSize() };
             const int before{ table.rowHeight(row) };
             NoteLines lines;
             lines.mRowId = ids[2];
             lines.mHeight = line;
-            view->addRowLines(&lines);
+            table.addRowLines(&lines);
             CHECK(table.rowHeight(row) == before + line);
             lines.mHeight = 3 * line;
-            view->refreshRowLines();
+            table.refreshRowLines();
             CHECK(table.rowHeight(row) == before + 3 * line);
             CHECK(table.rowHeight(row + 1) == before);
 
@@ -577,9 +580,53 @@ int main(int argc, char* argv[])
             CHECK(LusanTest::chooseInRowMenu(table, row, [](const QAction& action) { return action.shortcut() == QKeySequence(QKeySequence::Copy); }));
             CHECK(QGuiApplication::clipboard()->text() == QStringLiteral("line\n    first note\n    second note"));
 
-            view->removeRowLines(&lines);
+            table.removeRowLines(&lines);
             CHECK(table.rowHeight(row) == before);
             CHECK(view->rowsText({ row }, false) == QStringLiteral("line"));
+            closeLog(*view);
+        }
+    }
+
+    std::printf("[scope output] the Scope Output table finds its rows by id, draws the lines under them and copies them with the rows\n");
+    {
+        OfflineLogViewer* view{ openLog(window, path) };
+        CHECK(view != nullptr);
+        if (view != nullptr)
+        {
+            LoggingModelBase& model{ *view->getLoggingModel() };
+            ScopeOutputViewer& scope{ window.getOutputScopeLogs() };
+            scope.analyzeRows(&model, QList<int>{ model.findRowOfId(ids[1]), model.findRowOfId(ids[2]) });
+            LogTableView* table{ scope.findChild<LogTableView*>(QStringLiteral("logTable")) };
+            CHECK(table != nullptr);
+            if (table != nullptr)
+            {
+                CHECK(table->rowOfId(ids[1]) == 0);
+                CHECK(table->rowOfId(ids[2]) == 1);
+                CHECK(table->rowOfId(ids[3]) == -1);
+                CHECK(table->rowOfId(0u) == -1);
+
+                const int line{ table->verticalHeader()->defaultSectionSize() };
+                const int before{ table->rowHeight(1) };
+                const int other{ table->rowHeight(0) };
+                NoteLines lines;
+                lines.mRowId = ids[2];
+                lines.mHeight = 2 * line;
+                table->addRowLines(&lines);
+                CHECK(table->rowHeight(1) == before + 2 * line);
+                CHECK(table->rowHeight(0) == other);
+
+                table->selectRow(1);
+                QGuiApplication::clipboard()->clear();
+                CHECK(LusanTest::chooseInRowMenu(*table, 1, [](const QAction& action) { return action.shortcut() == QKeySequence(QKeySequence::Copy); }));
+                CHECK(QGuiApplication::clipboard()->text() == QStringLiteral("line\n    first note\n    second note\n"));
+
+                table->removeRowLines(&lines);
+                CHECK(table->rowHeight(1) == before);
+                QGuiApplication::clipboard()->clear();
+                CHECK(LusanTest::chooseInRowMenu(*table, 1, [](const QAction& action) { return action.shortcut() == QKeySequence(QKeySequence::Copy); }));
+                CHECK(QGuiApplication::clipboard()->text() == QStringLiteral("line\n"));
+            }
+
             closeLog(*view);
         }
     }

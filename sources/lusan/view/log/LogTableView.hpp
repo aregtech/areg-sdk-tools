@@ -25,6 +25,7 @@
 #include "lusan/view/log/IELogRowLines.hpp"
 
 #include <QList>
+#include <QStringList>
 #include <QTableView>
 
 //////////////////////////////////////////////////////////////////////////
@@ -66,6 +67,12 @@ public:
      **/
     virtual void scrollTo(const QModelIndex& index, ScrollHint hint = EnsureVisible) override;
 
+    /**
+     * \brief   Sets the model of the table and sends signalModelChanged().
+     * \param   model   The model to show, or nullptr.
+     **/
+    virtual void setModel(QAbstractItemModel* model) override;
+
 //////////////////////////////////////////////////////////////////////////
 // Lines under a row
 //////////////////////////////////////////////////////////////////////////
@@ -82,6 +89,18 @@ public:
      * \param   lines   The lines to remove.
      **/
     void removeRowLines(IELogRowLines* lines);
+
+    /**
+     * \brief   Draws the lines again and sends signalRowLinesChanged(), so the owner of the table
+     *          measures the rows again. Called when the lines under the rows change.
+     **/
+    void refreshRowLines();
+
+    /**
+     * \brief   Returns the text of all lines under the row, in the order they are drawn.
+     * \param   rowId   The database id of the row.
+     **/
+    QStringList rowLinesText(uint32_t rowId) const;
 
     /**
      * \brief   Returns true if any lines were added.
@@ -119,11 +138,33 @@ public:
     uint32_t rowIdAt(int row) const;
 
     /**
+     * \brief   Returns the row of the table that shows the database row, or -1 if the table
+     *          does not show it.
+     * \param   rowId   The database id of the row.
+     **/
+    int rowOfId(uint32_t rowId) const;
+
+    /**
      * \brief   Lets the lines under the position add entries to the menu of the row.
      * \param   menu    The menu of the row.
      * \param   pos     The position the menu is opened at, in viewport coordinates.
      **/
     void populateLinesMenu(QMenu& menu, const QPoint& pos);
+
+//////////////////////////////////////////////////////////////////////////
+// Signals
+//////////////////////////////////////////////////////////////////////////
+signals:
+    /**
+     * \brief   Sent when lines were added or removed, or when their content changed. The rows
+     *          on screen must be measured again.
+     **/
+    void signalRowLinesChanged();
+
+    /**
+     * \brief   Sent after the table took another model. The selection model is new as well.
+     **/
+    void signalModelChanged();
 
 //////////////////////////////////////////////////////////////////////////
 // Protected overrides

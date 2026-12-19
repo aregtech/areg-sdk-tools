@@ -357,7 +357,7 @@
     </widget>
    </item>
    <item>
-    <widget class="QTableView" name="logTable">
+    <widget class="LogTableView" name="logTable">
      <property name="sizePolicy">
       <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
        <horstretch>0</horstretch>
@@ -413,6 +413,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>LogTableView</class>
+   <extends>QTableView</extends>
+   <header>lusan/view/log/LogTableView.hpp</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

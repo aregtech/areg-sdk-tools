@@ -339,6 +339,14 @@ void LogViewerBase::setupWidgets()
                 _measureShownRows();
             });
     connect(mFilter     , &QAbstractItemModel::modelReset, this, [this]() { _measureShownRows(); });
+    connect(mLogTable   , &LogTableView::signalRowLinesChanged, this, [this]() {
+                if (mLogTable->hasRowLines() == false)
+                {
+                    _resetRowHeights();
+                }
+
+                _measureShownRows();
+            });
     connect(mFilter     , &QAbstractItemModel::rowsInserted, this, [this](const QModelIndex&, int, int) {
                 _measureShownRows();
             });
@@ -1813,8 +1821,7 @@ QString LogViewerBase::rowsText(const QList<int>& rows, bool fullLayout, bool ro
     if ((mLogModel == nullptr) || rows.isEmpty())
         return QString();
 
-    const QList<IELogRowLines*> noLines;
-    const QList<IELogRowLines*>& extras{ rowLines && (mLogTable != nullptr) ? mLogTable->rowLines() : noLines };
+    rowLines = rowLines && (mLogTable != nullptr) && mLogTable->hasRowLines();
     QStringList lines;
     lines.reserve(rows.size());
 
@@ -1825,9 +1832,9 @@ QString LogViewerBase::rowsText(const QList<int>& rows, bool fullLayout, bool ro
             continue;
 
         lines.append(fullLayout ? _rowLayout(*entry) : QString::fromUtf8(entry->logMessage));
-        for (const IELogRowLines* extra : extras)
+        if (rowLines)
         {
-            for (const QString& line : extra->rowLinesText(mLogModel->getRowId(row)))
+            for (const QString& line : mLogTable->rowLinesText(mLogModel->getRowId(row)))
             {
                 lines.append(QStringLiteral("    ") + line);
             }
@@ -2193,34 +2200,6 @@ void LogViewerBase::_measureShownRows()
                                    , LusanApplication::getOptions().getLogWrapLines()
                                    , mWordWrap);
     mMeasuring = false;
-}
-
-void LogViewerBase::addRowLines(IELogRowLines* lines)
-{
-    if ((mLogTable != nullptr) && (lines != nullptr))
-    {
-        mLogTable->addRowLines(lines);
-        refreshRowLines();
-    }
-}
-
-void LogViewerBase::removeRowLines(IELogRowLines* lines)
-{
-    if ((mLogTable != nullptr) && (lines != nullptr))
-    {
-        mLogTable->removeRowLines(lines);
-        _resetRowHeights();
-        refreshRowLines();
-    }
-}
-
-void LogViewerBase::refreshRowLines()
-{
-    if (mLogTable != nullptr)
-    {
-        _measureShownRows();
-        mLogTable->viewport()->update();
-    }
 }
 
 void LogViewerBase::setWordWrap(bool wrap)

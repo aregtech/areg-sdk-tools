@@ -21,6 +21,7 @@
 #include "lusan/model/log/IELogColumn.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
 
+#include <QAbstractProxyModel>
 #include <QHeaderView>
 #include <QHelpEvent>
 #include <QItemSelectionModel>
@@ -48,12 +49,18 @@ void LogTableView::scrollTo(const QModelIndex& index, ScrollHint hint /*= Ensure
     }
 }
 
+void LogTableView::setModel(QAbstractItemModel* model)
+{
+    QTableView::setModel(model);
+    emit signalModelChanged();
+}
+
 void LogTableView::addRowLines(IELogRowLines* lines)
 {
     if ((lines != nullptr) && (mRowLines.contains(lines) == false))
     {
         mRowLines.append(lines);
-        viewport()->update();
+        refreshRowLines();
     }
 }
 
@@ -61,8 +68,25 @@ void LogTableView::removeRowLines(IELogRowLines* lines)
 {
     if (mRowLines.removeAll(lines) > 0)
     {
-        viewport()->update();
+        refreshRowLines();
     }
+}
+
+void LogTableView::refreshRowLines()
+{
+    viewport()->update();
+    emit signalRowLinesChanged();
+}
+
+QStringList LogTableView::rowLinesText(uint32_t rowId) const
+{
+    QStringList result;
+    for (const IELogRowLines* lines : mRowLines)
+    {
+        result.append(lines->rowLinesText(rowId));
+    }
+
+    return result;
 }
 
 void LogTableView::setRowLinesColumn(int logical)
@@ -110,6 +134,30 @@ uint32_t LogTableView::rowIdAt(int row) const
         return 0u;
 
     return data->index(row, 0, rootIndex()).data(LoggingModelBase::RowIdRole).toUInt();
+}
+
+int LogTableView::rowOfId(uint32_t rowId) const
+{
+    QList<const QAbstractProxyModel*> proxies;
+    const QAbstractItemModel* data{ model() };
+    for (const QAbstractProxyModel* proxy = qobject_cast<const QAbstractProxyModel*>(data); proxy != nullptr; proxy = qobject_cast<const QAbstractProxyModel*>(data))
+    {
+        proxies.prepend(proxy);
+        data = proxy->sourceModel();
+    }
+
+    const LoggingModelBase* logs{ qobject_cast<const LoggingModelBase*>(data) };
+    const int source{ (logs != nullptr) && (rowId != 0u) ? logs->findRowOfId(rowId) : -1 };
+    if (source < 0)
+        return -1;
+
+    QModelIndex index{ logs->index(source, 0) };
+    for (const QAbstractProxyModel* proxy : proxies)
+    {
+        index = proxy->mapFromSource(index);
+    }
+
+    return (index.isValid() ? index.row() : -1);
 }
 
 void LogTableView::paintEvent(QPaintEvent* event)
