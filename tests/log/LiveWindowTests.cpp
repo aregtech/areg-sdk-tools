@@ -331,9 +331,14 @@ int main(int argc, char* argv[])
         LiveLogViewer* live{ new LiveLogViewer(&window) };
         live->resize(1200, 600);
         live->show();
+        int opened{ 0 };
+        QObject::connect(live->getLoggingModel(), &LoggingModelBase::signalLogFileOpened, live, [&opened]() { ++opened; });
+        live->logDatabaseCreated(path);
         live->logDatabaseCreated(path);
         QApplication::processEvents();
 
+        // The window tells once that it opened the log file of the session.
+        CHECK(opened == 1);
         LiveLogsModel* model{ static_cast<LiveLogsModel*>(live->getLoggingModel()) };
         LogTableView* table{ static_cast<LogTableView*>(live->getLoggingTable()) };
         LogSessionBar* bar{ live->getSessionBar() };

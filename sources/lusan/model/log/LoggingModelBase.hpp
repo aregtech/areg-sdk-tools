@@ -592,6 +592,11 @@ public:
     QList<uint32_t> getChildParents() const;
 
     /**
+     * \brief   Returns the number of log rows that have child rows.
+     **/
+    inline int getChildParentCount() const;
+
+    /**
      * \brief   Returns the row of the log row with the database id, if it has child rows,
      *          or -1. Faster than findRowOfId() for those rows.
      **/
@@ -655,6 +660,12 @@ signals:
      *          The panel that owns the scope tree answers it.
      **/
     void signalShowAllScopesRequested(void);
+
+    /**
+     * \brief   Signal emitted when the model opened a log file without a reset of its rows,
+     *          as a live window does when its session creates the file.
+     **/
+    void signalLogFileOpened(void);
 
     /**
      * \brief   Signal emitted when connected to the logging service.
@@ -1334,6 +1345,11 @@ inline void LoggingModelBase::selectTop()
 inline const areg::LogEntry* LoggingModelBase::getLogData(int row) const
 {
     return ((row >= 0) && (row < static_cast<int>(mLogs.size())) ? reinterpret_cast<const areg::LogEntry*>(mLogs[row].buffer()) : nullptr);
+}
+
+inline int LoggingModelBase::getChildParentCount() const
+{
+    return static_cast<int>(mChildCounts.size());
 }
 
 inline uint32_t LoggingModelBase::getRowId(int row) const

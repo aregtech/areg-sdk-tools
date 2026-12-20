@@ -51,6 +51,7 @@ public:
         QString             type        { };        //!< The text of the priority column.
         QString             text        { };        //!< The text of the message column.
         QString             toolTip     { };        //!< The tooltip of every cell of the row.
+        QString             accessibleText  { };    //!< The text a screen reader says for the priority and message cells, or empty for their text.
         QIcon               icon        { };        //!< The icon of the priority column, may be null.
         QColor              color       { };        //!< The text colour of the priority column, may be invalid.
         QColor              background  { };        //!< The background of the row, may be invalid.

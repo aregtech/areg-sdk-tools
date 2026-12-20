@@ -915,6 +915,11 @@ QVariant LoggingModelBase::_childData(const QModelIndex& index, int role) const
     case Qt::ItemDataRole::ToolTipRole:
         return (child.toolTip.isEmpty() ? QVariant() : QVariant(child.toolTip));
 
+    case Qt::ItemDataRole::AccessibleTextRole:
+        if (child.accessibleText.isEmpty() || ((column != eColumn::LogColumnPriority) && (column != eColumn::LogColumnMessage)))
+            return QVariant();
+        return child.accessibleText;
+
     case Qt::ItemDataRole::DecorationRole:
         return ((column == eColumn::LogColumnPriority) && (child.icon.isNull() == false) ? QVariant(child.icon) : QVariant());
 
@@ -1075,6 +1080,10 @@ void LoggingModelBase::openDatabase(const QString& dbPath, bool readOnly)
         _quitThread();
         _disconnectDatabase();
         mDatabase.connect(path, readOnly ? areg::DatabaseRole::Viewer : areg::DatabaseRole::Recorder);
+        if (mDatabase.is_operable())
+        {
+            emit signalLogFileOpened();
+        }
     }
 }
 
