@@ -22,6 +22,7 @@
 #include "areg/logging/LoggingDefs.hpp"
 
 #include "lusan/common/NELogPalette.hpp"
+#include "lusan/model/log/LogFlatRowsModel.hpp"
 #include "lusan/model/log/LogViewerFilter.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
 
@@ -47,6 +48,7 @@ LogHitMap::LogHitMap(QTableView* table)
     , mTable    (table)
     , mModel    (nullptr)
     , mFilter   (nullptr)
+    , mRows     (nullptr)
     , mRebuild  (nullptr)
     , mLines    ( )
     , mHits     ( )
@@ -73,17 +75,20 @@ LogHitMap::LogHitMap(QTableView* table)
     }
 }
 
-void LogHitMap::setSource(LoggingModelBase* model, LogViewerFilter* filter)
+void LogHitMap::setSource(LoggingModelBase* model, LogViewerFilter* filter, LogFlatRowsModel* rows /*= nullptr*/)
 {
     mModel  = model;
     mFilter = filter;
+    mRows   = rows;
 
-    if (mFilter != nullptr)
+    // The rows the table draws change with every change of the filter, and with the child rows.
+    QAbstractItemModel* drawn{ mRows != nullptr ? static_cast<QAbstractItemModel*>(mRows) : static_cast<QAbstractItemModel*>(mFilter) };
+    if (drawn != nullptr)
     {
-        connect(mFilter, &QAbstractItemModel::rowsInserted  , this, [this]() { refresh(); });
-        connect(mFilter, &QAbstractItemModel::rowsRemoved   , this, [this]() { refresh(); });
-        connect(mFilter, &QAbstractItemModel::modelReset    , this, [this]() { refresh(); });
-        connect(mFilter, &QAbstractItemModel::layoutChanged , this, [this]() { refresh(); });
+        connect(drawn, &QAbstractItemModel::rowsInserted  , this, [this]() { refresh(); });
+        connect(drawn, &QAbstractItemModel::rowsRemoved   , this, [this]() { refresh(); });
+        connect(drawn, &QAbstractItemModel::modelReset    , this, [this]() { refresh(); });
+        connect(drawn, &QAbstractItemModel::layoutChanged , this, [this]() { refresh(); });
     }
 
     refresh();
@@ -186,7 +191,8 @@ void LogHitMap::_build(void)
         return;
 
     const int shown{ mFilter->rowCount(QModelIndex()) };
-    if (shown <= 0)
+    const int drawn{ mRows != nullptr ? mRows->rowCount() : shown };
+    if ((shown <= 0) || (drawn <= 0))
         return;
 
     // The scrollbar spans the rows the table draws, so the map is built over those and a hit
@@ -194,10 +200,10 @@ void LogHitMap::_build(void)
     for (int row = 0; row < shown; ++row)
     {
         const QModelIndex source{ mFilter->mapToSource(mFilter->index(row, 0)) };
+        const int line{ ((mRows != nullptr ? mRows->fromSourceRow(row) : row) * lines) / drawn };
         if (mRowMarks.isEmpty() == false)
         {
             const auto pos{ mRowMarks.constFind(mModel->getRowId(source.row())) };
-            const int line{ (row * lines) / shown };
             if ((pos != mRowMarks.constEnd()) && ((mMarkColors[line] == 0u) || (pos->weight > mMarkWeight[line])))
             {
                 mMarkColors[line] = pos->color.rgba();
@@ -223,7 +229,7 @@ void LogHitMap::_build(void)
 
         if (mark != LogHitMap::eMark::MarkNone)
         {
-            mLines[(row * lines) / shown] = static_cast<uint8_t>(mLines[(row * lines) / shown] | mark);
+            mLines[line] = static_cast<uint8_t>(mLines[line] | mark);
         }
     }
 
@@ -233,7 +239,7 @@ void LogHitMap::_build(void)
         if (shownAt.isValid() == false)
             continue;
 
-        const int line{ (shownAt.row() * lines) / shown };
+        const int line{ ((mRows != nullptr ? mRows->fromSourceRow(shownAt.row()) : shownAt.row()) * lines) / drawn };
         const uint8_t mark{ static_cast<uint8_t>((mCurrent >= 0) && (hit == static_cast<uint32_t>(mCurrent))
                                                  ? LogHitMap::eMark::MarkCurrent
                                                  : LogHitMap::eMark::MarkHit) };

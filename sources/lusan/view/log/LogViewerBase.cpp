@@ -221,7 +221,7 @@ void LogViewerBase::setupWidgets()
     mFlat->setSourceModel(mFilter);
     mHeader = new LogTableHeader(mLogTable, mLogModel);
     mHitMap = new LogHitMap(mLogTable);
-    mHitMap->setSource(mLogModel, mFilter);
+    mHitMap->setSource(mLogModel, mFilter, mFlat);
     QShortcut* shortcutSearch = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_F), this);
     QShortcut* shortcutCopyMsg = new QShortcut(QKeySequence::Copy, this);
     QShortcut* shortcutCopyRow = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_C), this);

@@ -32,6 +32,7 @@
 /************************************************************************
  * Dependencies
  ************************************************************************/
+class LogFlatRowsModel;
 class LogViewerFilter;
 class LoggingModelBase;
 
@@ -101,8 +102,10 @@ public:
      * \brief   Names the model and the filter the map reads the rows from.
      * \param   model   The model that holds the log entries.
      * \param   filter  The proxy that decides which of them the table draws.
+     * \param   rows    The rows the table draws, the filtered rows with their child rows, or
+     *                  nullptr when the table draws the rows of the filter.
      **/
-    void setSource(LoggingModelBase* model, LogViewerFilter* filter);
+    void setSource(LoggingModelBase* model, LogViewerFilter* filter, LogFlatRowsModel* rows = nullptr);
 
     /**
      * \brief   Names the rows the search phrase matches.
@@ -164,6 +167,7 @@ private:
     QTableView*         mTable;     //!< The table the map belongs to.
     LoggingModelBase*   mModel;     //!< The model that holds the log entries.
     LogViewerFilter*    mFilter;    //!< The proxy that decides which rows the table draws.
+    LogFlatRowsModel*   mRows;      //!< The rows the table draws, or nullptr for the rows of the filter.
     QTimer*             mRebuild;   //!< Collects a run of row changes into one build.
     QVector<uint8_t>    mLines;     //!< One mark set per line of the map, top to bottom.
     QList<uint32_t>     mHits;      //!< The rows the search phrase matches, ascending.

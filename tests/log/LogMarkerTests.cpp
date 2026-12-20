@@ -590,6 +590,32 @@ int main(int argc, char* argv[])
             CHECK(view->rowsText({ source, source + 1 }, false) == QStringLiteral("line\n    Note  first note\n    Note  second note\nline"));
             CHECK(view->rowsText({ source, source + 1 }, false, false) == QStringLiteral("line\nline"));
 
+            // The scrollbar marks sit where the table draws the rows, child rows counted.
+            LogHitMap* map{ view->findChild<LogHitMap*>() };
+            CHECK(map != nullptr);
+            if (map != nullptr)
+            {
+                table.setVerticalScrollBarPolicy(Qt::ScrollBarPolicy::ScrollBarAlwaysOn);
+                QApplication::processEvents();
+                const QColor red(200, 30, 30);
+                const int lane{ (static_cast<int>(map->width() * 0.4) + static_cast<int>(map->width() * 0.7)) / 2 };
+                const auto pixel = [map](int x, int y) { return QColor(map->grab().toImage().pixel(x, y)); };
+                const auto lineOf = [map, &table](int drawn) { return (drawn * map->height()) / table.model()->rowCount(); };
+                const int logLine{ (model.findRowOfId(ids[3]) * map->height()) / RowCount };
+                view->setRowMarks(LogHitMap::RowMarks{ { ids[3], LogHitMap::sRowMark{ red, 1 } } });
+                CHECK(map->height() > 4 * RowCount);
+                CHECK(pixel(lane, lineOf(table.rowOfId(ids[3]))) == red);
+                CHECK(pixel(lane, logLine) != red);
+
+                view->setChildRowsShown(false);
+                LusanTest::waitFor([&]() { return pixel(lane, logLine) == red; }, 5000);
+                CHECK(pixel(lane, logLine) == red);
+                view->setChildRowsShown(true);
+                LusanTest::waitFor([&]() { return pixel(lane, logLine) != red; }, 5000);
+                CHECK(pixel(lane, lineOf(table.rowOfId(ids[3]))) == red);
+                view->setRowMarks(LogHitMap::RowMarks{ });
+            }
+
             // A copy takes the rows the reader selected, a child row indented.
             table.selectRow(row);
             QGuiApplication::clipboard()->clear();
