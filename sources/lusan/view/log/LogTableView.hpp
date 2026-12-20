@@ -62,13 +62,15 @@ public:
 public:
     /**
      * \brief   Brings the row of the given index into view without moving the table sideways.
+     *          Rows the model has just added are laid out first, so the move is not cut short.
      * \param   index   The index to reveal.
      * \param   hint    Where the row should stand once it is visible.
      **/
     virtual void scrollTo(const QModelIndex& index, ScrollHint hint = EnsureVisible) override;
 
     /**
-     * \brief   Sets the model of the table and sends signalModelChanged().
+     * \brief   Sets the model of the table. Sends signalModelChanged() when the table made a
+     *          new selection model for it.
      * \param   model   The model to show, or nullptr.
      **/
     virtual void setModel(QAbstractItemModel* model) override;
@@ -162,7 +164,7 @@ signals:
     void signalRowLinesChanged();
 
     /**
-     * \brief   Sent after the table took another model. The selection model is new as well.
+     * \brief   Sent after the table took another model and made a new selection model for it.
      **/
     void signalModelChanged();
 

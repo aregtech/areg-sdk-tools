@@ -85,8 +85,6 @@ ScopeOutputViewer::ScopeOutputViewer(MdiMainWindow* wndMain, QWidget* parent)
     connect(keyCopyRow, &QShortcut::activated, this, [this]() { copyRows(selectedRows(), false); });
     connect(keyHide   , &QShortcut::activated, this, [this]() { hideRows(selectedRows());        });
 
-    QItemSelectionModel *selModel = ctrlTable()->selectionModel();
-    Q_ASSERT(selModel != nullptr);
     connect(ctrlLogShow()       , &QToolButton::clicked     , this, [this]()              { onShowLog(getSelectedIndex());              });
     connect(ctrlScopeBegin()    , &QToolButton::clicked     , this, [this]()              { onShowLog(mFilter->getIndexStart(false));   });
     connect(ctrlScopeEnd()      , &QToolButton::clicked     , this, [this]()              { onShowLog(mFilter->getIndexEnd(false));     });
@@ -114,10 +112,15 @@ ScopeOutputViewer::ScopeOutputViewer(MdiMainWindow* wndMain, QWidget* parent)
             , [this](const QModelIndex&, int, int) { NELusanCommon::refitRowSelection(ctrlTable()); });
     connect(mFilter, &QAbstractItemModel::columnsRemoved, this
             , [this](const QModelIndex&, int, int) { NELusanCommon::refitRowSelection(ctrlTable()); });
-    connect(selModel            , &QItemSelectionModel::currentRowChanged, this
-            , [this](const QModelIndex &current, const QModelIndex &previous){
-                updateToolbuttons(mFilter->rowCount(), current);
-    });
+    // The table makes a new selection model each time it takes a model.
+    const auto followSelection = [this]() {
+            connect(ctrlTable()->selectionModel(), &QItemSelectionModel::currentRowChanged, this
+                    , [this](const QModelIndex& current, const QModelIndex& /*previous*/) {
+                        updateToolbuttons(mFilter->rowCount(), current);
+                    });
+        };
+    followSelection();
+    connect(ctrlTable(), &LogTableView::signalModelChanged, this, followSelection);
 
     updateControls(true);
 }

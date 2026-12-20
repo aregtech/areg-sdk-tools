@@ -58,6 +58,7 @@
 #include <QImage>
 #include <QItemSelectionModel>
 #include <QLabel>
+#include <QScrollBar>
 #include <QSet>
 #include <QStandardPaths>
 #include <QTableView>
@@ -129,7 +130,7 @@ namespace
         }
     };
 
-    bool writeLogFile(const QString& path)
+    bool writeLogFile(const QString& path, int count = LogCount)
     {
         constexpr ITEM_ID Process{ 256 };
         areg::ext::LogSqliteDatabase db;
@@ -145,10 +146,10 @@ namespace
         instance.ciLocation  = "app";
         db.log_instance_connected(instance, areg::DateTime::now());
 
-        for (int i = 0; i < LogCount; ++i)
+        for (int i = 0; i < count; ++i)
         {
             areg::LogEntry entry{ };
-            entry.logMsgType     = (i == LogCount - 1) ? areg::LogMessageType::ScopeEnter : areg::LogMessageType::MessageText;
+            entry.logMsgType     = (i == count - 1) ? areg::LogMessageType::ScopeEnter : areg::LogMessageType::MessageText;
             entry.logMessagePrio = areg::LogPriority::PrioInfo;
             entry.logDataType    = areg::LogDataType::Remote;
             entry.logCookie      = Process;
@@ -171,12 +172,12 @@ namespace
     }
 
     //!< Opens the log file in the main window and waits until its rows are shown.
-    OfflineLogViewer* openLog(MdiMainWindow& window, const QString& path)
+    OfflineLogViewer* openLog(MdiMainWindow& window, const QString& path, int rows = RowCount)
     {
         window.openFile(path);
         OfflineLogViewer* view{ nullptr };
-        LusanTest::waitFor([&]() { view = window.findChild<OfflineLogViewer*>(); return (view != nullptr) && (view->getLoggingModel()->rowCount() == RowCount); }, 30000);
-        return ((view != nullptr) && (view->getLoggingModel()->rowCount() == RowCount) ? view : nullptr);
+        LusanTest::waitFor([&]() { view = window.findChild<OfflineLogViewer*>(); return (view != nullptr) && (view->getLoggingModel()->rowCount() == rows); }, 30000);
+        return ((view != nullptr) && (view->getLoggingModel()->rowCount() == rows) ? view : nullptr);
     }
 
     //!< Closes the log window and lets it go.
@@ -605,6 +606,18 @@ int main(int argc, char* argv[])
                 CHECK(table->rowOfId(ids[3]) == -1);
                 CHECK(table->rowOfId(0u) == -1);
 
+                // The scope buttons follow the current row: no next on the last row, no previous on the first.
+                const QToolButton* next{ scope.findChild<QToolButton*>(QStringLiteral("toolScopeNext")) };
+                const QToolButton* prev{ scope.findChild<QToolButton*>(QStringLiteral("toolScopePrev")) };
+                CHECK((next != nullptr) && (prev != nullptr));
+                if ((next != nullptr) && (prev != nullptr))
+                {
+                    table->selectionModel()->setCurrentIndex(table->model()->index(1, 0), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+                    CHECK((next->isEnabled() == false) && prev->isEnabled());
+                    table->selectionModel()->setCurrentIndex(table->model()->index(0, 0), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+                    CHECK(next->isEnabled() && (prev->isEnabled() == false));
+                }
+
                 const int line{ table->verticalHeader()->defaultSectionSize() };
                 const int before{ table->rowHeight(1) };
                 const int other{ table->rowHeight(0) };
@@ -625,6 +638,40 @@ int main(int argc, char* argv[])
                 QGuiApplication::clipboard()->clear();
                 CHECK(LusanTest::chooseInRowMenu(*table, 1, [](const QAction& action) { return action.shortcut() == QKeySequence(QKeySequence::Copy); }));
                 CHECK(QGuiApplication::clipboard()->text() == QStringLiteral("line\n"));
+            }
+
+            closeLog(*view);
+        }
+    }
+
+    std::printf("[long log] a row shown by its id right after a filter let thousands of rows back in is scrolled into view\n");
+    {
+        constexpr int Many{ 3000 };
+        const QString longPath{ dir.filePath(QStringLiteral("long.sqlog")) };
+        CHECK(writeLogFile(longPath, Many));
+        OfflineLogViewer* view{ openLog(window, longPath, Many + 1) };
+        CHECK(view != nullptr);
+        if (view != nullptr)
+        {
+            LogTableView& table{ *qobject_cast<LogTableView*>(view->getLoggingTable()) };
+            LogViewerFilter* filter{ qobject_cast<LogViewerFilter*>(table.model()) };
+            const uint32_t middle{ view->getLoggingModel()->getRowId(Many / 2) };
+            CHECK((filter != nullptr) && (middle != 0u));
+            if (filter != nullptr)
+            {
+                // The row is current before the filter and stays current through it, as when the reader works on it.
+                CHECK(view->showLogRow(middle));
+                IdCondition picked;
+                picked.ids = QSet<uint32_t>{ view->getLoggingModel()->getRowId(10), middle };
+                filter->addRowCondition(picked);
+                CHECK(table.model()->rowCount() == 2);
+                CHECK(table.rowIdAt(table.currentIndex().row()) == middle);
+                filter->removeRowCondition(picked);
+                CHECK(view->showLogRow(middle));
+                CHECK(table.model()->rowCount() == Many + 1);
+                CHECK(table.rowIdAt(table.currentIndex().row()) == middle);
+                CHECK(table.verticalScrollBar()->value() > 0);
+                CHECK(table.viewport()->rect().intersects(table.visualRect(table.currentIndex())));
             }
 
             closeLog(*view);

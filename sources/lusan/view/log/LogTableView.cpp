@@ -42,6 +42,9 @@ void LogTableView::scrollTo(const QModelIndex& index, ScrollHint hint /*= Ensure
 {
     QScrollBar* bar{ horizontalScrollBar() };
     const int position{ bar != nullptr ? bar->value() : 0 };
+
+    // Lays out the rows the model has just added, so the scroll range is current.
+    executeDelayedItemsLayout();
     QTableView::scrollTo(index, hint);
     if ((bar != nullptr) && (bar->value() != position))
     {
@@ -51,8 +54,12 @@ void LogTableView::scrollTo(const QModelIndex& index, ScrollHint hint /*= Ensure
 
 void LogTableView::setModel(QAbstractItemModel* model)
 {
+    const QItemSelectionModel* before{ selectionModel() };
     QTableView::setModel(model);
-    emit signalModelChanged();
+    if (selectionModel() != before)
+    {
+        emit signalModelChanged();
+    }
 }
 
 void LogTableView::addRowLines(IELogRowLines* lines)
