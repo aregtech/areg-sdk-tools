@@ -69,6 +69,7 @@ void OfflineLogsModel::openDatabase(const QString& filePath, bool readOnly)
             emit signalScopesAvailable(inst.ciCookie, scopes);
         }
         
+        readMarkers();
         mDatabase.setup_filter_logs(areg::TARGET_ALL, areg::ArrayList<areg::ext::LogSqliteDatabase::ScopeFilter>{});
         readLogsAsynchronous(OfflineLogsModel::DEFAULT_LOG_CHUNK);
     }

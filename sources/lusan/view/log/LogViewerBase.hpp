@@ -22,6 +22,7 @@
 #include "lusan/model/log/LogClockSkew.hpp"
 #include "lusan/view/log/LogEmptyState.hpp"
 #include "lusan/view/log/LogFilterChips.hpp"
+#include "lusan/view/log/LogHitMap.hpp"
 #include "lusan/model/log/LogSearchModel.hpp"
 #include "lusan/model/log/LogViewerFilter.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
@@ -29,6 +30,8 @@
 #include "lusan/view/log/LogTextHighlight.hpp"
 #include "lusan/data/common/WorkspaceEntry.hpp"
 #include "areg/base/areg_global.h"
+
+#include <QPointer>
 
 /************************************************************************
  * Dependencies
@@ -41,7 +44,9 @@ class LogHitMap;
 class NaviLogScopeBase;
 class LogSessionBar;
 class LogTableHeader;
+class LogFlatRowsModel;
 class LogViewerFilter;
+class QUndoStack;
 class SearchLineEdit;
 
 
@@ -190,14 +195,82 @@ public:
      * \brief   Called to move to the specified row of the logs.
      * \param   row     The row to move the log viewer table.
      * \param   select  If true, the specified row of logs will be selected after moving to the specified row.
+     * \param   child   The child row under the row to move to, or -1 for the row itself.
      **/
-    void moveToRow(int row, bool select);
+    void moveToRow(int row, bool select, int child = -1);
 
     /**
      * \brief   Selects the entry with the sources index in the log viewer.
      * \param   index   The entry to select. The index should be valid and must be mapped to the source model.
      */
     void selectSourceElement(const QModelIndex & index);
+
+    /**
+     * \brief   Selects the log row with the given database id and scrolls it into view. A row a
+     *          filter hides is let through and marked, as a search hit is.
+     * \param   rowId   The database id of the row, the `logs.id` of the log file.
+     * \return  Returns false if the window does not hold the row, for example when a live window
+     *          has already dropped it.
+     **/
+    bool showLogRow(uint32_t rowId);
+
+    /**
+     * \brief   Sets the marks of rows on the map of the scrollbar, in a lane of their own beside
+     *          the search marks. An empty list removes the lane.
+     * \param   marks   The marks by the database id of the row.
+     **/
+    void setRowMarks(const LogHitMap::RowMarks& marks);
+
+    /**
+     * \brief   Gives the window an undo history, or takes it away with nullptr. While the window
+     *          is active, Edit > Undo and Redo act on it. The caller owns the history.
+     **/
+    void setUndoStack(QUndoStack* stack);
+
+    /**
+     * \brief   Returns true when a long message is broken over several lines.
+     **/
+    inline bool isWordWrap(void) const;
+
+    /**
+     * \brief   Returns the rows of the log as the text they are copied with, one row per line.
+     * \param   rows        The rows of the log model, in the order to write them.
+     * \param   fullLayout  If true, uses the target's own log file layout; otherwise
+     *                      writes the message text alone.
+     * \param   childRows   If true and the table shows child rows, writes the child rows of
+     *                      a row below it, indented.
+     **/
+    QString rowsText(const QList<int>& rows, bool fullLayout, bool childRows = true) const;
+
+    /**
+     * \brief   Returns the rows the reader selected in the table as the text they are copied
+     *          with, in the order of the table. A child row is written indented.
+     * \param   fullLayout  If true, writes a log row in the target's own log file layout;
+     *                      otherwise writes the message text alone.
+     **/
+    QString selectionText(bool fullLayout) const;
+
+    /**
+     * \brief   Returns the text a child row of a log row is copied with.
+     * \param   index   An index of the child row, of any model above the log model.
+     **/
+    static QString childRowText(const QModelIndex& index);
+
+    /**
+     * \brief   Shows or hides the child rows extensions place under the log rows. The current
+     *          log row stays current and in view.
+     **/
+    void setChildRowsShown(bool show);
+
+    /**
+     * \brief   Returns true if the table shows the child rows of the log rows.
+     **/
+    bool childRowsShown(void) const;
+
+    void undo() override;
+    void redo() override;
+    bool canUndo() const override;
+    bool canRedo() const override;
 
     /**
      * \brief   Marks every row the table draws that belongs to the process, thread, scope or
@@ -345,8 +418,8 @@ protected:
     void resetFilters();
 
     /**
-     * \brief   Drops every filter that keeps a row out of this window: the column filters and
-     *          the scopes the navigation tree refuses.
+     * \brief   Drops every filter that keeps a row out of this window: the column filters, the
+     *          conditions of extensions and the scopes the navigation tree refuses.
      **/
     void clearEveryFilter();
 
@@ -370,30 +443,6 @@ protected:
      * \param   wrap    True to break a long message over several lines.
      **/
     void setWordWrap(bool wrap);
-
-    /**
-     * \brief   Adds lines that an extension draws under the log rows. The viewer does not own
-     *          them, and they must be removed before they are destroyed.
-     * \param   lines   The lines to add.
-     **/
-    void addRowLines(IELogRowLines* lines);
-
-    /**
-     * \brief   Removes lines added by addRowLines() and gives the rows their height again.
-     * \param   lines   The lines to remove.
-     **/
-    void removeRowLines(IELogRowLines* lines);
-
-    /**
-     * \brief   Measures the rows on screen again and draws them. Called when the lines under
-     *          the rows change.
-     **/
-    void refreshRowLines();
-
-    /**
-     * \brief   Returns true when a long message is broken over several lines.
-     **/
-    inline bool isWordWrap(void) const;
 
 //////////////////////////////////////////////////////////////////////////
 // attributes
@@ -421,6 +470,12 @@ protected:
     //!< Returns the pointer to the search backward button of the search line edit control.
     QToolButton* ctrlSearchBackward();
 
+    /**
+     * \brief   Writes the columns of the table and the open database into the workspace.
+     *          A log window calls it before it releases its table and its model.
+     **/
+    void saveLayout(void) const;
+
 //////////////////////////////////////////////////////////////////////////
 // Hidden methods
 //////////////////////////////////////////////////////////////////////////
@@ -441,12 +496,31 @@ private:
     QList<int> _selectedRows() const;
 
     /**
-     * \brief   Builds the clipboard text of the given rows.
-     * \param   rows        The rows to format.
-     * \param   fullLayout  If true, uses the target's own log file layout; otherwise
-     *                      returns the message text alone.
+     * \brief   Returns the rows of the log model that the selected rows of the table show, in
+     *          view order. Falls back to the current row when there is no selection.
      **/
-    QString _rowsToText(const QList<int>& rows, bool fullLayout) const;
+    QList<int> _selectedSourceRows() const;
+
+    /**
+     * \brief   Returns the row of the filter a table row shows. A child row answers the row of its
+     *          log row. Returns -1 for a row that is not in the table.
+     **/
+    int _filterRow(int tableRow) const;
+
+    /**
+     * \brief   Returns the table row of a row of the filter, or -1.
+     **/
+    int _tableRow(int filterRow) const;
+
+    /**
+     * \brief   Returns the table index of an index of the filter.
+     **/
+    QModelIndex _tableIndex(const QModelIndex& filterIndex) const;
+
+    /**
+     * \brief   Returns the log entry in the target's own log file layout.
+     **/
+    QString _rowLayout(const areg::LogEntry& entry) const;
 
     /**
      * \brief   Updates the current logical index of the "Message" column.
@@ -516,6 +590,19 @@ private:
     void _showHitList(void);
 
     /**
+     * \brief   Returns a hit of the search in the rows of the log model, or LogHitMap::NoHit if
+     *          the row is gone. The search walks the rows of the filter or of the log model.
+     * \param   row     The row of the hit in the rows the search walks.
+     * \param   child   The child row of the hit, or -1 for the row itself.
+     **/
+    uint64_t _modelHit(uint32_t row, int32_t child) const;
+
+    /**
+     * \brief   Returns every hit of the search in the rows of the log model.
+     **/
+    QList<uint64_t> _modelHits(void) const;
+
+    /**
      * \brief   Moves the table to the next row of warning priority or worse.
      * \param   forward True to walk down the table, false to walk up.
      **/
@@ -526,11 +613,6 @@ private:
      *          Null when the main window is not known.
      **/
     NaviLogScopeBase* _scopePanel(void) const;
-
-    /**
-     * \brief   Writes the columns of the table and the open database into the workspace.
-     **/
-    void _saveLayout(void) const;
 
     /**
      * \brief   Applies the columns the workspace remembers. Does nothing when it holds none.
@@ -559,8 +641,9 @@ private:
      * \param   panel   The scope panel that owns the scope entries, or nullptr.
      * \param   node    On output, the scope tree entry the scope submenu was filled for.
      *                  Invalid when the panel has nothing to say about the row.
+     * \return  The submenu that holds the entries of the panel, or nullptr if it added none.
      **/
-    void _populateSubjectMenus(QMenu* menu, int row, NaviLogScopeBase* panel, QModelIndex& node);
+    QMenu* _populateSubjectMenus(QMenu* menu, int row, NaviLogScopeBase* panel, QModelIndex& node);
 
     /**
      * \brief   Appends one subject submenu: the entry that names the subject, and the verbs
@@ -669,6 +752,7 @@ private:
 protected:
     LoggingModelBase*           mLogModel;  //!< The logging model used by the log viewer, which provides the data for the log table.
     LogViewerFilter*            mFilter;    //!< The filter object
+    LogFlatRowsModel*           mFlat;      //!< The rows the table draws: the filtered log rows with their child rows.
     LogTableView*               mLogTable;  //!< The table view widget that displays the logs in the log viewer.
     SearchLineEdit*             mLogSearch; //!< The search line edit control, used for searching logs in the log viewer.
     QWidget*                    mMdiWindow; //!< MDI window widget, used for displaying the log viewer in a multi-document interface.
@@ -676,7 +760,8 @@ protected:
     LogSearchModel              mSearch;    //!< The search model, used for searching logs in the log viewer.
     LogSearchModel::sFoundPos   mFoundPos;  //!< The found position of the search in the log viewer.
     uint32_t                    mFoundRow;  //!< The hit in the rows of the model the search walks.
-    QList<uint32_t>             mHits;      //!< Every row the current phrase matches, ascending.
+    int32_t                     mFoundChild;//!< The child row of the hit under mFoundRow, or -1 for the row itself.
+    QList<uint64_t>             mHits;      //!< Every hit of the current phrase, made by LogSearchModel::hitOf(), ascending.
     int                         mHiddenHits;//!< How many of those rows the filters keep out.
     LogTextHighlight*           mHighlight; //!< The text highlight object, used for highlighting the search results in the log viewer.
     int                         mHighlightColumn; //!< The current logical column index where highlight delegate is installed.
@@ -685,6 +770,7 @@ protected:
     QTimer*                     mCountTimer;//!< Collects the row changes so the counters are drawn once instead of once per row.
     LogEmptyState*              mEmptyState;//!< What the table says when it has no row to draw.
     LogHitMap*                  mHitMap;    //!< The marks on the scrollbar naming the hits and the rows above a severity.
+    QPointer<QUndoStack>        mUndoStack; //!< The undo history Edit > Undo and Redo act on, or null.
     LogColumnPicker*            mPickColumns;//!< The panel that chooses the columns of the table.
     LogFilterPanel*             mPickFilters;//!< The panel that lists every filter the window has on.
     LogClockSkew                mSkew;      //!< Watches the sources for a clock that disagrees with the collector.

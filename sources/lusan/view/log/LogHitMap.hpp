@@ -24,12 +24,15 @@
  ************************************************************************/
 #include <QWidget>
 
+#include <QColor>
+#include <QHash>
 #include <QList>
 #include <QVector>
 
 /************************************************************************
  * Dependencies
  ************************************************************************/
+class LogFlatRowsModel;
 class LogViewerFilter;
 class LoggingModelBase;
 
@@ -67,6 +70,18 @@ public:
         , MarkCurrent   = 0x08  //!< The hit the search is standing on.
     };
 
+    /**
+     * \brief   A mark set on the map for one row from outside the search.
+     **/
+    struct sRowMark
+    {
+        QColor  color   { };    //!< The colour of the mark.
+        int     weight  { 0 };  //!< When several marked rows share a line, the line shows the greatest weight.
+    };
+
+    //!< The marks of the rows, by the database id of the row.
+    using RowMarks  = QHash<uint32_t, LogHitMap::sRowMark>;
+
 //////////////////////////////////////////////////////////////////////////
 // Constructor / Destructor
 //////////////////////////////////////////////////////////////////////////
@@ -87,20 +102,32 @@ public:
      * \brief   Names the model and the filter the map reads the rows from.
      * \param   model   The model that holds the log entries.
      * \param   filter  The proxy that decides which of them the table draws.
+     * \param   rows    The rows the table draws, the filtered rows with their child rows, or
+     *                  nullptr when the table draws the rows of the filter.
      **/
-    void setSource(LoggingModelBase* model, LogViewerFilter* filter);
+    void setSource(LoggingModelBase* model, LogViewerFilter* filter, LogFlatRowsModel* rows = nullptr);
+
+    //!< No hit: the search stands on nothing.
+    static constexpr uint64_t   NoHit   { ~static_cast<uint64_t>(0) };
 
     /**
-     * \brief   Names the rows the search phrase matches.
-     * \param   hits    The rows of the model, ascending.
-     * \param   current The row the search is standing on, or -1.
+     * \brief   Names the rows and child rows the search phrase matches.
+     * \param   hits    The hits in the rows of the model, made by LogSearchModel::hitOf().
+     * \param   current The hit the search is standing on, or NoHit.
      **/
-    void setHits(const QList<uint32_t>& hits, int current);
+    void setHits(const QList<uint64_t>& hits, uint64_t current);
 
     /**
      * \brief   Drops every mark and redraws the map empty.
      **/
     void clearHits(void);
+
+    /**
+     * \brief   Sets the marks of rows, drawn in a lane of their own between the severity marks
+     *          and the search marks. An empty list removes the lane.
+     * \param   marks   The marks by the database id of the row.
+     **/
+    void setRowMarks(const LogHitMap::RowMarks& marks);
 
     /**
      * \brief   Asks for the marks to be built again. Several calls in a row cost one build.
@@ -143,10 +170,14 @@ private:
     QTableView*         mTable;     //!< The table the map belongs to.
     LoggingModelBase*   mModel;     //!< The model that holds the log entries.
     LogViewerFilter*    mFilter;    //!< The proxy that decides which rows the table draws.
+    LogFlatRowsModel*   mRows;      //!< The rows the table draws, or nullptr for the rows of the filter.
     QTimer*             mRebuild;   //!< Collects a run of row changes into one build.
     QVector<uint8_t>    mLines;     //!< One mark set per line of the map, top to bottom.
-    QList<uint32_t>     mHits;      //!< The rows the search phrase matches, ascending.
-    int                 mCurrent;   //!< The row the search is standing on, or -1.
+    QList<uint64_t>     mHits;      //!< The hits of the search phrase in the rows of the model.
+    uint64_t            mCurrent;   //!< The hit the search is standing on, or NoHit.
+    RowMarks            mRowMarks;  //!< The marks of rows by database id.
+    QVector<QRgb>       mMarkColors;//!< The colour of the row mark per line of the map, 0 for none.
+    QVector<int>        mMarkWeight;//!< The weight of the row mark per line of the map.
 
 //////////////////////////////////////////////////////////////////////////
 // Forbidden calls

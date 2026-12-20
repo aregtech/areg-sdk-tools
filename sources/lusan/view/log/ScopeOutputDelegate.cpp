@@ -20,6 +20,7 @@
 #include "lusan/view/log/ScopeOutputDelegate.hpp"
 
 #include "lusan/common/NELogPalette.hpp"
+#include "lusan/model/log/LogFlatRowsModel.hpp"
 #include "lusan/model/log/ScopeLogViewerFilter.hpp"
 
 #include <QAbstractItemModel>
@@ -81,8 +82,10 @@ bool ScopeOutputDelegate::editorEvent( QEvent* event
     if (handle.isEmpty() || (handle.contains(mouse->pos()) == false))
         return QStyledItemDelegate::editorEvent(event, model, option, index);
 
-    ScopeLogViewerFilter* filter{ qobject_cast<ScopeLogViewerFilter *>(model) };
-    return (filter != nullptr) && filter->toggleFold(index);
+    // The table may draw the rows of the filter through a flat list of log rows and child rows.
+    const LogFlatRowsModel* flat{ qobject_cast<const LogFlatRowsModel *>(model) };
+    ScopeLogViewerFilter* filter{ qobject_cast<ScopeLogViewerFilter *>(flat != nullptr ? flat->sourceModel() : model) };
+    return (filter != nullptr) && filter->toggleFold(flat != nullptr ? flat->mapToSource(index) : index);
 }
 
 void ScopeOutputDelegate::_paintStructure(QPainter& painter, const QStyleOptionViewItem& option, const QModelIndex& index) const

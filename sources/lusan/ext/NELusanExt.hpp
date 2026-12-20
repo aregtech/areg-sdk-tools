@@ -21,7 +21,11 @@
 
 #include <QString>
 
+#include <cstdint>
+
+class LogViewerBase;
 class OptionPageBase;
+class QWidget;
 
 /**
  * \namespace   NELusanExt
@@ -50,12 +54,41 @@ namespace NELusanExt
     };
 
     /**
+     * \brief   The table a log row menu is opened in.
+     **/
+    enum class eLogRowPlace : int
+    {
+          LogWindow     = 0 //!< The table of a log window, live or offline.
+        , ScopeOutput       //!< The table of the Scope Output page.
+    };
+
+    /**
+     * \brief   The log row a menu is opened on.
+     **/
+    struct sLogRow
+    {
+        eLogRowPlace    place   { eLogRowPlace::LogWindow };    //!< The table the menu is opened in.
+        LogViewerBase*  viewer  { nullptr };    //!< The log window the row belongs to, or nullptr.
+        uint32_t        rowId   { 0u };         //!< The database id of the row, or 0 if the menu is not on a row.
+        uint32_t        childId { 0u };         //!< The id an extension gave the child row the menu is on, or 0 on a log row.
+    };
+
+    /**
      * \brief   A page an extension adds to the settings dialog.
      **/
     struct sOptionPage
     {
         QString         title;  //!< The name shown in the page list of the settings dialog.
         OptionPageBase* page;   //!< The page, created with the settings dialog as its parent.
+    };
+
+    /**
+     * \brief   A page an extension adds to the Output Window, shown as a tab.
+     **/
+    struct sOutputPage
+    {
+        QString     title;  //!< The text of the tab.
+        QWidget*    page;   //!< The page, created with the Output Window content as its parent.
     };
 }
 

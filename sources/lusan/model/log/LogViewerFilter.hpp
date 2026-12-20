@@ -28,6 +28,7 @@
 #include "lusan/common/NELusanCommon.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
 #include "areg/logging/areg_log.h"
+#include <QList>
 #include <QMap>
 #include <QSet>
 #include <QString>
@@ -39,6 +40,8 @@
  *          This proxy model filters the LiveLogsModel based on user-selected criteria
  *          from the header filters (combo boxes and text filters).
  **/
+class IELogRowCondition;
+
 class LogViewerFilter : public QSortFilterProxyModel
 {
     Q_OBJECT
@@ -201,6 +204,40 @@ public:
      **/
     void setViewPriority(uint16_t mask);
 
+    /**
+     * \brief   Adds a condition the rows must pass, asked after the filters of the window.
+     *          The condition must stay alive until it is removed or the filter is deleted.
+     **/
+    void addRowCondition(IELogRowCondition& condition);
+
+    /**
+     * \brief   Removes a condition. A condition that was not added is ignored.
+     **/
+    void removeRowCondition(IELogRowCondition& condition);
+
+    /**
+     * \brief   Removes every condition.
+     **/
+    void clearRowConditions(void);
+
+    /**
+     * \brief   Asks every row again, after a condition changed what it lets through.
+     **/
+    void refreshRowConditions(void);
+
+    //!< Returns the conditions the rows must pass, in the order they were added.
+    inline const QList<IELogRowCondition*>& rowConditions(void) const;
+
+//////////////////////////////////////////////////////////////////////////
+// Signals
+//////////////////////////////////////////////////////////////////////////
+signals:
+
+    /**
+     * \brief   Triggered when a condition was added or removed.
+     **/
+    void signalRowConditionsChanged(void);
+
 //////////////////////////////////////////////////////////////////////////
 // Operations
 //////////////////////////////////////////////////////////////////////////
@@ -360,6 +397,7 @@ protected:
     QSet<int>                               mRevealed;      //!< Source rows the search let through the filters
     LogViewerFilter::sIsolation             mIsolation;     //!< The process, thread, scope or scope call the table is narrowed to
     uint16_t                                mViewPriority;  //!< The priorities the table draws, zero for every one of them
+    QList<IELogRowCondition*>               mConditions;    //!< The conditions of extensions the rows must pass
 
 //////////////////////////////////////////////////////////////////////////
 // Forbidden call
@@ -391,6 +429,11 @@ inline bool LogViewerFilter::hasIsolation(void) const
 inline uint16_t LogViewerFilter::viewPriority(void) const
 {
     return mViewPriority;
+}
+
+inline const QList<IELogRowCondition*>& LogViewerFilter::rowConditions(void) const
+{
+    return mConditions;
 }
 
 #endif // LUSAN_MODEL_LOG_LOGVIEWERFILTER_HPP

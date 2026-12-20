@@ -24,12 +24,18 @@
 #include "lusan/view/log/LogSessionBar.hpp"
 #include "lusan/data/log/LogObserver.hpp"
 #include "lusan/model/log/LiveLogsModel.hpp"
+#include "lusan/model/log/LogFlatRowsModel.hpp"
 #include "lusan/model/log/LogViewerFilter.hpp"
 
 #include "areglogger/client/LogObserverApi.h"
 
+#include <algorithm>
+
+#include <QHeaderView>
 #include <QLocale>
+#include <QScrollBar>
 #include <QTableView>
+#include <QWheelEvent>
 #include <QTimer>
 #include <QToolButton>
 #include <QMdiSubWindow>
@@ -46,6 +52,8 @@ LiveLogViewer::LiveLogViewer(MdiMainWindow *wndMain, QWidget *parent)
     , mSaveTimer    (new QTimer(this))
     , mSkippedLogs  (0u)
     , mDroppedLogs  (0u)
+    , mUserScroll   (false)
+    , mReadingEdge  (false)
 {
     mSaveTimer->setInterval(LiveLogViewer::SAVE_CHECK_MS);
     connect(mSaveTimer, &QTimer::timeout, this, &LiveLogViewer::onCheckSaveQueue);
@@ -67,6 +75,30 @@ LiveLogViewer::LiveLogViewer(MdiMainWindow *wndMain, QWidget *parent)
     ctrlStop()->setEnabled(false);
 
     setupSignals(true);
+
+    QScrollBar* scroll{ mLogTable->verticalScrollBar() };
+    connect(scroll, &QAbstractSlider::actionTriggered, this, [this](int) {
+                mUserScroll = true;
+                QTimer::singleShot(0, this, [this]() { mUserScroll = false; });
+            });
+    connect(scroll, &QAbstractSlider::valueChanged, this, [this, scroll](int value) {
+                if (mUserScroll && (scroll->isSliderDown() == false))
+                {
+                    mUserScroll = false;
+                    if ((value <= scroll->minimum()) || (value >= scroll->maximum()))
+                    {
+                        const bool up{ value <= scroll->minimum() };
+                        QTimer::singleShot(0, this, [this, up]() { _scrolledToEdge(up); });
+                    }
+                }
+            });
+    connect(scroll, &QAbstractSlider::sliderReleased, this, [this, scroll]() {
+                if ((scroll->value() <= scroll->minimum()) || (scroll->value() >= scroll->maximum()))
+                {
+                    _scrolledToEdge(scroll->value() <= scroll->minimum());
+                }
+            });
+    mLogTable->viewport()->installEventFilter(this);
 }
 
 LiveLogViewer::~LiveLogViewer()
@@ -256,7 +288,7 @@ void LiveLogViewer::onStopClicked(bool checked)
 void LiveLogViewer::onClearClicked()
 {
     Q_ASSERT(mLogModel != nullptr);
-    mLogModel->dataReset();
+    static_cast<LiveLogsModel*>(mLogModel)->clearWindow();
     mSkippedLogs = 0u;
     getSessionBar()->hideNotice(LogSessionBar::eNotice::NoticeSkipped);
 }
@@ -318,6 +350,21 @@ void LiveLogViewer::setupSignals(bool doSetup)
     {
         connect(mLogModel       , &LoggingModelBase::rowsInserted, this,&LiveLogViewer::onRowsInserted);
         connect(static_cast<LiveLogsModel*>(mLogModel), &LiveLogsModel::signalLogsSkipped, this, &LiveLogViewer::onLogsSkipped);
+        connect(static_cast<LiveLogsModel*>(mLogModel), &LiveLogsModel::signalNewLogs, this, &LiveLogViewer::_newLogs);
+        connect(getSessionBar() , &LogSessionBar::signalFollowingChanged, this, &LiveLogViewer::_followingChanged);
+        connect(getSessionBar() , &LogSessionBar::signalNoticeAction, this, [this](LogSessionBar::eNotice which) {
+                    if (which == LogSessionBar::eNotice::NoticeNewLogs)
+                    {
+                        getSessionBar()->setFollowing(true);
+                    }
+                });
+        connect(getSessionBar()->ctrlMoveTop(), &QToolButton::clicked, this, [this]() {
+                    // Runs after the window parked: the first rows of the session come from the log file.
+                    if (static_cast<LiveLogsModel*>(mLogModel)->readFirstRows())
+                    {
+                        moveToTop(false);
+                    }
+                });
         connect(ctrlPause()     , &QToolButton::clicked         , this, &LiveLogViewer::onPauseClicked);
         connect(ctrlStop()      , &QToolButton::clicked         , this, &LiveLogViewer::onStopClicked);
         connect(ctrlClear()     , &QToolButton::clicked         , this, &LiveLogViewer::onClearClicked);
@@ -329,6 +376,10 @@ void LiveLogViewer::setupSignals(bool doSetup)
     {
         disconnect(mLogModel    , &LoggingModelBase::rowsInserted, this,&LiveLogViewer::onRowsInserted);
         disconnect(static_cast<LiveLogsModel*>(mLogModel), &LiveLogsModel::signalLogsSkipped, this, &LiveLogViewer::onLogsSkipped);
+        disconnect(static_cast<LiveLogsModel*>(mLogModel), &LiveLogsModel::signalNewLogs, this, &LiveLogViewer::_newLogs);
+        disconnect(getSessionBar(), &LogSessionBar::signalFollowingChanged, this, &LiveLogViewer::_followingChanged);
+        disconnect(getSessionBar(), &LogSessionBar::signalNoticeAction, this, nullptr);
+        disconnect(getSessionBar()->ctrlMoveTop(), &QToolButton::clicked, this, nullptr);
         disconnect(ctrlPause()  , &QToolButton::clicked         , this, &LiveLogViewer::onPauseClicked);
         disconnect(ctrlStop()   , &QToolButton::clicked         , this, &LiveLogViewer::onStopClicked);
         disconnect(ctrlClear()  , &QToolButton::clicked         , this, &LiveLogViewer::onClearClicked);
@@ -348,6 +399,7 @@ void LiveLogViewer::cleanResources()
     Q_ASSERT(mLogModel != nullptr);
     Q_ASSERT(mFilter != nullptr);
 
+    saveLayout();
     setupSignals(false);
     mFollowTimer->stop();
     mSaveTimer->stop();
@@ -376,9 +428,129 @@ void LiveLogViewer::cleanResources()
     mEmptyState = nullptr;
     mHighlightColumn = -1;
     
+    delete mFlat;
+    mFlat = nullptr;
+
     delete mFilter;
     mFilter = nullptr;
     
     delete mLogModel;
     mLogModel = nullptr;
+}
+
+bool LiveLogViewer::eventFilter(QObject* watched, QEvent* event)
+{
+    if ((mReleased == false) && (mLogTable != nullptr) && (watched == mLogTable->viewport()) && (event->type() == QEvent::Type::Wheel))
+    {
+        // A wheel turned at an edge moves nothing, so the scrollbar does not tell it.
+        const QScrollBar* scroll{ mLogTable->verticalScrollBar() };
+        const int delta{ static_cast<QWheelEvent*>(event)->angleDelta().y() };
+        if ((delta > 0) && (scroll->value() <= scroll->minimum()))
+        {
+            QTimer::singleShot(0, this, [this]() { _scrolledToEdge(true); });
+        }
+        else if ((delta < 0) && (scroll->value() >= scroll->maximum()))
+        {
+            QTimer::singleShot(0, this, [this]() { _scrolledToEdge(false); });
+        }
+    }
+
+    return LogViewerBase::eventFilter(watched, event);
+}
+
+void LiveLogViewer::_followingChanged(bool following)
+{
+    LiveLogsModel* model{ static_cast<LiveLogsModel*>(mLogModel) };
+    if (mReleased || (model == nullptr))
+        return;
+
+    if (following == false)
+    {
+        model->park();
+        return;
+    }
+
+    // The rows change under the table here; that must not read as the reader scrolling away.
+    mFollowScroll = true;
+    model->resumeFollowing();
+    mFollowScroll = false;
+    getSessionBar()->hideNotice(LogSessionBar::eNotice::NoticeNewLogs);
+    scrollFollowing();
+}
+
+void LiveLogViewer::_newLogs(uint32_t count)
+{
+    if (count == 0u)
+    {
+        getSessionBar()->hideNotice(LogSessionBar::eNotice::NoticeNewLogs);
+    }
+    else
+    {
+        getSessionBar()->showNotice(LogSessionBar::eNotice::NoticeNewLogs
+                                  , count == 1u ? tr("1 new log since the table stopped following.")
+                                                : tr("%1 new logs since the table stopped following.").arg(QLocale().toString(static_cast<qulonglong>(count)))
+                                  , tr("Show the newest"));
+    }
+}
+
+void LiveLogViewer::_scrolledToEdge(bool up)
+{
+    LiveLogsModel* model{ static_cast<LiveLogsModel*>(mLogModel) };
+    if (mReleased || (model == nullptr) || mReadingEdge)
+        return;
+
+    if (up)
+    {
+        // A table with too few rows for a scrollbar still parks when the reader turns the wheel up.
+        if (model->hasEarlierRows())
+        {
+            getSessionBar()->setFollowing(false);
+            _readEdgeRows(true);
+        }
+    }
+    else if (model->isParked() && model->hasLaterRows())
+    {
+        _readEdgeRows(false);
+    }
+    else if (model->isParked())
+    {
+        getSessionBar()->setFollowing(true);
+    }
+}
+
+void LiveLogViewer::_readEdgeRows(bool earlier)
+{
+    LiveLogsModel* model{ static_cast<LiveLogsModel*>(mLogModel) };
+    QScrollBar* scroll{ mLogTable->verticalScrollBar() };
+    const int top{ std::max(0, mLogTable->rowAt(0)) };
+    const uint32_t anchorId{ mLogTable->model()->rowCount() > 0 ? mLogTable->rowIdAt(top) : 0u };
+    const int anchorRow{ anchorId != 0u ? mLogTable->rowOfId(anchorId) : -1 };
+    const int offset{ anchorRow >= 0 ? top - anchorRow : 0 };
+    const int rowHeight{ std::max(1, mLogTable->verticalHeader()->defaultSectionSize()) };
+    const int screen{ std::max(1, mLogTable->viewport()->height() / rowHeight) };
+    constexpr int maxReads{ static_cast<int>(LiveLogsModel::LIVE_LOG_CAPACITY / LiveLogsModel::LIVE_LOG_READ_BLOCK) };
+
+    mReadingEdge  = true;
+    mFollowScroll = true;
+    for (int reads = 0; reads < maxReads; ++reads)
+    {
+        const int added{ earlier ? model->readEarlierRows() : model->readLaterRows() };
+        const int row{ anchorId != 0u ? mLogTable->rowOfId(anchorId) : -1 };
+        const int beside{ row < 0 ? 0 : (earlier ? row : mLogTable->model()->rowCount() - row - 1) };
+        if ((added > 0) && (beside >= screen))
+            break;
+
+        if ((earlier ? model->hasEarlierRows() : model->hasLaterRows()) == false)
+            break;
+    }
+
+    const int row{ anchorId != 0u ? mLogTable->rowOfId(anchorId) : -1 };
+    if (row >= 0)
+    {
+        mLogTable->scrollTo(mLogTable->model()->index(row, 0), QAbstractItemView::ScrollHint::PositionAtTop);
+        scroll->setValue(row + offset);
+    }
+
+    mFollowScroll = false;
+    mReadingEdge  = false;
 }

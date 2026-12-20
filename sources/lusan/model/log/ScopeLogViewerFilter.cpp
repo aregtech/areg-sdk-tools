@@ -205,6 +205,10 @@ bool ScopeLogViewerFilter::filterExactMatch(const QModelIndex& index) const
 
 bool ScopeLogViewerFilter::filterAcceptsRow(int row, const QModelIndex& parent) const
 {
+    // A child row is shown with its log row, so only the log row is asked.
+    if (parent.isValid())
+        return true;
+
     if (mHidden.contains(static_cast<int32_t>(row)))
         return false;
 
@@ -227,7 +231,11 @@ QVariant ScopeLogViewerFilter::data(const QModelIndex& index, int role) const
     if (index.isValid() == false)
         return QVariant();
 
-    if ((role < ScopeLogViewerFilter::RoleCallDepth) || (role > ScopeLogViewerFilter::RoleCallElapsed))
+    const bool callRole{ (role >= ScopeLogViewerFilter::RoleCallDepth) && (role <= ScopeLogViewerFilter::RoleCallElapsed) };
+    if (index.parent().isValid())
+        return (callRole ? QVariant() : LogViewerFilter::data(index, role));
+
+    if (callRole == false)
     {
         if ((mRelativeTime == false) || (role != Qt::ItemDataRole::DisplayRole))
             return LogViewerFilter::data(index, role);
@@ -339,7 +347,7 @@ void ScopeLogViewerFilter::showHiddenRows(void)
 
 bool ScopeLogViewerFilter::toggleFold(const QModelIndex& index)
 {
-    const int srcRow{ mapToSource(index).row() };
+    const int srcRow{ index.parent().isValid() ? -1 : mapToSource(index).row() };
     if ((srcRow < 0) || (srcRow >= mCalls.size()) || (mCalls.at(srcRow).closer < 0))
         return false;
 

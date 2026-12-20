@@ -172,6 +172,13 @@ private slots:
      **/
     void onCheckSaveQueue();
 
+protected:
+    /**
+     * \brief   Reads more rows of the log file when the reader turns the wheel at an edge of
+     *          the parked table.
+     **/
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 private:
     //!< Returns Pause / Resume toolbutton
     QToolButton* ctrlPause();
@@ -205,6 +212,33 @@ private:
      *          This method is called when the viewer is closed or no longer needed.
      **/
     void cleanResources();
+
+    /**
+     * \brief   Parks the window when the table stops following, and gives it the newest logs
+     *          when it follows again.
+     * \param   following   True when the table keeps the newest row in sight.
+     **/
+    void _followingChanged(bool following);
+
+    /**
+     * \brief   Tells how many logs arrived while the table does not follow them.
+     * \param   count   The number of logs, 0 to hide the notice.
+     **/
+    void _newLogs(uint32_t count);
+
+    /**
+     * \brief   Reads more rows when the parked table stands at an edge after a scroll of the reader.
+     *          At the newest row the table follows the logs again.
+     * \param   up      True for the top edge, false for the bottom edge.
+     **/
+    void _scrolledToEdge(bool up);
+
+    /**
+     * \brief   Reads rows of the log file before or after the rows of the parked window, until a
+     *          screen of rows is added or the file has no more. The rows on screen stay in place.
+     * \param   earlier True to read the rows before, false the rows after.
+     **/
+    void _readEdgeRows(bool earlier);
     
 //////////////////////////////////////////////////////////////////////////
 // Member variables
@@ -215,6 +249,8 @@ private:
     QTimer*     mSaveTimer;     //!< Checks once a second whether the log file drops logs.
     uint64_t    mSkippedLogs;   //!< The received logs not added to the window since it was cleared.
     uint64_t    mDroppedLogs;   //!< The dropped logs the window reported last.
+    bool        mUserScroll;    //!< True between a scroll of the reader and the move it makes.
+    bool        mReadingEdge;   //!< True while rows are read at an edge of the parked window.
 };
 
 #endif // LUSAN_VIEW_LOG_LIVELOGVIEWER_HPP

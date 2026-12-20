@@ -19,12 +19,15 @@
 #include "lusan/view/log/ScopeOutputViewer.hpp"
 #include "ui/ui_ScopeOutputViewer.h"
 
+#include "lusan/model/log/LogFlatRowsModel.hpp"
 #include "lusan/model/log/ScopeLogViewerFilter.hpp"
 #include "lusan/view/log/ScopeOutputDelegate.hpp"
 #include "lusan/common/NELusanCommon.hpp"
 #include "lusan/common/NETimeUnits.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
+#include "lusan/ext/LusanExtensions.hpp"
 #include "lusan/view/common/OutputDock.hpp"
+#include "lusan/view/log/LogTableView.hpp"
 #include "lusan/view/log/LogViewerBase.hpp"
 
 #include "areg/logging/areg_log.h"
@@ -47,6 +50,7 @@ ScopeOutputViewer::ScopeOutputViewer(MdiMainWindow* wndMain, QWidget* parent)
     : OutputWindow  (static_cast<int>(OutputDock::eOutputDock::OutputLogging), wndMain, parent)
     , ui            (new Ui::ScopeOutputViewer)
     , mFilter       (new ScopeLogViewerFilter())
+    , mFlat         (new LogFlatRowsModel(this))
     , mLogModel     (nullptr)
     , mStructure    (new ScopeOutputDelegate(this))
     , mToolFold     (nullptr)
@@ -56,6 +60,7 @@ ScopeOutputViewer::ScopeOutputViewer(MdiMainWindow* wndMain, QWidget* parent)
     , mSlowUs       (ScopeOutputViewer::SlowCallUs)
 {
     ui->setupUi(this);
+    mFlat->setSourceModel(mFilter);
     setupCallControls();
     ctrlTable()->setModel(nullptr);
     ctrlTable()->setItemDelegate(mStructure);
@@ -83,15 +88,13 @@ ScopeOutputViewer::ScopeOutputViewer(MdiMainWindow* wndMain, QWidget* parent)
     connect(keyCopyRow, &QShortcut::activated, this, [this]() { copyRows(selectedRows(), false); });
     connect(keyHide   , &QShortcut::activated, this, [this]() { hideRows(selectedRows());        });
 
-    QItemSelectionModel *selModel = ctrlTable()->selectionModel();
-    Q_ASSERT(selModel != nullptr);
-    connect(ctrlLogShow()       , &QToolButton::clicked     , this, [this]()              { onShowLog(getSelectedIndex());              });
+    connect(ctrlLogShow()       , &QToolButton::clicked     , this, [this]()              { onShowLog(filterIndex(getSelectedIndex())); });
     connect(ctrlScopeBegin()    , &QToolButton::clicked     , this, [this]()              { onShowLog(mFilter->getIndexStart(false));   });
     connect(ctrlScopeEnd()      , &QToolButton::clicked     , this, [this]()              { onShowLog(mFilter->getIndexEnd(false));     });
     connect(ctrlScopeNext()     , &QToolButton::clicked     , this, [this]()              { onShowNextLog();                            });
     connect(ctrlScopePrev()     , &QToolButton::clicked     , this, [this]()              { onShowPrevLog();                            });
 
-    connect(ctrlTable()         , &QTableView::doubleClicked, this, [this](const QModelIndex& index)  {onShowLog(index);    });
+    connect(ctrlTable()         , &QTableView::doubleClicked, this, [this](const QModelIndex& index)  {onShowLog(filterIndex(index));    });
     connect(ctrlTable()         , &QTableView::clicked      , this, [this](const QModelIndex& index)  {ctrlLogShow()->setEnabled(index.isValid());});
     connect(ctrlRadioSession()  , &QRadioButton::toggled    , this, [this](bool checked)  { onRadioChecked(checked, eRadioType::RadioSession);});
     connect(ctrlRadioSublogs()  , &QRadioButton::toggled    , this, [this](bool checked)  { onRadioChecked(checked, eRadioType::RadioSublogs);});
@@ -111,10 +114,15 @@ ScopeOutputViewer::ScopeOutputViewer(MdiMainWindow* wndMain, QWidget* parent)
             , [this](const QModelIndex&, int, int) { NELusanCommon::refitRowSelection(ctrlTable()); });
     connect(mFilter, &QAbstractItemModel::columnsRemoved, this
             , [this](const QModelIndex&, int, int) { NELusanCommon::refitRowSelection(ctrlTable()); });
-    connect(selModel            , &QItemSelectionModel::currentRowChanged, this
-            , [this](const QModelIndex &current, const QModelIndex &previous){
-                updateToolbuttons(mFilter->rowCount(), current);
-    });
+    // The table makes a new selection model each time it takes a model.
+    const auto followSelection = [this]() {
+            connect(ctrlTable()->selectionModel(), &QItemSelectionModel::currentRowChanged, this
+                    , [this](const QModelIndex& current, const QModelIndex& /*previous*/) {
+                        updateToolbuttons(mFilter->rowCount(), filterIndex(current));
+                    });
+        };
+    followSelection();
+    connect(ctrlTable(), &LogTableView::signalModelChanged, this, followSelection);
 
     updateControls(true);
 }
@@ -166,7 +174,7 @@ void ScopeOutputViewer::setupFilter(LoggingModelBase* logModel, uint32_t scopeId
         mLogModel = logModel;
         mFilter->setScopeFilter(logModel, scopeId, sessionId, 0, instance);
         if (ctrlTable()->model() == nullptr)
-            ctrlTable()->setModel(logModel == nullptr ? nullptr : mFilter);
+            ctrlTable()->setModel(logModel == nullptr ? nullptr : mFlat);
     }
 
     updateLogTable();
@@ -183,7 +191,7 @@ void ScopeOutputViewer::setupFilter(LoggingModelBase* logModel, const QModelInde
         mLogModel = logModel;
         mFilter->setScopeFilter(logModel, index);
         if (ctrlTable()->model() == nullptr)
-            ctrlTable()->setModel(logModel == nullptr ? nullptr : mFilter);
+            ctrlTable()->setModel(logModel == nullptr ? nullptr : mFlat);
     }
     
     updateLogTable();
@@ -244,7 +252,7 @@ void ScopeOutputViewer::analyzeRows(LoggingModelBase* logModel, const QList<int>
     mFilter->setRowFilter(logModel, sourceRows);
     if (ctrlTable()->model() == nullptr)
     {
-        ctrlTable()->setModel(logModel == nullptr ? nullptr : mFilter);
+        ctrlTable()->setModel(logModel == nullptr ? nullptr : mFlat);
     }
 
     // The picked rows belong to no one call, so none of the radios names what is shown.
@@ -284,32 +292,32 @@ void ScopeOutputViewer::copyRows(const QList<int>& rows, bool messageOnly) const
         return;
 
     const int message{ mLogModel->fromColumnToIndex(LoggingModelBase::eColumn::LogColumnMessage) };
-    const int columns{ mFilter->columnCount() };
+    const int columns{ mFlat->columnCount() };
     QString text;
     for (int row : rows)
     {
         if (messageOnly)
         {
-            if (message >= 0)
-            {
-                text += mFilter->index(row, message).data(Qt::ItemDataRole::DisplayRole).toString();
-                text += QLatin1Char('\n');
-            }
+            if (message < 0)
+                continue;
 
-            continue;
+            text += (mFlat->isChildRow(row) ? QStringLiteral("    ") : QString()) + mFlat->index(row, message).data(Qt::ItemDataRole::DisplayRole).toString();
+            text += QLatin1Char('\n');
         }
-
-        QStringList cells;
-        for (int column = 0; column < columns; ++column)
+        else
         {
-            if (column != mLogModel->fromColumnToIndex(LoggingModelBase::eColumn::LogColumnRail))
+            QStringList cells;
+            for (int column = 0; column < columns; ++column)
             {
-                cells.append(mFilter->index(row, column).data(Qt::ItemDataRole::DisplayRole).toString());
+                if (column != mLogModel->fromColumnToIndex(LoggingModelBase::eColumn::LogColumnRail))
+                {
+                    cells.append(mFlat->index(row, column).data(Qt::ItemDataRole::DisplayRole).toString());
+                }
             }
-        }
 
-        text += cells.join(QLatin1Char('\t'));
-        text += QLatin1Char('\n');
+            text += (mFlat->isChildRow(row) ? QStringLiteral("    ") : QString()) + cells.join(QLatin1Char('\t'));
+            text += QLatin1Char('\n');
+        }
     }
 
     if (text.isEmpty() == false)
@@ -327,8 +335,9 @@ void ScopeOutputViewer::hideRows(const QList<int>& rows)
     sourceRows.reserve(rows.size());
     for (int row : rows)
     {
-        const QModelIndex source{ mFilter->mapToSource(mFilter->index(row, 0)) };
-        if (source.isValid())
+        // A child row is hidden with its log row.
+        const QModelIndex source{ mFilter->mapToSource(mFilter->index(mFlat->toSourceRow(row), 0)) };
+        if (source.isValid() && (sourceRows.contains(source.row()) == false))
         {
             sourceRows.append(source.row());
         }
@@ -360,7 +369,7 @@ void ScopeOutputViewer::onTableContextMenu(const QPoint& pos)
 
     // The row is carried by number, not by index: the view can be filtered again while the
     // menu stands open, and an index does not survive that.
-    const int clickedRow{ clicked.isValid() ? clicked.row() : -1 };
+    const int clickedRow{ clicked.isValid() ? mFlat->toSourceRow(clicked.row()) : -1 };
 
     QMenu menu(this);
 
@@ -393,6 +402,16 @@ void ScopeOutputViewer::onTableContextMenu(const QPoint& pos)
             mFilter->showHiddenRows();
             updateLogTable();
         });
+
+    QAction* section{ menu.addSeparator() };
+    const qsizetype fixed{ menu.actions().size() };
+    const uint32_t rowId{ clickedRow >= 0 ? clicked.data(LoggingModelBase::RowIdRole).toUInt() : 0u };
+    const uint32_t childId{ clickedRow >= 0 ? clicked.data(LoggingModelBase::ChildIdRole).toUInt() : 0u };
+    LusanExtensions::populateLogRowMenu(menu, NELusanExt::sLogRow{ NELusanExt::eLogRowPlace::ScopeOutput, qobject_cast<LogViewerBase*>(mMdiChild), rowId, childId });
+    if (menu.actions().size() == fixed)
+    {
+        delete section;
+    }
 
     menu.addSeparator();
 
@@ -593,7 +612,7 @@ void ScopeOutputViewer::onFilterChanged(const QModelIndex & indexStart, const QM
     }
 }
 
-inline QTableView* ScopeOutputViewer::ctrlTable() const
+inline LogTableView* ScopeOutputViewer::ctrlTable() const
 {
     return ui->logTable;
 }
@@ -655,7 +674,7 @@ inline QToolButton* ScopeOutputViewer::ctrlScopePrev() const
 
 void ScopeOutputViewer::shapeLogTable()
 {
-    QTableView* table{ ctrlTable() };
+    LogTableView* table{ ctrlTable() };
     if ((table == nullptr) || (mLogModel == nullptr) || (table->model() == nullptr))
         return;
 
@@ -677,8 +696,9 @@ void ScopeOutputViewer::shapeLogTable()
         table->setColumnWidth(rail, LoggingModelBase::RailWidth);
     }
 
+    const int message{ mLogModel->fromColumnToIndex(LoggingModelBase::eColumn::LogColumnMessage) };
     LogViewerBase::measureShownRows( table
-                                   , mLogModel->fromColumnToIndex(LoggingModelBase::eColumn::LogColumnMessage)
+                                   , message
                                    , LusanApplication::getOptions().getLogRowHeight()
                                    , LusanApplication::getOptions().getLogWrapLines());
 }
@@ -731,7 +751,7 @@ inline void ScopeOutputViewer::updateControls(bool selectSession)
     ctrlRadioThread()->setEnabled(hasEntries);
     ctrlRadioProcess()->setEnabled(hasEntries);
 
-    updateToolbuttons(count, getSelectedIndex());
+    updateToolbuttons(count, filterIndex(getSelectedIndex()));
     refreshCallControls();
 
     blockSignals(false);
@@ -759,14 +779,15 @@ void ScopeOutputViewer::onShowLog(const QModelIndex& idxTarget)
 {
     if ((mMdiChild != nullptr) && (mFilter != nullptr))
     {
-        if (idxTarget.isValid())
+        const QModelIndex shown{ mFlat->mapFromSource(idxTarget) };
+        if (idxTarget.isValid() && shown.isValid())
         {
             blockSignals(true);
             QTableView* table = ctrlTable();
-            table->selectionModel()->setCurrentIndex(idxTarget, QItemSelectionModel::SelectCurrent | QItemSelectionModel::Rows);
-            table->selectionModel()->select(idxTarget, QItemSelectionModel::SelectCurrent | QItemSelectionModel::Rows);
-            table->selectRow(idxTarget.row());
-            table->scrollTo(idxTarget);
+            table->selectionModel()->setCurrentIndex(shown, QItemSelectionModel::SelectCurrent | QItemSelectionModel::Rows);
+            table->selectionModel()->select(shown, QItemSelectionModel::SelectCurrent | QItemSelectionModel::Rows);
+            table->selectRow(shown.row());
+            table->scrollTo(shown);
             
             QModelIndex srcIndex = mFilter->mapToSource(idxTarget);
             static_cast<LogViewerBase*>(mMdiChild)->selectSourceElement(srcIndex);
@@ -778,14 +799,14 @@ void ScopeOutputViewer::onShowLog(const QModelIndex& idxTarget)
 
 void ScopeOutputViewer::onShowNextLog()
 {
-    QModelIndex idxTarget = getSelectedIndex();
+    QModelIndex idxTarget = filterIndex(getSelectedIndex());
     idxTarget = mFilter->getIndexNextScope(idxTarget, false);
     onShowLog(idxTarget.isValid() ? idxTarget : mFilter->index(mFilter->rowCount() - 1, 0));
 }
 
 void ScopeOutputViewer::onShowPrevLog()
 {
-    QModelIndex idxTarget = getSelectedIndex();
+    QModelIndex idxTarget = filterIndex(getSelectedIndex());
     idxTarget = mFilter->getIndexPrevScope(idxTarget, false);
     onShowLog(idxTarget.isValid() ? idxTarget : mFilter->index(0, 0));
 }
@@ -793,4 +814,32 @@ void ScopeOutputViewer::onShowPrevLog()
 inline QModelIndex ScopeOutputViewer::getSelectedIndex() const
 {
     return ctrlTable()->selectionModel()->currentIndex();
+}
+
+void ScopeOutputViewer::setChildRowsShown(bool show)
+{
+    if (mFlat->childRowsShown() == show)
+        return;
+
+    const QModelIndex current{ filterIndex(getSelectedIndex()) };
+    mFlat->setChildRowsShown(show);
+    if (current.isValid())
+    {
+        const QModelIndex target{ mFlat->mapFromSource(current) };
+        ctrlTable()->selectionModel()->setCurrentIndex(target, QItemSelectionModel::SelectCurrent | QItemSelectionModel::Rows);
+        ctrlTable()->scrollTo(target);
+    }
+
+    shapeLogTable();
+}
+
+bool ScopeOutputViewer::childRowsShown(void) const
+{
+    return mFlat->childRowsShown();
+}
+
+QModelIndex ScopeOutputViewer::filterIndex(const QModelIndex& tableIndex) const
+{
+    const int row{ tableIndex.isValid() ? mFlat->toSourceRow(tableIndex.row()) : -1 };
+    return (row >= 0 ? mFilter->index(row, tableIndex.column()) : QModelIndex());
 }

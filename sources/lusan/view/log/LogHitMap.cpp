@@ -22,6 +22,8 @@
 #include "areg/logging/LoggingDefs.hpp"
 
 #include "lusan/common/NELogPalette.hpp"
+#include "lusan/model/log/LogFlatRowsModel.hpp"
+#include "lusan/model/log/LogSearchModel.hpp"
 #include "lusan/model/log/LogViewerFilter.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
 
@@ -37,6 +39,8 @@ namespace
 {
     constexpr int   MarkHeight  { 2 };      //!< The height of one mark, so a single row stays visible.
     constexpr qreal ProblemPart { 0.55 };   //!< The share of the width the severity marks take.
+    constexpr qreal LanePart    { 0.40 };   //!< The share of the severity marks when the row marks have a lane.
+    constexpr qreal MarkPart    { 0.70 };   //!< Where the lane of the row marks ends.
 }
 
 LogHitMap::LogHitMap(QTableView* table)
@@ -45,10 +49,14 @@ LogHitMap::LogHitMap(QTableView* table)
     , mTable    (table)
     , mModel    (nullptr)
     , mFilter   (nullptr)
+    , mRows     (nullptr)
     , mRebuild  (nullptr)
     , mLines    ( )
     , mHits     ( )
-    , mCurrent  (-1)
+    , mCurrent  (LogHitMap::NoHit)
+    , mRowMarks ( )
+    , mMarkColors( )
+    , mMarkWeight( )
 {
     setAttribute(Qt::WidgetAttribute::WA_TransparentForMouseEvents);
     setAttribute(Qt::WidgetAttribute::WA_NoSystemBackground);
@@ -68,23 +76,26 @@ LogHitMap::LogHitMap(QTableView* table)
     }
 }
 
-void LogHitMap::setSource(LoggingModelBase* model, LogViewerFilter* filter)
+void LogHitMap::setSource(LoggingModelBase* model, LogViewerFilter* filter, LogFlatRowsModel* rows /*= nullptr*/)
 {
     mModel  = model;
     mFilter = filter;
+    mRows   = rows;
 
-    if (mFilter != nullptr)
+    // The rows the table draws change with every change of the filter, and with the child rows.
+    QAbstractItemModel* drawn{ mRows != nullptr ? static_cast<QAbstractItemModel*>(mRows) : static_cast<QAbstractItemModel*>(mFilter) };
+    if (drawn != nullptr)
     {
-        connect(mFilter, &QAbstractItemModel::rowsInserted  , this, [this]() { refresh(); });
-        connect(mFilter, &QAbstractItemModel::rowsRemoved   , this, [this]() { refresh(); });
-        connect(mFilter, &QAbstractItemModel::modelReset    , this, [this]() { refresh(); });
-        connect(mFilter, &QAbstractItemModel::layoutChanged , this, [this]() { refresh(); });
+        connect(drawn, &QAbstractItemModel::rowsInserted  , this, [this]() { refresh(); });
+        connect(drawn, &QAbstractItemModel::rowsRemoved   , this, [this]() { refresh(); });
+        connect(drawn, &QAbstractItemModel::modelReset    , this, [this]() { refresh(); });
+        connect(drawn, &QAbstractItemModel::layoutChanged , this, [this]() { refresh(); });
     }
 
     refresh();
 }
 
-void LogHitMap::setHits(const QList<uint32_t>& hits, int current)
+void LogHitMap::setHits(const QList<uint64_t>& hits, uint64_t current)
 {
     mHits    = hits;
     mCurrent = current;
@@ -94,11 +105,21 @@ void LogHitMap::setHits(const QList<uint32_t>& hits, int current)
 
 void LogHitMap::clearHits(void)
 {
-    if (mHits.isEmpty() && (mCurrent < 0))
+    if (mHits.isEmpty() && (mCurrent == LogHitMap::NoHit))
         return;
 
     mHits.clear();
-    mCurrent = -1;
+    mCurrent = LogHitMap::NoHit;
+    _build();
+    update();
+}
+
+void LogHitMap::setRowMarks(const LogHitMap::RowMarks& marks)
+{
+    if (marks.isEmpty() && mRowMarks.isEmpty())
+        return;
+
+    mRowMarks = marks;
     _build();
     update();
 }
@@ -157,11 +178,22 @@ void LogHitMap::_build(void)
     mLines.fill(static_cast<uint8_t>(LogHitMap::eMark::MarkNone), lines > 0 ? lines : 0);
 #endif  // QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
 
+    mMarkColors.clear();
+    mMarkWeight.clear();
+    if (mRowMarks.isEmpty() == false)
+    {
+        mMarkColors.resize(lines > 0 ? lines : 0);
+        mMarkColors.fill(0u);
+        mMarkWeight.resize(mMarkColors.size());
+        mMarkWeight.fill(0);
+    }
+
     if ((lines <= 0) || (mModel == nullptr) || (mFilter == nullptr))
         return;
 
     const int shown{ mFilter->rowCount(QModelIndex()) };
-    if (shown <= 0)
+    const int drawn{ mRows != nullptr ? mRows->rowCount() : shown };
+    if ((shown <= 0) || (drawn <= 0))
         return;
 
     // The scrollbar spans the rows the table draws, so the map is built over those and a hit
@@ -169,6 +201,17 @@ void LogHitMap::_build(void)
     for (int row = 0; row < shown; ++row)
     {
         const QModelIndex source{ mFilter->mapToSource(mFilter->index(row, 0)) };
+        const int line{ ((mRows != nullptr ? mRows->fromSourceRow(row) : row) * lines) / drawn };
+        if (mRowMarks.isEmpty() == false)
+        {
+            const auto pos{ mRowMarks.constFind(mModel->getRowId(source.row())) };
+            if ((pos != mRowMarks.constEnd()) && ((mMarkColors[line] == 0u) || (pos->weight > mMarkWeight[line])))
+            {
+                mMarkColors[line] = pos->color.rgba();
+                mMarkWeight[line] = pos->weight;
+            }
+        }
+
         const areg::LogEntry* entry{ mModel->getLogData(source.row()) };
         if (LoggingModelBase::isProblemEntry(entry) == false)
             continue;
@@ -187,20 +230,28 @@ void LogHitMap::_build(void)
 
         if (mark != LogHitMap::eMark::MarkNone)
         {
-            mLines[(row * lines) / shown] = static_cast<uint8_t>(mLines[(row * lines) / shown] | mark);
+            mLines[line] = static_cast<uint8_t>(mLines[line] | mark);
         }
     }
 
-    for (uint32_t hit : mHits)
+    for (uint64_t hit : mHits)
     {
-        const QModelIndex shownAt{ mFilter->mapFromSource(mModel->index(static_cast<int>(hit), 0)) };
+        const int child{ LogSearchModel::childOfHit(hit) };
+        const QModelIndex source{ mModel->index(static_cast<int>(LogSearchModel::rowOfHit(hit)), 0) };
+        const QModelIndex shownAt{ mFilter->mapFromSource(child < 0 ? source : mModel->index(child, 0, source)) };
         if (shownAt.isValid() == false)
             continue;
 
-        const int line{ (shownAt.row() * lines) / shown };
-        const uint8_t mark{ static_cast<uint8_t>((mCurrent >= 0) && (hit == static_cast<uint32_t>(mCurrent))
-                                                 ? LogHitMap::eMark::MarkCurrent
-                                                 : LogHitMap::eMark::MarkHit) };
+        // A hit in a child row the table does not draw sits on the line of its log row.
+        const int shownRow{ child < 0 ? shownAt.row() : shownAt.parent().row() };
+        int place{ mRows != nullptr ? mRows->mapFromSource(shownAt).row() : -1 };
+        if (place < 0)
+        {
+            place = (mRows != nullptr ? mRows->fromSourceRow(shownRow) : shownRow);
+        }
+
+        const int line{ (place * lines) / drawn };
+        const uint8_t mark{ static_cast<uint8_t>(hit == mCurrent ? LogHitMap::eMark::MarkCurrent : LogHitMap::eMark::MarkHit) };
         mLines[line] = static_cast<uint8_t>(mLines[line] | mark);
     }
 }
@@ -212,13 +263,20 @@ void LogHitMap::paintEvent(QPaintEvent* /*event*/)
 
     QPainter painter(this);
     const int   full   { width() };
-    const int   partial{ static_cast<int>(full * ProblemPart) };
+    const bool  lane   { mMarkColors.isEmpty() == false };
+    const int   partial{ static_cast<int>(full * (lane ? LanePart : ProblemPart)) };
+    const int   marked { lane ? static_cast<int>(full * MarkPart) : partial };
     const QColor error { NELogPalette::railColor(NELogPalette::eLogColorRole::RoleError) };
     const QColor warn  { NELogPalette::railColor(NELogPalette::eLogColorRole::RoleWarning) };
     const QColor hit   { palette().color(QPalette::ColorRole::Highlight) };
 
     for (int line = 0; line < mLines.size(); ++line)
     {
+        if (lane && (mMarkColors[line] != 0u))
+        {
+            painter.fillRect(partial, line, marked - partial, MarkHeight, QColor::fromRgba(mMarkColors[line]));
+        }
+
         const uint8_t mark{ mLines[line] };
         if (mark == LogHitMap::eMark::MarkNone)
             continue;
@@ -240,7 +298,7 @@ void LogHitMap::paintEvent(QPaintEvent* /*event*/)
         }
         else if ((mark & LogHitMap::eMark::MarkHit) != 0)
         {
-            painter.fillRect(partial, line, full - partial, MarkHeight, hit);
+            painter.fillRect(marked, line, full - marked, MarkHeight, hit);
         }
     }
 }

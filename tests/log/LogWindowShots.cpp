@@ -33,6 +33,8 @@
 #include "lusan/app/NEAppThemes.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
 #include "lusan/model/log/LogViewerFilter.hpp"
+
+#include <QAbstractProxyModel>
 #include "lusan/view/common/MdiMainWindow.hpp"
 #include "lusan/view/common/NaviFileSystem.hpp"
 #include "lusan/view/common/NaviLiveLogsScopes.hpp"
@@ -499,7 +501,7 @@ int main(int argc, char* argv[])
         LogTableHeader*  header{ live.findChild<LogTableHeader*>() };
         LogFilterChips*  row   { live.findChild<LogFilterChips*>() };
         QTableView*      table { live.findChild<QTableView*>() };
-        LogViewerFilter* proxy { table != nullptr ? qobject_cast<LogViewerFilter*>(table->model()) : nullptr };
+        LogViewerFilter* proxy { table != nullptr ? qobject_cast<LogViewerFilter*>(qobject_cast<QAbstractProxyModel*>(table->model())->sourceModel()) : nullptr };
 
         CHECK(header != nullptr);
         CHECK(row    != nullptr);
@@ -681,7 +683,7 @@ int main(int argc, char* argv[])
         LogTableHeader*   header{ live.findChild<LogTableHeader*>() };
         LoggingModelBase* model { live.getLoggingModel() };
         QTableView*       table { live.findChild<QTableView*>() };
-        LogViewerFilter*  proxy { table != nullptr ? qobject_cast<LogViewerFilter*>(table->model()) : nullptr };
+        LogViewerFilter*  proxy { table != nullptr ? qobject_cast<LogViewerFilter*>(qobject_cast<QAbstractProxyModel*>(table->model())->sourceModel()) : nullptr };
         LogFilterChips*   chips { live.findChild<LogFilterChips*>() };
 
         CHECK(header != nullptr);
@@ -741,7 +743,7 @@ int main(int argc, char* argv[])
         LogSessionBar*   bar   { live.findChild<LogSessionBar*>() };
         LogFilterChips*  row   { live.findChild<LogFilterChips*>() };
         QTableView*      table { live.findChild<QTableView*>() };
-        LogViewerFilter* proxy { table != nullptr ? qobject_cast<LogViewerFilter*>(table->model()) : nullptr };
+        LogViewerFilter* proxy { table != nullptr ? qobject_cast<LogViewerFilter*>(qobject_cast<QAbstractProxyModel*>(table->model())->sourceModel()) : nullptr };
 
         CHECK(header != nullptr);
         CHECK(bar    != nullptr);

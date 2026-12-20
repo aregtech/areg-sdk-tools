@@ -20,6 +20,7 @@
 
 #include "areg/logging/LoggingDefs.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
+#include "lusan/model/log/IELogRowCondition.hpp"
 #include <QModelIndex>
 
 LogViewerFilter::LogViewerFilter(LoggingModelBase* model)
@@ -31,6 +32,7 @@ LogViewerFilter::LogViewerFilter(LoggingModelBase* model)
     , mRevealed             ( )
     , mIsolation            ( )
     , mViewPriority         (0)
+    , mConditions           ( )
 {
     setSourceModel(model);
     if (model != nullptr)
@@ -170,7 +172,44 @@ void LogViewerFilter::setViewPriority(uint16_t mask)
 
 bool LogViewerFilter::hasWindowFilters(void) const
 {
-    return hasColumnFilters() || hasIsolation() || (mViewPriority != 0);
+    return hasColumnFilters() || hasIsolation() || (mViewPriority != 0) || (mConditions.isEmpty() == false);
+}
+
+void LogViewerFilter::addRowCondition(IELogRowCondition& condition)
+{
+    if (mConditions.contains(&condition))
+        return;
+
+    mConditions.append(&condition);
+    invalidateRowFilter();
+    emit signalRowConditionsChanged();
+}
+
+void LogViewerFilter::removeRowCondition(IELogRowCondition& condition)
+{
+    if (mConditions.removeOne(&condition) == false)
+        return;
+
+    invalidateRowFilter();
+    emit signalRowConditionsChanged();
+}
+
+void LogViewerFilter::clearRowConditions(void)
+{
+    if (mConditions.isEmpty())
+        return;
+
+    mConditions.clear();
+    invalidateRowFilter();
+    emit signalRowConditionsChanged();
+}
+
+void LogViewerFilter::refreshRowConditions(void)
+{
+    if (mConditions.isEmpty() == false)
+    {
+        invalidateRowFilter();
+    }
 }
 
 void LogViewerFilter::revealRow(int sourceRow)
@@ -196,7 +235,7 @@ QVariant LogViewerFilter::data(const QModelIndex& index, int role) const
     if (role == LogViewerFilter::RevealedRole)
     {
         const QModelIndex source{ mapToSource(index) };
-        return QVariant(source.isValid() && mRevealed.contains(source.row()));
+        return QVariant(source.isValid() && (source.parent().isValid() == false) && mRevealed.contains(source.row()));
     }
 
     return QSortFilterProxyModel::data(index, role);
@@ -263,6 +302,10 @@ bool LogViewerFilter::filterExactMatch(const QModelIndex& index) const
 
 bool LogViewerFilter::filterAcceptsRow(int row, const QModelIndex& parent) const
 {
+    // A child row is shown with its log row, so only the log row is asked.
+    if (parent.isValid())
+        return true;
+
     LoggingModelBase* model = static_cast<LoggingModelBase*>(sourceModel());
     QModelIndex index = sourceModel() != nullptr ? sourceModel()->index(row, 0, parent) : QModelIndex();
     if (index.isValid() == false)
@@ -288,8 +331,21 @@ bool LogViewerFilter::filterAcceptsRow(int row, const QModelIndex& parent) const
         return false;
 
     // Check if row matches all active filters
-    return  (matchesComboFilters(model, msg) != NELusanCommon::eMatchType::NoMatch) &&
-            (matchesTextFilters(model, msg)  != NELusanCommon::eMatchType::NoMatch);
+    if ((matchesComboFilters(model, msg) == NELusanCommon::eMatchType::NoMatch) ||
+        (matchesTextFilters(model, msg)  == NELusanCommon::eMatchType::NoMatch))
+        return false;
+
+    if (mConditions.isEmpty() || (msg == nullptr))
+        return true;
+
+    const uint32_t rowId{ model->getRowId(index.row()) };
+    for (const IELogRowCondition* condition : mConditions)
+    {
+        if (condition->acceptsLogRow(*msg, rowId) == false)
+            return false;
+    }
+
+    return true;
 }
 
 NELusanCommon::eMatchType LogViewerFilter::matchesComboFilters(LoggingModelBase* model, const areg::LogEntry* msg) const

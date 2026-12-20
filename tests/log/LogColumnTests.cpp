@@ -1,0 +1,570 @@
+/************************************************************************
+ *  This file is part of the Lusan project, an official component of the Areg SDK.
+ *  Lusan is a graphical user interface (GUI) tool designed to support the development,
+ *  debugging, and testing of applications built with the Areg Framework.
+ *
+ *  Lusan is available as free and open-source software under the Apache version 2.0 License,
+ *  providing essential features for developers.
+ *
+ *  For detailed licensing terms, please refer to the LICENSE file included
+ *  with this distribution or contact us at info[at]areg.tech.
+ *
+ *  \copyright   (c) 2023-2026 Aregtech (Artak Avetyan).
+ *  \file        tests/log/LogColumnTests.cpp
+ *  \ingroup     Lusan - GUI Tool for Areg SDK
+ *  \author      Artak Avetyan
+ *  \brief       The columns an extension adds to the log tables: ids, names, default place,
+ *               saved layout, cell data, painting, mouse and the column menu. A saved layout
+ *               names every column, so a column added later takes its default place.
+ *
+ *  Usage: lusan_log_column_tests
+ *
+ ************************************************************************/
+
+#include "lusan/app/LusanApplication.hpp"
+#include "lusan/data/common/OptionsManager.hpp"
+#include "lusan/data/common/WorkspaceEntry.hpp"
+#include "lusan/model/log/IELogColumn.hpp"
+#include "lusan/model/log/LoggingModelBase.hpp"
+#include "lusan/view/common/MdiMainWindow.hpp"
+#include "lusan/view/log/LogTableHeader.hpp"
+#include "lusan/view/log/OfflineLogViewer.hpp"
+
+#include "tests/common/MenuTestEnv.hpp"
+#include "tests/common/UiTestEnv.hpp"
+
+#include "areg/base/DateTime.hpp"
+#include "areg/component/ServiceDefs.hpp"
+#include "areg/logging/LoggingDefs.hpp"
+#include "aregextend/db/LogSqliteDatabase.hpp"
+
+#include <QApplication>
+#include <QBrush>
+#include <QColor>
+#include <QImage>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QStandardPaths>
+#include <QStyleOptionViewItem>
+#include <QTableView>
+#include <QTemporaryDir>
+#include <QXmlStreamReader>
+#include <QXmlStreamWriter>
+
+#include <cstdio>
+#include <cstring>
+
+namespace
+{
+    int gChecks = 0;
+    int gFailures = 0;
+
+    void check(bool condition, const char* what)
+    {
+        ++gChecks;
+        if (condition == false)
+        {
+            ++gFailures;
+            std::printf("  [FAIL] %s\n", what);
+        }
+    }
+
+    #define CHECK(cond)  check((cond), #cond)
+
+    using eColumn = LoggingModelBase::eColumn;
+    using Columns = QList<LoggingModelBase::eColumn>;
+
+    //!< The number of logs in the test file.
+    constexpr int   LogCount    { 3 };
+
+    //!< The rows a log window shows for the file: the line that reports the process, and the logs.
+    constexpr int   RowCount    { LogCount + 1 };
+
+    //!< A column that records what the table asks of it.
+    class TestColumn : public IELogColumn
+    {
+    public:
+        TestColumn(const QString& key, const QString& title, const QString& name, int width, bool shown, eColumn after)
+            : mKey  (key)
+            , mTitle(title)
+            , mName (name)
+            , mWidth(width)
+            , mShown(shown)
+            , mAfter(after)
+        {
+        }
+
+        QString columnKey() const override
+        {
+            return mKey;
+        }
+
+        QString columnTitle() const override
+        {
+            return mTitle;
+        }
+
+        QString columnName() const override
+        {
+            return mName;
+        }
+
+        int columnWidth() const override
+        {
+            return mWidth;
+        }
+
+        bool isShownByDefault() const override
+        {
+            return mShown;
+        }
+
+        eColumn placedAfter() const override
+        {
+            return mAfter;
+        }
+
+        QVariant cellData(const LoggingModelBase& model, int row, uint32_t rowId, int role) const override
+        {
+            mMatching = mMatching && (model.getRowId(row) == rowId) && (model.getLogData(static_cast<uint32_t>(row)) != nullptr);
+            if (role == Qt::ItemDataRole::DisplayRole)
+                return QStringLiteral("%1:%2").arg(mTitle).arg(rowId);
+            else if (role == Qt::ItemDataRole::ToolTipRole)
+                return QStringLiteral("tip %1").arg(rowId);
+
+            return QVariant();
+        }
+
+        bool paintsCells() const override
+        {
+            return mPaint.isValid();
+        }
+
+        void paintCell(QPainter& painter, const QStyleOptionViewItem& option, const LoggingModelBase& model, int row, uint32_t rowId) const override
+        {
+            mMatching = mMatching && (model.getRowId(row) == rowId);
+            mPainted.append(rowId);
+            painter.fillRect(option.rect.adjusted(2, 2, -2, -2), mPaint);
+        }
+
+        bool cellPressed(const LoggingModelBase& model, int row, uint32_t rowId, const QPoint& /*pos*/, const QRect& cell) override
+        {
+            mMatching = mMatching && (model.getRowId(row) == rowId);
+            mPressed.append(rowId);
+            mPressedCell = cell;
+            return true;
+        }
+
+        QString                 mKey;
+        QString                 mTitle;
+        QString                 mName;
+        int                     mWidth;
+        bool                    mShown;
+        eColumn                 mAfter;
+        QColor                  mPaint      { };
+        mutable bool            mMatching   { true };
+        mutable QList<uint32_t> mPainted    { };
+        QList<uint32_t>         mPressed    { };
+        QRect                   mPressedCell{ };
+    };
+
+    //!< Writes a log file with one process and a few logs.
+    bool writeLogFile(const QString& path)
+    {
+        constexpr ITEM_ID Process{ 256 };
+        areg::ext::LogSqliteDatabase db;
+        if (db.connect(areg::String(path.toUtf8().constData()), areg::DatabaseRole::Recorder) == false)
+            return false;
+
+        areg::ConnectedInstance instance;
+        instance.ciSource    = areg::MessageSource::SourceClient;
+        instance.ciBitness   = areg::InstanceBitness::Bitness64;
+        instance.ciCookie    = Process;
+        instance.ciTimestamp = 1;
+        instance.ciInstance  = "app";
+        instance.ciLocation  = "app";
+        db.log_instance_connected(instance, areg::DateTime::now());
+
+        for (int i = 0; i < LogCount; ++i)
+        {
+            areg::LogEntry entry{ };
+            entry.logMsgType     = areg::LogMessageType::MessageText;
+            entry.logMessagePrio = areg::LogPriority::PrioInfo;
+            entry.logDataType    = areg::LogDataType::Remote;
+            entry.logCookie      = Process;
+            entry.logModuleId    = Process;
+            entry.logThreadId    = 2u;
+            entry.logTimestamp   = 1000 + i;
+            entry.logReceived    = 1000 + i;
+            entry.logMessageLen  = 4u;
+            entry.logModuleLen   = 3u;
+            entry.logThreadLen   = 6u;
+            std::memcpy(entry.logMessage, "line"  , 5);
+            std::memcpy(entry.logModule , "app"   , 4);
+            std::memcpy(entry.logThread , "worker", 7);
+            db.log_message(entry);
+        }
+
+        db.commit(true);
+        db.disconnect();
+        return true;
+    }
+
+    //!< Opens the log file in the main window and waits until its rows are shown.
+    OfflineLogViewer* openLog(MdiMainWindow& window, const QString& path)
+    {
+        window.openFile(path);
+        OfflineLogViewer* view{ nullptr };
+        LusanTest::waitFor([&]() { view = window.findChild<OfflineLogViewer*>(); return (view != nullptr) && (view->getLoggingModel()->rowCount() == RowCount); }, 30000);
+        return view;
+    }
+
+    //!< Closes the log window, which saves its layout.
+    void closeLog(OfflineLogViewer& view)
+    {
+        view.setModified(false);
+        view.parentWidget()->close();
+        QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QApplication::processEvents();
+    }
+
+    WorkspaceEntry::sLogColumn savedColumn(const char* key, int width, bool shown)
+    {
+        WorkspaceEntry::sLogColumn column;
+        column.key   = QString::fromLatin1(key);
+        column.width = width;
+        column.shown = shown;
+        return column;
+    }
+
+    void press(QTableView& table, const QPoint& pos)
+    {
+        QWidget* port{ table.viewport() };
+        for (QEvent::Type type : { QEvent::Type::MouseButtonPress, QEvent::Type::MouseButtonRelease })
+        {
+            QMouseEvent event(type, QPointF(pos), QPointF(port->mapToGlobal(pos))
+                             , Qt::MouseButton::LeftButton
+                             , (type == QEvent::Type::MouseButtonRelease) ? Qt::MouseButton::NoButton : Qt::MouseButton::LeftButton
+                             , Qt::KeyboardModifier::NoModifier);
+            QApplication::sendEvent(port, &event);
+        }
+    }
+}
+
+int main(int argc, char* argv[])
+{
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    LusanTest::prepareUiEnvironment();
+    QStandardPaths::setTestModeEnabled(true);
+    LusanApplication app(argc, argv);
+
+    const Columns fixedDefaults{ eColumn::LogColumnRail, eColumn::LogColumnSourceId, eColumn::LogColumnPriority
+                               , eColumn::LogColumnThreadId, eColumn::LogColumnTimestamp, eColumn::LogColumnMessage };
+
+    std::printf("[registry] without an extension the columns are the ones of the application\n");
+    {
+        CHECK(LoggingModelBase::extensionColumnCount() == 0);
+        CHECK(LoggingModelBase::allColumns().size() == static_cast<int>(eColumn::LogColumnCount));
+        CHECK(LoggingModelBase::getDefaultColumns() == fixedDefaults);
+        CHECK(LoggingModelBase::getExtensionColumn(eColumn::LogColumnExtensionFirst) == nullptr);
+    }
+
+    TestColumn marks(QStringLiteral("test.marks"), QStringLiteral("Mk"), QStringLiteral("Marks"), 26, true, eColumn::LogColumnPriority);
+    TestColumn notes(QStringLiteral("test.notes"), QStringLiteral("Nt"), QStringLiteral("Notes"), 90, false, eColumn::LogColumnTimestamp);
+    TestColumn lane (QStringLiteral("test.lane") , QStringLiteral("Ln"), QStringLiteral("Lane") , 40, true, eColumn::LogColumnPriority);
+    TestColumn twin (QStringLiteral("test.marks"), QStringLiteral("Tw"), QStringLiteral("Twin") , 10, true, eColumn::LogColumnRail);
+    TestColumn fixed(QStringLiteral("message")   , QStringLiteral("Fx"), QStringLiteral("Fixed"), 10, true, eColumn::LogColumnRail);
+    TestColumn blank(QString()                   , QStringLiteral("Bl"), QStringLiteral("Blank"), 10, true, eColumn::LogColumnRail);
+
+    const eColumn idMarks{ LoggingModelBase::addExtensionColumn(marks) };
+    const eColumn idNotes{ LoggingModelBase::addExtensionColumn(notes) };
+    const eColumn idLane { LoggingModelBase::addExtensionColumn(lane) };
+
+    std::printf("[registry] a column gets an id from the reserved range, a taken or empty key none\n");
+    {
+        CHECK(idMarks == eColumn::LogColumnExtensionFirst);
+        CHECK(static_cast<int>(idNotes) == static_cast<int>(eColumn::LogColumnExtensionFirst) + 1);
+        CHECK(static_cast<int>(idLane) == static_cast<int>(eColumn::LogColumnExtensionFirst) + 2);
+        CHECK(LoggingModelBase::addExtensionColumn(twin) == eColumn::LogColumnInvalid);
+        CHECK(LoggingModelBase::addExtensionColumn(fixed) == eColumn::LogColumnInvalid);
+        CHECK(LoggingModelBase::addExtensionColumn(blank) == eColumn::LogColumnInvalid);
+        CHECK(LoggingModelBase::extensionColumnCount() == 3);
+        CHECK(LoggingModelBase::isExtensionColumn(idMarks));
+        CHECK(LoggingModelBase::isExtensionColumn(eColumn::LogColumnMessage) == false);
+        CHECK(LoggingModelBase::allColumns().size() == static_cast<int>(eColumn::LogColumnCount) + 3);
+        CHECK(LoggingModelBase::allColumns().last() == idLane);
+    }
+
+    std::printf("[names] the key, the header, the name and the width come from the column\n");
+    {
+        CHECK(LoggingModelBase::getColumnKey(idMarks) == QStringLiteral("test.marks"));
+        CHECK(LoggingModelBase::getColumnByKey(QStringLiteral("test.notes")) == idNotes);
+        CHECK(LoggingModelBase::getColumnByKey(QStringLiteral("test.gone")) == eColumn::LogColumnInvalid);
+        CHECK(LoggingModelBase::getColumnTitle(idMarks) == QStringLiteral("Mk"));
+        CHECK(LoggingModelBase::getColumnName(idMarks) == QStringLiteral("Marks"));
+        CHECK(LoggingModelBase::getColumnWidth(idNotes) == 90);
+        CHECK(LoggingModelBase::getColumnName(eColumn::LogColumnMessage) == LoggingModelBase::getColumnTitle(eColumn::LogColumnMessage));
+    }
+
+    std::printf("[layout] a column shown by default stands after its column, in the order added\n");
+    {
+        const Columns expected{ eColumn::LogColumnRail, eColumn::LogColumnSourceId, eColumn::LogColumnPriority, idMarks, idLane
+                              , eColumn::LogColumnThreadId, eColumn::LogColumnTimestamp, eColumn::LogColumnMessage };
+        CHECK(LoggingModelBase::getDefaultColumns() == expected);
+    }
+
+    std::printf("[layout] a saved layout keeps known columns and drops unknown ones\n");
+    {
+        const Columns saved{ eColumn::LogColumnTimestamp, idNotes, static_cast<eColumn>(static_cast<int>(eColumn::LogColumnExtensionFirst) + 9), idMarks };
+        const Columns expected{ eColumn::LogColumnRail, eColumn::LogColumnTimestamp, idNotes, idMarks, eColumn::LogColumnMessage };
+        CHECK(LoggingModelBase::shapeColumns(saved) == expected);
+    }
+
+    std::printf("[layout] a column shown later goes after its column, or where that column would be\n");
+    {
+        const Columns withTime{ eColumn::LogColumnRail, eColumn::LogColumnPriority, eColumn::LogColumnTimestamp, eColumn::LogColumnMessage };
+        CHECK(LoggingModelBase::placeOfColumn(withTime, idNotes) == 3);
+        const Columns noTime{ eColumn::LogColumnRail, eColumn::LogColumnSourceId, eColumn::LogColumnPriority, eColumn::LogColumnMessage };
+        CHECK(LoggingModelBase::placeOfColumn(noTime, idNotes) == 3);
+        const Columns onlyMessage{ eColumn::LogColumnRail, eColumn::LogColumnMessage };
+        CHECK(LoggingModelBase::placeOfColumn(onlyMessage, idMarks) == 1);
+    }
+
+    std::printf("[layout] a saved layout gets the columns shown by default that it does not name\n");
+    {
+        const Columns saved{ eColumn::LogColumnRail, eColumn::LogColumnPriority, eColumn::LogColumnTimestamp, eColumn::LogColumnMessage };
+        const QStringList named{ QStringLiteral("rail"), QStringLiteral("priority"), QStringLiteral("timestamp"), QStringLiteral("message")
+                               , QStringLiteral("sourceId"), QStringLiteral("threadId"), QStringLiteral("test.lane") };
+        const Columns expected{ eColumn::LogColumnRail, eColumn::LogColumnPriority, idMarks, eColumn::LogColumnTimestamp, eColumn::LogColumnMessage };
+        CHECK(LoggingModelBase::withNewColumns(saved, named) == expected);
+        CHECK(LoggingModelBase::withNewColumns(saved, named + QStringList{ QStringLiteral("test.marks") }) == saved);
+    }
+
+    QTemporaryDir dir;
+    const QString path{ dir.filePath(QStringLiteral("columns.sqlog")) };
+    CHECK(writeLogFile(path));
+
+    {
+        MdiMainWindow window;
+        window.resize(1400, 900);
+        window.show();
+        QApplication::processEvents();
+
+        OfflineLogViewer* view{ openLog(window, path) };
+        CHECK(view != nullptr);
+        LoggingModelBase* model{ view != nullptr ? view->getLoggingModel() : nullptr };
+        QTableView* table{ view != nullptr ? view->getLoggingTable() : nullptr };
+        CHECK((model != nullptr) && (model->rowCount() == RowCount));
+
+        if ((model != nullptr) && (table != nullptr) && (model->rowCount() == RowCount))
+        {
+            view->resize(1300, 700);
+            QApplication::processEvents();
+            const int colMarks{ model->fromColumnToIndex(idMarks) };
+            const int colLane { model->fromColumnToIndex(idLane) };
+            const int colText { model->fromColumnToIndex(eColumn::LogColumnMessage) };
+
+            std::printf("[model] a log window shows the columns shown by default\n");
+            {
+                CHECK(model->getActiveColumns() == LoggingModelBase::getDefaultColumns());
+                CHECK(colMarks > 0);
+                CHECK(model->fromColumnToIndex(idNotes) < 0);
+            }
+
+            std::printf("[model] the header and the cells come from the column, the row colours from the row\n");
+            {
+                CHECK(model->headerData(colMarks, Qt::Orientation::Horizontal, Qt::ItemDataRole::DisplayRole).toString() == QStringLiteral("Mk"));
+                CHECK(model->headerData(colMarks, Qt::Orientation::Horizontal, Qt::ItemDataRole::ToolTipRole).toString() == QStringLiteral("Marks"));
+                CHECK(model->headerData(colMarks, Qt::Orientation::Horizontal, Qt::ItemDataRole::SizeHintRole).toSize().width() == 26);
+                CHECK(model->headerData(colText, Qt::Orientation::Horizontal, Qt::ItemDataRole::ToolTipRole).isValid() == false);
+
+                for (int row = 0; row < RowCount; ++row)
+                {
+                    const uint32_t rowId{ model->getRowId(row) };
+                    CHECK(rowId != 0u);
+                    CHECK(model->index(row, colMarks).data().toString() == QStringLiteral("Mk:%1").arg(rowId));
+                    CHECK(model->index(row, colMarks).data(Qt::ItemDataRole::ToolTipRole).toString() == QStringLiteral("tip %1").arg(rowId));
+                    CHECK(model->index(row, colMarks).data(Qt::ItemDataRole::DecorationRole).isValid() == false);
+                    CHECK(model->index(row, colMarks).data(Qt::ItemDataRole::BackgroundRole) == model->index(row, colText).data(Qt::ItemDataRole::BackgroundRole));
+                    CHECK(model->index(row, colMarks).data(Qt::ItemDataRole::ForegroundRole) == model->index(row, colText).data(Qt::ItemDataRole::ForegroundRole));
+                    CHECK(model->index(row, colMarks).data(LoggingModelBase::RowIdRole).toUInt() == rowId);
+                    CHECK(table->model()->index(row, colMarks).data().toString() == QStringLiteral("Mk:%1").arg(rowId));
+                }
+
+                CHECK(marks.mMatching);
+            }
+
+            std::printf("[header] a column of an extension offers no filter\n");
+            {
+                const LogTableHeader* header{ view->findChild<LogTableHeader*>() };
+                CHECK(header != nullptr);
+                CHECK((header != nullptr) && (header->canFilter(idMarks) == false));
+                CHECK((header != nullptr) && header->canFilter(eColumn::LogColumnMessage));
+            }
+
+            std::printf("[paint] a column that draws its cells draws them over the row\n");
+            {
+                marks.mPaint = QColor(10, 200, 30);
+                marks.mPainted.clear();
+                const QImage shot{ table->viewport()->grab().toImage() };
+                for (int row = 0; row < RowCount; ++row)
+                {
+                    CHECK(marks.mPainted.contains(model->getRowId(row)));
+                    const QPoint centre{ table->visualRect(table->model()->index(row, colMarks)).center() };
+                    CHECK(QColor(shot.pixel(centre)) == marks.mPaint);
+                }
+
+                CHECK(lane.mPainted.isEmpty());
+                CHECK(marks.mMatching);
+            }
+
+            std::printf("[mouse] a press on a cell reaches its column after the row is selected\n");
+            {
+                const QRect cell{ table->visualRect(table->model()->index(1, colMarks)) };
+                press(*table, cell.center());
+                CHECK(marks.mPressed == QList<uint32_t>{ model->getRowId(1) });
+                CHECK(marks.mPressedCell == cell);
+                CHECK(table->selectionModel()->isRowSelected(1, QModelIndex()));
+
+                press(*table, table->visualRect(table->model()->index(2, colText)).center());
+                press(*table, table->visualRect(table->model()->index(2, colLane)).center());
+                CHECK(marks.mPressed.size() == 1);
+                CHECK(lane.mPressed == QList<uint32_t>{ model->getRowId(2) });
+            }
+
+            std::printf("[menu] the column menu offers the columns of an extension by name\n");
+            {
+                bool listed{ false };
+                const bool picked{ LusanTest::chooseInRowMenu(*table, 0
+                        , [](const QAction& action) { return (action.text() == QStringLiteral("Notes")) && LusanTest::inMenu(action, QStringLiteral("Columns")); }
+                        , [&listed](const QMenu& menu) {
+                                QList<QAction*> route;
+                                listed = LusanTest::findMenuRoute(menu, [](const QAction& action) {
+                                        return (action.text() == QStringLiteral("Marks")) && action.isChecked() && LusanTest::inMenu(action, QStringLiteral("Columns"));
+                                    }, route);
+                            }) };
+
+                CHECK(listed);
+                CHECK(picked);
+                const int colNotes{ model->fromColumnToIndex(idNotes) };
+                CHECK((colNotes > 0) && (colNotes == model->fromColumnToIndex(eColumn::LogColumnTimestamp) + 1));
+                CHECK(table->model()->index(0, colNotes).data().toString() == QStringLiteral("Nt:%1").arg(model->getRowId(0)));
+            }
+
+            closeLog(*view);
+        }
+    }
+
+    std::printf("[saved layout] a column the layout does not name is new and takes its default\n");
+    {
+        QTemporaryDir root;
+        OptionsManager& options{ LusanApplication::getOptions() };
+        WorkspaceEntry space{ options.addWorkspace(root.path(), QStringLiteral("columns"), QString()) };
+
+        // Saved before the marks and notes columns existed: it names every other column, lane as hidden.
+        space.setLogColumns(WorkspaceEntry::eLogMode::LogModeOffline, WorkspaceEntry::ListLogColumns{
+                  savedColumn("rail", 0, true), savedColumn("priority", 75, true), savedColumn("timestamp", 0, true)
+                , savedColumn("message", 0, true), savedColumn("received", 0, false), savedColumn("duration", 0, false)
+                , savedColumn("source", 0, false), savedColumn("sourceId", 0, false), savedColumn("thread", 0, false)
+                , savedColumn("threadId", 0, false), savedColumn("scopeId", 0, false), savedColumn("test.lane", 0, false) });
+        options.updateWorkspace(space);
+
+        MdiMainWindow window;
+        window.resize(1400, 900);
+        window.show();
+        QApplication::processEvents();
+
+        OfflineLogViewer* view{ openLog(window, path) };
+        CHECK(view != nullptr);
+        if (view != nullptr)
+        {
+            const LoggingModelBase* model{ view->getLoggingModel() };
+            const Columns expected{ eColumn::LogColumnRail, eColumn::LogColumnPriority, idMarks, eColumn::LogColumnTimestamp, eColumn::LogColumnMessage };
+            CHECK(model->getActiveColumns() == expected);
+            CHECK(view->getLoggingTable()->columnWidth(model->fromColumnToIndex(eColumn::LogColumnPriority)) == 75);
+            closeLog(*view);
+        }
+
+        const WorkspaceEntry::ListLogColumns written{ options.getActiveWorkspace().getLogColumns(WorkspaceEntry::eLogMode::LogModeOffline) };
+        QStringList shown;
+        QStringList hidden;
+        for (const WorkspaceEntry::sLogColumn& column : written)
+        {
+            (column.shown ? shown : hidden).append(column.key);
+        }
+
+        CHECK(shown == (QStringList{ QStringLiteral("rail"), QStringLiteral("priority"), QStringLiteral("test.marks"), QStringLiteral("timestamp"), QStringLiteral("message") }));
+        CHECK(hidden.contains(QStringLiteral("test.lane")) && hidden.contains(QStringLiteral("test.notes")) && hidden.contains(QStringLiteral("sourceId")));
+        CHECK(written.size() == LoggingModelBase::allColumns().size());
+
+        std::printf("[saved layout] the file keeps which columns are hidden\n");
+        {
+            // The live window keeps a layout of its own, which must not leak into the offline one.
+            WorkspaceEntry both{ options.getActiveWorkspace() };
+            const WorkspaceEntry::ListLogColumns live{ savedColumn("rail", 0, true), savedColumn("source", 0, true), savedColumn("message", 0, true)
+                                                     , savedColumn("test.marks", 0, false) };
+            both.setLogColumns(WorkspaceEntry::eLogMode::LogModeLive, live);
+
+            QString text;
+            {
+                QXmlStreamWriter writer(&text);
+                CHECK(both.writeToXml(writer));
+            }
+
+            QXmlStreamReader reader(text);
+            reader.readNextStartElement();
+            WorkspaceEntry copy;
+            CHECK(copy.readFromXml(reader));
+            const WorkspaceEntry::ListLogColumns read{ copy.getLogColumns(WorkspaceEntry::eLogMode::LogModeOffline) };
+            CHECK(read.size() == written.size());
+            for (int i = 0; (i < read.size()) && (read.size() == written.size()); ++i)
+            {
+                CHECK((read[i].key == written[i].key) && (read[i].shown == written[i].shown) && (read[i].width == written[i].width));
+            }
+
+            const WorkspaceEntry::ListLogColumns readLive{ copy.getLogColumns(WorkspaceEntry::eLogMode::LogModeLive) };
+            CHECK(readLive.size() == live.size());
+            for (int i = 0; (i < readLive.size()) && (readLive.size() == live.size()); ++i)
+            {
+                CHECK((readLive[i].key == live[i].key) && (readLive[i].shown == live[i].shown));
+            }
+        }
+
+        std::printf("[saved layout] a column hidden by the reader stays hidden\n");
+        {
+            view = openLog(window, path);
+            CHECK(view != nullptr);
+            if (view != nullptr)
+            {
+                const Columns expected{ eColumn::LogColumnRail, eColumn::LogColumnPriority, idMarks, eColumn::LogColumnTimestamp, eColumn::LogColumnMessage };
+                CHECK(view->getLoggingModel()->getActiveColumns() == expected);
+                CHECK(LusanTest::chooseInRowMenu(*view->getLoggingTable(), 0
+                        , [](const QAction& action) { return (action.text() == QStringLiteral("Marks")) && LusanTest::inMenu(action, QStringLiteral("Columns")); }));
+                CHECK(view->getLoggingModel()->fromColumnToIndex(idMarks) < 0);
+                closeLog(*view);
+            }
+
+            view = openLog(window, path);
+            CHECK(view != nullptr);
+            if (view != nullptr)
+            {
+                const Columns expected{ eColumn::LogColumnRail, eColumn::LogColumnPriority, eColumn::LogColumnTimestamp, eColumn::LogColumnMessage };
+                CHECK(view->getLoggingModel()->getActiveColumns() == expected);
+                closeLog(*view);
+            }
+        }
+    }
+
+    std::printf("[registry] cleared columns are gone\n");
+    {
+        LoggingModelBase::clearExtensionColumns();
+        CHECK(LoggingModelBase::extensionColumnCount() == 0);
+        CHECK(LoggingModelBase::getExtensionColumn(idMarks) == nullptr);
+        CHECK(LoggingModelBase::getColumnByKey(QStringLiteral("test.marks")) == eColumn::LogColumnInvalid);
+        CHECK(LoggingModelBase::getDefaultColumns() == fixedDefaults);
+        CHECK(LoggingModelBase::shapeColumns(Columns{ idMarks, eColumn::LogColumnTimestamp }) == (Columns{ eColumn::LogColumnRail, eColumn::LogColumnTimestamp, eColumn::LogColumnMessage }));
+    }
+
+    std::printf("%d checks, %d failures\n", gChecks, gFailures);
+    return (gFailures == 0) ? 0 : 1;
+}

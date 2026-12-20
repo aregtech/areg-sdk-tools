@@ -141,7 +141,7 @@ public:
      * \brief   Returns the tree entry of the given scope of the given target.
      * \param   target  The ID of the target the scope belongs to.
      * \param   scopeId The ID of the scope.
-     * \return  The index of the scope, invalid when the tree does not carry it.
+     * \return  The index of the name of the scope, invalid when the tree does not carry it.
      **/
     QModelIndex findScopeIndex(ITEM_ID target, uint32_t scopeId) const;
 

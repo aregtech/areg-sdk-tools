@@ -1520,12 +1520,13 @@ QModelIndex NaviLogScopeBase::findScopeIndex(ITEM_ID target, uint32_t scopeId) c
             for (int row = 0; row < count; ++row)
             {
                 const QModelIndex child{ mScopesModel->index(row, 0, parent) };
-                const ScopeNodeBase* node{ mScopesModel->data(child, Qt::UserRole).value<ScopeNodeBase*>() };
+                const QModelIndex name{ child.siblingAtColumn(LoggingScopesModelBase::ColumnName) };
+                const ScopeNodeBase* node{ mScopesModel->data(name, Qt::UserRole).value<ScopeNodeBase*>() };
                 if (node == nullptr)
                     continue;
 
                 if (node->isLeaf() && (node->getScopeId() == scopeId))
-                    return child;
+                    return name;
 
                 const QModelIndex found{ walk(child) };
                 if (found.isValid())
@@ -1540,7 +1541,7 @@ QModelIndex NaviLogScopeBase::findScopeIndex(ITEM_ID target, uint32_t scopeId) c
     for (int row = 0; row < roots; ++row)
     {
         const QModelIndex branch{ mScopesModel->index(row, 0, root) };
-        const ScopeNodeBase* node{ mScopesModel->data(branch, Qt::UserRole).value<ScopeNodeBase*>() };
+        const ScopeNodeBase* node{ mScopesModel->data(branch.siblingAtColumn(LoggingScopesModelBase::ColumnName), Qt::UserRole).value<ScopeNodeBase*>() };
         const ScopeRoot* instance{ static_cast<const ScopeRoot*>(node) };
         if ((node == nullptr) || (node->isRoot() == false) || (instance->getRootId() != target))
             continue;
@@ -1560,7 +1561,20 @@ bool NaviLogScopeBase::populateScopeMenu(QMenu& menu, const QModelIndex& node)
     if ((entry == nullptr) || (entry->hasPrioValid() == false))
         return false;
 
-    ctrlTable()->setCurrentIndex(node);
+    // The tree opens a branch only under an open parent, so the parents open from the top down.
+    QTreeView* tree{ ctrlTable() };
+    QModelIndexList parents;
+    for (QModelIndex up{ node.parent() }; up.isValid() && (up != tree->rootIndex()); up = up.parent())
+    {
+        parents.prepend(up);
+    }
+
+    for (const QModelIndex& up : parents)
+    {
+        tree->expand(up);
+    }
+
+    tree->setCurrentIndex(node);
     buildScopeMenu(menu, node, *entry);
     return true;
 }

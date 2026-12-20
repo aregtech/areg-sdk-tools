@@ -63,6 +63,7 @@ public:
         , ChipScopes        //!< The scopes the navigation tree is hiding.
         , ChipIsolate       //!< A single row picked out of the table.
         , ChipPriority      //!< The priorities the view filter lets through.
+        , ChipCondition     //!< A condition an extension set on the rows.
     };
 
     /**

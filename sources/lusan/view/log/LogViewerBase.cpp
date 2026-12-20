@@ -27,13 +27,16 @@
 #include "lusan/view/log/LogFilterChips.hpp"
 #include "lusan/view/log/LogHeaderItem.hpp"
 #include "lusan/view/log/LogHitMap.hpp"
+#include "lusan/model/log/IELogRowCondition.hpp"
 #include "lusan/view/common/NaviLogScopeBase.hpp"
 #include "lusan/view/log/LogSessionBar.hpp"
 #include "lusan/view/log/LogTableHeader.hpp"
 #include "lusan/view/log/LogTableView.hpp"
+#include "lusan/ext/LusanExtensions.hpp"
 #include "lusan/view/log/LogViewPanels.hpp"
 #include "lusan/view/log/ScopeOutputViewer.hpp"
 
+#include "lusan/model/log/LogFlatRowsModel.hpp"
 #include "lusan/model/log/LogViewerFilter.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
 #include "lusan/view/log/LogTextHighlight.hpp"
@@ -60,9 +63,27 @@
 #include <QTableView>
 #include <QTimer>
 #include <QToolButton>
+#include <QUndoStack>
 
 #include <algorithm>
 
+namespace
+{
+    //!< Returns true if the action is in the menu or in one of its submenus.
+    bool _menuHolds(const QMenu* menu, const QAction& action)
+    {
+        for (const QObject* owner : action.associatedObjects())
+        {
+            for (const QWidget* widget{ qobject_cast<const QWidget*>(owner) }; widget != nullptr; widget = widget->parentWidget())
+            {
+                if (widget == menu)
+                    return true;
+            }
+        }
+
+        return false;
+    }
+}
 
 const QString& LogViewerBase::fileExtension()
 {
@@ -74,6 +95,7 @@ LogViewerBase::LogViewerBase(MdiChild::eMdiWindow windowType, LoggingModelBase* 
 
     , mLogModel (logModel)
     , mFilter   (nullptr)
+    , mFlat     (nullptr)
     , mLogTable (nullptr)
     , mLogSearch(nullptr)
     , mMdiWindow(new QWidget())
@@ -81,6 +103,7 @@ LogViewerBase::LogViewerBase(MdiChild::eMdiWindow windowType, LoggingModelBase* 
     , mSearch   (nullptr)
     , mFoundPos ()
     , mFoundRow (LogSearchModel::InvalidPos)
+    , mFoundChild(-1)
     , mHits     ( )
     , mHiddenHits(0)
     , mHighlight(nullptr)
@@ -90,6 +113,7 @@ LogViewerBase::LogViewerBase(MdiChild::eMdiWindow windowType, LoggingModelBase* 
     , mCountTimer(nullptr)
     , mEmptyState(nullptr)
     , mHitMap   (nullptr)
+    , mUndoStack( )
     , mPickColumns(nullptr)
     , mPickFilters(nullptr)
     , mSkew     ( )
@@ -194,9 +218,11 @@ void LogViewerBase::setupWidgets()
     stack->addWidget(mLogTable, 1);
 
     mFilter = new LogViewerFilter(mLogModel);
+    mFlat   = new LogFlatRowsModel(this);
+    mFlat->setSourceModel(mFilter);
     mHeader = new LogTableHeader(mLogTable, mLogModel);
     mHitMap = new LogHitMap(mLogTable);
-    mHitMap->setSource(mLogModel, mFilter);
+    mHitMap->setSource(mLogModel, mFilter, mFlat);
     QShortcut* shortcutSearch = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_F), this);
     QShortcut* shortcutCopyMsg = new QShortcut(QKeySequence::Copy, this);
     QShortcut* shortcutCopyRow = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_C), this);
@@ -258,7 +284,7 @@ void LogViewerBase::setupWidgets()
     setLayout(layout);
     setAttribute(Qt::WA_DeleteOnClose);
 
-    mLogTable->setModel(mFilter);
+    mLogTable->setModel(mFlat);
     _bindSelection();
     mLogTable->setAutoScroll(true);
     if (mHighlight == nullptr)
@@ -270,6 +296,10 @@ void LogViewerBase::setupWidgets()
     _updateHighlightColumn();
     _restoreLayout();
 
+    connect(mFilter, &LogViewerFilter::signalRowConditionsChanged, this, [this]() {
+                _updateChips();
+                _updateCounters();
+            });
     connect(mFilter, &QAbstractItemModel::columnsInserted, this
             , [this](const QModelIndex&, int, int) {
                 _updateHighlightColumn();
@@ -313,8 +343,8 @@ void LogViewerBase::setupWidgets()
     connect(mHeader     , &QHeaderView::sectionResized, this, [this](int, int, int) {
                 _measureShownRows();
             });
-    connect(mFilter     , &QAbstractItemModel::modelReset, this, [this]() { _measureShownRows(); });
-    connect(mFilter     , &QAbstractItemModel::rowsInserted, this, [this](const QModelIndex&, int, int) {
+    connect(mFlat       , &QAbstractItemModel::modelReset, this, [this]() { _measureShownRows(); });
+    connect(mFlat       , &QAbstractItemModel::rowsInserted, this, [this](const QModelIndex&, int, int) {
                 _measureShownRows();
             });
 
@@ -493,8 +523,7 @@ void LogViewerBase::_updateCounters()
 
 QString LogViewerBase::_columnName(int column)
 {
-    const QStringList& names{ LoggingModelBase::getHeaderList() };
-    return ((column >= 0) && (column < names.size()) ? names.at(column) : QString());
+    return LoggingModelBase::getColumnName(static_cast<LoggingModelBase::eColumn>(column));
 }
 
 void LogViewerBase::_updateChips()
@@ -536,6 +565,17 @@ void LogViewerBase::_updateChips()
         chips.append(chip);
     }
 
+    const QList<IELogRowCondition*>& conditions{ mFilter->rowConditions() };
+    for (int i = 0; i < conditions.size(); ++i)
+    {
+        LogFilterChips::sChip chip;
+        chip.kind   = LogFilterChips::eChipKind::ChipCondition;
+        chip.column = i;
+        chip.label  = conditions.at(i)->conditionLabel();
+        chip.hint   = conditions.at(i)->conditionHint();
+        chips.append(chip);
+    }
+
     if (mLogModel->hasRefusedScopes())
     {
         LogFilterChips::sChip chip;
@@ -562,6 +602,14 @@ void LogViewerBase::_dropChip(const LogFilterChips::sChip& chip)
     else if (chip.kind == LogFilterChips::eChipKind::ChipPriority)
     {
         mSessionBar->resetPriorityFilter();
+    }
+    else if (chip.kind == LogFilterChips::eChipKind::ChipCondition)
+    {
+        IELogRowCondition* condition{ mFilter->rowConditions().value(chip.column, nullptr) };
+        if (condition != nullptr)
+        {
+            mFilter->removeRowCondition(*condition);
+        }
     }
     else if (chip.kind == LogFilterChips::eChipKind::ChipColumn)
     {
@@ -595,6 +643,7 @@ void LogViewerBase::clearEveryFilter()
 {
     resetFilters();
     mFilter->clearIsolation();
+    mFilter->clearRowConditions();
     mIsolationText.clear();
     mSessionBar->resetPriorityFilter();
     if (mLogModel->hasRefusedScopes())
@@ -733,14 +782,23 @@ void LogViewerBase::onSearchClicked(bool newSearch)
         newSearch = true;
     }
 
+    // The search reads the child rows the table draws.
+    const bool children{ (mFlat != nullptr) && mFlat->childRowsShown() };
+    if (mSearch.childRowsSearched() != children)
+    {
+        mSearch.setChildRowsSearched(children);
+        newSearch = true;
+    }
+
     if (newSearch || (mSearch.isValidPosition(mFoundPos) == false))
     {
         const QModelIndex idx{ ctrlTable()->currentIndex() };
         uint32_t row{ 0 };
-        if (idx.isValid())
+        const int shown{ idx.isValid() ? _filterRow(idx.row()) : -1 };
+        if (shown >= 0)
         {
-            row = allLogs ? static_cast<uint32_t>(mFilter->mapToSource(idx).row())
-                          : static_cast<uint32_t>(idx.row());
+            row = allLogs ? static_cast<uint32_t>(mFilter->mapToSource(mFilter->index(shown, 0)).row())
+                          : static_cast<uint32_t>(shown);
         }
 
         mFoundPos = mSearch.startSearch(  searchPhrase
@@ -754,9 +812,9 @@ void LogViewerBase::onSearchClicked(bool newSearch)
         mHiddenHits = 0;
         if (allLogs)
         {
-            for (uint32_t hit : mHits)
+            for (uint64_t hit : mHits)
             {
-                if (mFilter->mapFromSource(mLogModel->index(static_cast<int>(hit), 0)).isValid() == false)
+                if (mFilter->mapFromSource(mLogModel->index(static_cast<int>(LogSearchModel::rowOfHit(hit)), 0)).isValid() == false)
                 {
                     ++mHiddenHits;
                 }
@@ -770,18 +828,20 @@ void LogViewerBase::onSearchClicked(bool newSearch)
 
     if (mSearch.isValidPosition(mFoundPos))
     {
-        mFoundRow = mFoundPos.rowFound;
+        mFoundRow   = mFoundPos.rowFound;
+        mFoundChild = mFoundPos.childFound;
         _showSearchHit(allLogs);
     }
     else
     {
-        mFoundRow = LogSearchModel::InvalidPos;
+        mFoundRow   = LogSearchModel::InvalidPos;
+        mFoundChild = -1;
         mFoundPos.colFound = static_cast<int32_t>(LogSearchModel::InvalidPos);
     }
 
     if (mHitMap != nullptr)
     {
-        mHitMap->setHits(mHits, mFoundRow == LogSearchModel::InvalidPos ? -1 : static_cast<int>(mFoundRow));
+        mHitMap->setHits(_modelHits(), mFoundRow == LogSearchModel::InvalidPos ? LogHitMap::NoHit : _modelHit(mFoundRow, mFoundChild));
     }
 
     _drawSearchState(allLogs);
@@ -796,6 +856,7 @@ void LogViewerBase::onSearchClicked(bool newSearch)
 void LogViewerBase::_showSearchHit(bool allLogs)
 {
     int drawnRow{ static_cast<int>(mFoundRow) };
+    int drawnChild{ mFoundChild };
     if (allLogs)
     {
         const QModelIndex source{ mLogModel->index(static_cast<int>(mFoundRow), 0) };
@@ -809,14 +870,49 @@ void LogViewerBase::_showSearchHit(bool allLogs)
         }
 
         drawnRow = drawn.isValid() ? drawn.row() : -1;
+        if ((mFoundChild >= 0) && drawn.isValid())
+        {
+            drawnChild = mFilter->mapFromSource(mLogModel->index(mFoundChild, 0, source)).row();
+        }
     }
 
-    mFoundPos.rowFound = (drawnRow >= 0) ? static_cast<uint32_t>(drawnRow) : LogSearchModel::InvalidPos;
-    mFoundPos.colFound = mHighlightColumn >= 0 ? mHighlightColumn : 0;
+    mFoundPos.rowFound   = (drawnRow >= 0) ? static_cast<uint32_t>(drawnRow) : LogSearchModel::InvalidPos;
+    mFoundPos.childFound = (drawnRow >= 0) ? drawnChild : -1;
+    mFoundPos.colFound   = mHighlightColumn >= 0 ? mHighlightColumn : 0;
     if (drawnRow >= 0)
     {
-        moveToRow(drawnRow, true);
+        moveToRow(drawnRow, true, drawnChild);
     }
+}
+
+uint64_t LogViewerBase::_modelHit(uint32_t row, int32_t child) const
+{
+    if (mSearch.getLogModel() != mFilter)
+        return LogSearchModel::hitOf(row, child);
+
+    const QModelIndex shown{ mFilter->index(static_cast<int>(row), 0) };
+    const QModelIndex source{ mFilter->mapToSource(child < 0 ? shown : mFilter->index(child, 0, shown)) };
+    if (source.isValid() == false)
+        return LogHitMap::NoHit;
+
+    return (child < 0 ? LogSearchModel::hitOf(static_cast<uint32_t>(source.row()), -1)
+                      : LogSearchModel::hitOf(static_cast<uint32_t>(source.parent().row()), source.row()));
+}
+
+QList<uint64_t> LogViewerBase::_modelHits(void) const
+{
+    QList<uint64_t> result;
+    result.reserve(mHits.size());
+    for (uint64_t hit : mHits)
+    {
+        const uint64_t place{ _modelHit(LogSearchModel::rowOfHit(hit), LogSearchModel::childOfHit(hit)) };
+        if (place != LogHitMap::NoHit)
+        {
+            result.append(place);
+        }
+    }
+
+    return result;
 }
 
 void LogViewerBase::_drawSearchState(bool allLogs)
@@ -836,7 +932,8 @@ void LogViewerBase::_drawSearchState(bool allLogs)
     }
     else
     {
-        const int at{ static_cast<int>(std::lower_bound(mHits.cbegin(), mHits.cend(), mFoundRow) - mHits.cbegin()) + 1 };
+        const uint64_t found{ LogSearchModel::hitOf(mFoundRow, mFoundChild) };
+        const int at{ static_cast<int>(std::lower_bound(mHits.cbegin(), mHits.cend(), found) - mHits.cbegin()) + 1 };
         mLogSearch->setCounter(allLogs && (mHiddenHits > 0)
             ? tr("%1 of %2 - %3 hidden").arg(at).arg(mHits.size()).arg(mHiddenHits)
             : tr("%1 of %2").arg(at).arg(mHits.size()));
@@ -854,7 +951,7 @@ void LogViewerBase::_drawSearchState(bool allLogs)
     }
 }
 
-void LogViewerBase::_saveLayout(void) const
+void LogViewerBase::saveLayout(void) const
 {
     if ((mLogTable == nullptr) || (mLogModel == nullptr))
         return;
@@ -872,6 +969,17 @@ void LogViewerBase::_saveLayout(void) const
         column.key   = LoggingModelBase::getColumnKey(active[i]);
         column.width = mLogTable->columnWidth(i);
         if (column.key.isEmpty() == false)
+        {
+            columns.append(column);
+        }
+    }
+
+    for (const LoggingModelBase::eColumn hidden : LoggingModelBase::allColumns())
+    {
+        WorkspaceEntry::sLogColumn column;
+        column.key   = LoggingModelBase::getColumnKey(hidden);
+        column.shown = false;
+        if ((active.contains(hidden) == false) && (column.key.isEmpty() == false))
         {
             columns.append(column);
         }
@@ -899,33 +1007,30 @@ void LogViewerBase::_restoreLayout(void)
     if (saved.isEmpty())
         return;
 
+    // A width belongs to a column, and the shaping may add the rail or the message back, so
+    // the widths are carried by column and given to the shaped list afterwards.
     QList<LoggingModelBase::eColumn> columns;
-    QList<int> widths;
+    QMap<int, int> byColumn;
+    QStringList named;
     for (const WorkspaceEntry::sLogColumn& column : saved)
     {
+        named.append(column.key);
         const LoggingModelBase::eColumn col{ LoggingModelBase::getColumnByKey(column.key) };
-        if ((col != LoggingModelBase::eColumn::LogColumnInvalid) && (columns.contains(col) == false))
+        if (column.shown && (col != LoggingModelBase::eColumn::LogColumnInvalid) && (columns.contains(col) == false))
         {
             columns.append(col);
-            widths.append(column.width);
+            byColumn.insert(static_cast<int>(col), column.width);
         }
     }
 
     if (columns.isEmpty())
         return;
 
-    // A width belongs to a column, and the shaping may add the rail or the message back, so
-    // the widths are carried by column and given to the shaped list afterwards.
-    QMap<int, int> byColumn;
-    for (int i = 0; i < columns.size(); ++i)
-    {
-        byColumn.insert(static_cast<int>(columns.at(i)), widths.at(i));
-    }
-
-    const QList<LoggingModelBase::eColumn> shaped{ LoggingModelBase::shapeColumns(columns) };
+    // A column the layout does not name came after it was saved, and is shown if it is by default.
+    const QList<LoggingModelBase::eColumn> shaped{ LoggingModelBase::shapeColumns(LoggingModelBase::withNewColumns(columns, named)) };
     mLogTable->setModel(nullptr);
     mLogModel->setActiveColumns(shaped);
-    mLogTable->setModel(mFilter);
+    mLogTable->setModel(mFlat);
     _bindSelection();
 
     // A view drops every section size when a model is set, so the widths are applied here and
@@ -976,7 +1081,8 @@ void LogViewerBase::_stepToProblem(bool forward)
         return;
 
     const QModelIndex current{ ctrlTable()->currentIndex() };
-    const int from{ current.isValid() ? current.row() : (forward ? -1 : shown) };
+    const int at{ current.isValid() ? _filterRow(current.row()) : -1 };
+    const int from{ at >= 0 ? at : (forward ? -1 : shown) };
     const int step{ forward ? 1 : -1 };
 
     for (int row = from + step; (row >= 0) && (row < shown); row += step)
@@ -985,7 +1091,7 @@ void LogViewerBase::_stepToProblem(bool forward)
         if (LoggingModelBase::isProblemEntry(mLogModel->getLogData(source.row())) == false)
             continue;
 
-        const QModelIndex target{ mFilter->index(row, current.isValid() ? current.column() : 0) };
+        const QModelIndex target{ _tableIndex(mFilter->index(row, current.isValid() ? current.column() : 0)) };
         ctrlTable()->setCurrentIndex(target);
         ctrlTable()->scrollTo(target, QAbstractItemView::ScrollHint::PositionAtCenter);
         return;
@@ -999,7 +1105,7 @@ void LogViewerBase::_showHitList(void)
 
     QMenu menu(this);
     int listed{ 0 };
-    for (uint32_t hit : mHits)
+    for (uint64_t hit : mHits)
     {
         if (listed >= LogViewerBase::HitListMax)
         {
@@ -1008,18 +1114,25 @@ void LogViewerBase::_showHitList(void)
             break;
         }
 
-        const areg::LogEntry* entry{ mLogModel->getLogData(static_cast<int>(hit)) };
+        const uint64_t place{ _modelHit(LogSearchModel::rowOfHit(hit), LogSearchModel::childOfHit(hit)) };
+        if (place == LogHitMap::NoHit)
+            continue;
+
+        const int row{ static_cast<int>(LogSearchModel::rowOfHit(place)) };
+        const int child{ LogSearchModel::childOfHit(place) };
+        const areg::LogEntry* entry{ mLogModel->getLogData(row) };
         if (entry == nullptr)
             continue;
 
-        QString text{ QString::fromUtf8(entry->logMessage).simplified() };
+        QString text{ child < 0 ? QString::fromUtf8(entry->logMessage).simplified()
+                                : mLogModel->index(child, 0, mLogModel->index(row, 0)).data(LoggingModelBase::SearchTextRole).toString().simplified() };
         if (text.size() > LogViewerBase::HitListChars)
         {
             text = text.left(LogViewerBase::HitListChars) + QStringLiteral("...");
         }
 
-        QAction* action = menu.addAction(tr("%1:  %2").arg(hit + 1).arg(text));
-        action->setData(hit);
+        QAction* action = menu.addAction(tr("%1:  %2").arg(LogSearchModel::rowOfHit(hit) + 1).arg(text));
+        action->setData(QVariant::fromValue<qulonglong>(hit));
         ++listed;
     }
 
@@ -1027,13 +1140,16 @@ void LogViewerBase::_showHitList(void)
     if ((chosen == nullptr) || chosen->data().isValid() == false)
         return;
 
-    mFoundRow = chosen->data().toUInt();
-    mFoundPos.rowFound = mFoundRow;
+    const uint64_t hit{ chosen->data().toULongLong() };
+    mFoundRow   = LogSearchModel::rowOfHit(hit);
+    mFoundChild = LogSearchModel::childOfHit(hit);
+    mFoundPos.rowFound   = mFoundRow;
+    mFoundPos.childFound = mFoundChild;
     _showSearchHit(mSessionBar->isSearchingAllLogs());
     _drawSearchState(mSessionBar->isSearchingAllLogs());
     if (mHitMap != nullptr)
     {
-        mHitMap->setHits(mHits, static_cast<int>(mFoundRow));
+        mHitMap->setHits(_modelHits(), _modelHit(mFoundRow, mFoundChild));
     }
 }
 
@@ -1048,6 +1164,11 @@ QString LogViewerBase::_filterSummary() const
         {
             names.append(name);
         }
+    }
+
+    for (const IELogRowCondition* condition : mFilter->rowConditions())
+    {
+        names.append(condition->conditionLabel());
     }
 
     if (mLogModel->hasRefusedScopes())
@@ -1106,11 +1227,11 @@ void LogViewerBase::moveToBottom(bool select)
         int count = mFilter->rowCount(QModelIndex());
         if (count > 0)
         {
-            QModelIndex idxSelected = mFilter->index(count - 1, 0, QModelIndex());
+            QModelIndex idxSelected = _tableIndex(mFilter->index(count - 1, 0, QModelIndex()));
 
             mLogTable->selectionModel()->setCurrentIndex(idxSelected, QItemSelectionModel::SelectCurrent | QItemSelectionModel::Rows);
             mLogTable->selectionModel()->select(idxSelected, QItemSelectionModel::SelectCurrent | QItemSelectionModel::Rows);
-            mLogTable->selectRow(count - 1);
+            mLogTable->selectRow(idxSelected.row());
             mLogModel->selectBottom();
         }
     }
@@ -1127,17 +1248,17 @@ void LogViewerBase::moveToTop(bool select)
         int count = mFilter->rowCount(QModelIndex());
         if (count > 0)
         {
-            QModelIndex idxSelected = mFilter->index(0, 0, QModelIndex());
+            QModelIndex idxSelected = _tableIndex(mFilter->index(0, 0, QModelIndex()));
 
             mLogTable->selectionModel()->setCurrentIndex(idxSelected, QItemSelectionModel::SelectCurrent | QItemSelectionModel::Rows);
             mLogTable->selectionModel()->select(idxSelected, QItemSelectionModel::SelectCurrent | QItemSelectionModel::Rows);
-            mLogTable->selectRow(0);
+            mLogTable->selectRow(idxSelected.row());
             mLogModel->selectTop();
         }
     }
 }
 
-void LogViewerBase::moveToRow(int row, bool select)
+void LogViewerBase::moveToRow(int row, bool select, int child /*= -1*/)
 {
     int count = mFilter->rowCount(QModelIndex());
     Q_ASSERT(mLogTable != nullptr);
@@ -1145,14 +1266,17 @@ void LogViewerBase::moveToRow(int row, bool select)
     {
         // The row is revealed by the rail, the column it opens with. Asking for the message
         // cell instead reveals the right end of the widest column of the table.
-        QModelIndex idxSelected = mFilter->index(row, 0, QModelIndex());
+        const QModelIndex logRow{ mFilter->index(row, 0, QModelIndex()) };
+        const QModelIndex childRow{ child >= 0 ? mFilter->index(child, 0, logRow) : QModelIndex() };
+        const QModelIndex filtered{ childRow.isValid() ? childRow : logRow };
+        QModelIndex idxSelected = _tableIndex(filtered);
         mLogTable->scrollTo(idxSelected);
         if (select)
         {
             mLogTable->selectionModel()->setCurrentIndex(idxSelected, QItemSelectionModel::SelectCurrent | QItemSelectionModel::Rows);
             mLogTable->selectionModel()->select(idxSelected, QItemSelectionModel::SelectCurrent | QItemSelectionModel::Rows);
             mLogTable->selectRow(idxSelected.row());
-            mLogModel->setSelectedLog(idxSelected);
+            mLogModel->setSelectedLog(logRow);
         }
     }
 }
@@ -1175,6 +1299,71 @@ void LogViewerBase::selectSourceElement(const QModelIndex & index)
     }
 }
 
+bool LogViewerBase::showLogRow(uint32_t rowId)
+{
+    const int row{ mLogModel != nullptr ? mLogModel->findRowOfId(rowId) : -1 };
+    if (row < 0)
+        return false;
+
+    selectSourceElement(mLogModel->index(row, 0));
+    return true;
+}
+
+void LogViewerBase::setRowMarks(const LogHitMap::RowMarks& marks)
+{
+    if (mHitMap != nullptr)
+    {
+        mHitMap->setRowMarks(marks);
+    }
+}
+
+void LogViewerBase::setUndoStack(QUndoStack* stack)
+{
+    if (mUndoStack == stack)
+        return;
+
+    if (mUndoStack != nullptr)
+    {
+        disconnect(mUndoStack, nullptr, this, nullptr);
+    }
+
+    mUndoStack = stack;
+    if (stack != nullptr)
+    {
+        connect(stack, &QUndoStack::canUndoChanged, this, &MdiChild::signalCanUndoChanged);
+        connect(stack, &QUndoStack::canRedoChanged, this, &MdiChild::signalCanRedoChanged);
+    }
+
+    emit signalCanUndoChanged(canUndo());
+    emit signalCanRedoChanged(canRedo());
+}
+
+void LogViewerBase::undo()
+{
+    if (mUndoStack != nullptr)
+    {
+        mUndoStack->undo();
+    }
+}
+
+void LogViewerBase::redo()
+{
+    if (mUndoStack != nullptr)
+    {
+        mUndoStack->redo();
+    }
+}
+
+bool LogViewerBase::canUndo() const
+{
+    return (mUndoStack != nullptr) && mUndoStack->canUndo();
+}
+
+bool LogViewerBase::canRedo() const
+{
+    return (mUndoStack != nullptr) && mUndoStack->canRedo();
+}
+
 void LogViewerBase::resetColumnOrder()
 {
     Q_ASSERT(mLogTable != nullptr);
@@ -1184,7 +1373,7 @@ void LogViewerBase::resetColumnOrder()
     mLogTable->setModel(nullptr);
     mLogModel->setActiveColumns(LoggingModelBase::getDefaultColumns());
     mHeader->resetFilters();
-    mLogTable->setModel(mFilter);
+    mLogTable->setModel(mFlat);
     _bindSelection();
     _updateHighlightColumn();
 }
@@ -1195,7 +1384,7 @@ void LogViewerBase::resetFilters()
     Q_ASSERT(mHeader != nullptr);
     mLogTable->setModel(nullptr);
     mHeader->resetFilters();
-    mLogTable->setModel(mFilter);
+    mLogTable->setModel(mFlat);
     _bindSelection();
 }
 
@@ -1203,7 +1392,7 @@ void LogViewerBase::onHeaderContextMenu(const QPoint& pos)
 {
     QMenu menu(this);
     QModelIndex idx{ mLogTable->currentIndex() };
-    _populateColumnsMenu(&menu, idx.isValid() ? idx.row() : -1);
+    _populateColumnsMenu(&menu, idx.isValid() ? _filterRow(idx.row()) : -1);
     menu.exec(mHeader->mapToGlobal(pos));
 }
 
@@ -1257,7 +1446,16 @@ void LogViewerBase::onTableContextMenu(const QPoint& pos)
     // scope entries come from the navigation panel, so the two surfaces cannot drift apart.
     NaviLogScopeBase* panel{ _scopePanel() };
     QModelIndex scopeNode;
-    _populateSubjectMenus(&menu, idx.isValid() ? idx.row() : -1, panel, scopeNode);
+    const int shownRow{ idx.isValid() ? _filterRow(idx.row()) : -1 };
+    const QMenu* scopeEntries{ _populateSubjectMenus(&menu, shownRow, panel, scopeNode) };
+
+    QAction* section{ menu.addSeparator() };
+    const qsizetype fixed{ menu.actions().size() };
+    LusanExtensions::populateLogRowMenu(menu, NELusanExt::sLogRow{ NELusanExt::eLogRowPlace::LogWindow, this, mLogTable->rowIdAt(idx.row()), mLogTable->childIdAt(idx.row()) });
+    if (menu.actions().size() == fixed)
+    {
+        delete section;
+    }
 
     menu.addSeparator();
 
@@ -1272,7 +1470,7 @@ void LogViewerBase::onTableContextMenu(const QPoint& pos)
     connect(pick, &QAction::triggered, this, [this]() { _showColumnPicker(); });
 
     QMenu* columnsMenu = menu.addMenu(tr("Columns"));
-    _populateColumnsMenu(columnsMenu, idx.isValid() ? idx.row() : -1);
+    _populateColumnsMenu(columnsMenu, shownRow);
 
     // A context menu hides the shortcut of its entries by default on this platform, and the
     // menu is where a reader learns them.
@@ -1282,7 +1480,7 @@ void LogViewerBase::onTableContextMenu(const QPoint& pos)
     }
 
     const QAction* chosen{ menu.exec(ctrlTable()->viewport()->mapToGlobal(pos)) };
-    if ((chosen != nullptr) && scopeNode.isValid() && (panel != nullptr))
+    if ((chosen != nullptr) && scopeNode.isValid() && (panel != nullptr) && _menuHolds(scopeEntries, *chosen))
     {
         panel->applyScopeMenu(*chosen, scopeNode);
     }
@@ -1293,7 +1491,7 @@ void LogViewerBase::_populateFilterMenu(QMenu* menu, const QModelIndex& index)
     if ((mHeader == nullptr) || (mFilter == nullptr) || (mLogModel == nullptr))
         return;
 
-    const int row{ index.isValid() ? index.row() : -1 };
+    const int row{ index.isValid() ? _filterRow(index.row()) : -1 };
     const QModelIndex source{ row >= 0 ? mFilter->mapToSource(mFilter->index(row, 0, QModelIndex())) : QModelIndex() };
     const areg::LogEntry* entry{ source.isValid() ? mLogModel->getLogData(source.row()) : nullptr };
 
@@ -1502,9 +1700,10 @@ QMenu* LogViewerBase::_addSubjectMenu( QMenu* menu, const LogViewerFilter::sIsol
     return subject;
 }
 
-void LogViewerBase::_populateSubjectMenus(QMenu* menu, int row, NaviLogScopeBase* panel, QModelIndex& node)
+QMenu* LogViewerBase::_populateSubjectMenus(QMenu* menu, int row, NaviLogScopeBase* panel, QModelIndex& node)
 {
     node = QModelIndex();
+    QMenu* result{ nullptr };
 
     LogViewerFilter::sIsolation base;
     QString process;
@@ -1542,6 +1741,7 @@ void LogViewerBase::_populateSubjectMenus(QMenu* menu, int row, NaviLogScopeBase
                 if (panel->populateScopeMenu(*scopeMenu, found))
                 {
                     node = found;
+                    result = scopeMenu;
                 }
             }
         }
@@ -1560,6 +1760,8 @@ void LogViewerBase::_populateSubjectMenus(QMenu* menu, int row, NaviLogScopeBase
             _updateChips();
             _updateCounters();
         });
+
+    return result;
 }
 
 void LogViewerBase::selectMatching(const LogViewerFilter::sIsolation& pick)
@@ -1569,7 +1771,7 @@ void LogViewerBase::selectMatching(const LogViewerFilter::sIsolation& pick)
         return;
 
     const int rows{ mFilter->rowCount() };
-    const int last{ mFilter->columnCount() - 1 };
+    const int last{ mFlat->columnCount() - 1 };
     if ((rows <= 0) || (last < 0))
         return;
 
@@ -1593,7 +1795,9 @@ void LogViewerBase::selectMatching(const LogViewerFilter::sIsolation& pick)
         }
         else if ((keep == false) && (first >= 0))
         {
-            marked.select(mFilter->index(first, 0, QModelIndex()), mFilter->index(row - 1, last, QModelIndex()));
+            // A run of log rows takes the child rows under them along.
+            const int end{ row < rows ? _tableRow(row) - 1 : mFlat->rowCount() - 1 };
+            marked.select(mFlat->index(_tableRow(first), 0), mFlat->index(end, last));
             first = -1;
         }
     }
@@ -1614,18 +1818,7 @@ void LogViewerBase::analyzeSelection(void)
     if ((mMainWindow == nullptr) || (mFilter == nullptr) || (mLogModel == nullptr))
         return;
 
-    const QList<int> rows{ _selectedRows() };
-    QList<int> sourceRows;
-    sourceRows.reserve(rows.size());
-    for (int row : rows)
-    {
-        const QModelIndex source{ mFilter->mapToSource(mFilter->index(row, 0, QModelIndex())) };
-        if (source.isValid())
-        {
-            sourceRows.append(source.row());
-        }
-    }
-
+    const QList<int> sourceRows{ _selectedSourceRows() };
     if (sourceRows.isEmpty())
         return;
 
@@ -1664,11 +1857,51 @@ QList<int> LogViewerBase::_selectedRows(void) const
     return result;
 }
 
-QString LogViewerBase::_rowsToText(const QList<int>& rows, bool fullLayout) const
+QList<int> LogViewerBase::_selectedSourceRows(void) const
+{
+    QList<int> result;
+    if (mFilter == nullptr)
+        return result;
+
+    const QList<int> rows{ _selectedRows() };
+    result.reserve(rows.size());
+    int previous{ -1 };
+    for (int row : rows)
+    {
+        // A child row stands for its log row, which is taken once.
+        const int shown{ _filterRow(row) };
+        const QModelIndex source{ (shown >= 0) && (shown != previous) ? mFilter->mapToSource(mFilter->index(shown, 0, QModelIndex())) : QModelIndex() };
+        previous = shown;
+        if (source.isValid())
+        {
+            result.append(source.row());
+        }
+    }
+
+    return result;
+}
+
+int LogViewerBase::_filterRow(int tableRow) const
+{
+    return ((mFlat != nullptr) && (tableRow >= 0) && (tableRow < mFlat->rowCount()) ? mFlat->toSourceRow(tableRow) : -1);
+}
+
+int LogViewerBase::_tableRow(int filterRow) const
+{
+    return (mFlat != nullptr ? mFlat->fromSourceRow(filterRow) : -1);
+}
+
+QModelIndex LogViewerBase::_tableIndex(const QModelIndex& filterIndex) const
+{
+    return (mFlat != nullptr ? mFlat->mapFromSource(filterIndex) : QModelIndex());
+}
+
+QString LogViewerBase::rowsText(const QList<int>& rows, bool fullLayout, bool childRows /*= true*/) const
 {
     if ((mLogModel == nullptr) || rows.isEmpty())
         return QString();
 
+    childRows = childRows && childRowsShown();
     QStringList lines;
     lines.reserve(rows.size());
 
@@ -1678,66 +1911,135 @@ QString LogViewerBase::_rowsToText(const QList<int>& rows, bool fullLayout) cons
         if (entry == nullptr)
             continue;
 
-        const QString message{ QString::fromUtf8(entry->logMessage) };
-        if (fullLayout == false)
+        lines.append(fullLayout ? _rowLayout(*entry) : QString::fromUtf8(entry->logMessage));
+        const QModelIndex parent{ mLogModel->index(row, 0) };
+        const int children{ childRows ? mLogModel->rowCount(parent) : 0 };
+        for (int child = 0; child < children; ++child)
         {
-            lines.append(message);
-            continue;
-        }
-
-        // The layout the target writes into its own log file, see areg.init, with the two
-        // fields the framework's own lines drop: the scope name on a message row, and the
-        // elapsed time on an exit row.
-        //   message  %d: [ %a.%x.%t.%z.%p >>> ] %m
-        //   enter    %d: [ %a.%x.%t.%z: Enter -->]
-        //   exit     %d: [ %a.%x.%t.%z: Exit <-- ] (elapsed)
-        const bool enters{ entry->logMsgType == areg::LogMessageType::ScopeEnter };
-        const bool leaves{ entry->logMsgType == areg::LogMessageType::ScopeExit  };
-
-        QString scope{ mLogModel->getScopeName(entry->logCookie, entry->logScopeId) };
-        if (scope.isEmpty())
-        {
-            // An enter or exit row carries the scope name as its message, so it names itself
-            // even when the target never announced its scopes.
-            scope = (enters || leaves) ? message : QString("scope %1").arg(entry->logScopeId);
-        }
-
-        const QString stamp{ QString::fromStdString(areg::DateTime(entry->logTimestamp).format_time().data()) };
-        const QString head { QString("%1: [ %2.%3.%4.%5")
-                                .arg(stamp)
-                                .arg(static_cast<quint64>(entry->logCookie))
-                                .arg(QString::fromUtf8(entry->logModule))
-                                .arg(static_cast<quint64>(entry->logThreadId))
-                                .arg(scope) };
-
-        if (enters)
-        {
-            lines.append(head + ": Enter -->]");
-        }
-        else if (leaves)
-        {
-            lines.append(head + QString(": Exit <-- ] (%1 ms)")
-                                    .arg(static_cast<double>(entry->logDuration) / 1000.0, 0, 'f', 3));
-        }
-        else
-        {
-            const QString prio{ QString::fromStdString(areg::priority_to_string(entry->logMessagePrio).data()) };
-            QString tail{ message };
-            if (areg::is_log_message_cut(*entry))
-            {
-                tail += QString(" [message cut, %1 characters original]").arg(entry->logMessageLen);
-            }
-
-            lines.append(head + "." + prio + " >>> ] " + tail);
+            lines.append(QStringLiteral("    ") + LogViewerBase::childRowText(mLogModel->index(child, 0, parent)));
         }
     }
 
     return lines.join(QChar('\n'));
 }
 
+QString LogViewerBase::selectionText(bool fullLayout) const
+{
+    if ((mFlat == nullptr) || (mLogModel == nullptr))
+        return QString();
+
+    QStringList lines;
+    for (int row : _selectedRows())
+    {
+        const QModelIndex source{ LoggingModelBase::toLogModelIndex(mFlat->index(row, 0)) };
+        if (LoggingModelBase::isChildRow(source))
+        {
+            lines.append(QStringLiteral("    ") + LogViewerBase::childRowText(source));
+        }
+        else if (source.isValid())
+        {
+            lines.append(rowsText(QList<int>{ source.row() }, fullLayout, false));
+        }
+    }
+
+    return lines.join(QChar('\n'));
+}
+
+QString LogViewerBase::childRowText(const QModelIndex& index)
+{
+    const QModelIndex source{ LoggingModelBase::toLogModelIndex(index) };
+    const LoggingModelBase* model{ qobject_cast<const LoggingModelBase*>(source.model()) };
+    if ((model == nullptr) || (LoggingModelBase::isChildRow(source) == false))
+        return QString();
+
+    QStringList parts;
+    for (const LoggingModelBase::eColumn column : { LoggingModelBase::eColumn::LogColumnPriority
+                                                  , LoggingModelBase::eColumn::LogColumnTimestamp
+                                                  , LoggingModelBase::eColumn::LogColumnMessage })
+    {
+        const int at{ model->fromColumnToIndex(column) };
+        const QString text{ at >= 0 ? source.sibling(source.row(), at).data(Qt::ItemDataRole::DisplayRole).toString() : QString() };
+        if (text.isEmpty() == false)
+        {
+            parts.append(text);
+        }
+    }
+
+    return parts.join(QStringLiteral("  "));
+}
+
+void LogViewerBase::setChildRowsShown(bool show)
+{
+    if ((mFlat == nullptr) || (mFlat->childRowsShown() == show) || (mLogTable == nullptr))
+        return;
+
+    const QModelIndex current{ mLogTable->currentIndex() };
+    const int row{ current.isValid() ? _filterRow(current.row()) : -1 };
+    const int column{ current.isValid() ? current.column() : 0 };
+    mFlat->setChildRowsShown(show);
+    if (row >= 0)
+    {
+        const QModelIndex target{ _tableIndex(mFilter->index(row, column)) };
+        mLogTable->selectionModel()->setCurrentIndex(target, QItemSelectionModel::SelectCurrent | QItemSelectionModel::Rows);
+        mLogTable->scrollTo(target, QAbstractItemView::ScrollHint::PositionAtCenter);
+    }
+
+    _measureShownRows();
+}
+
+bool LogViewerBase::childRowsShown(void) const
+{
+    return (mFlat != nullptr) && mFlat->childRowsShown();
+}
+
+QString LogViewerBase::_rowLayout(const areg::LogEntry& entry) const
+{
+    const QString message{ QString::fromUtf8(entry.logMessage) };
+
+    // The layout the target writes into its own log file, see areg.init, with the two
+    // fields the framework's own lines drop: the scope name on a message row, and the
+    // elapsed time on an exit row.
+    //   message  %d: [ %a.%x.%t.%z.%p >>> ] %m
+    //   enter    %d: [ %a.%x.%t.%z: Enter -->]
+    //   exit     %d: [ %a.%x.%t.%z: Exit <-- ] (elapsed)
+    const bool enters{ entry.logMsgType == areg::LogMessageType::ScopeEnter };
+    const bool leaves{ entry.logMsgType == areg::LogMessageType::ScopeExit  };
+
+    QString scope{ mLogModel->getScopeName(entry.logCookie, entry.logScopeId) };
+    if (scope.isEmpty())
+    {
+        // An enter or exit row carries the scope name as its message, so it names itself
+        // even when the target never announced its scopes.
+        scope = (enters || leaves) ? message : QString("scope %1").arg(entry.logScopeId);
+    }
+
+    const QString stamp{ QString::fromStdString(areg::DateTime(entry.logTimestamp).format_time().data()) };
+    const QString head { QString("%1: [ %2.%3.%4.%5")
+                            .arg(stamp)
+                            .arg(static_cast<quint64>(entry.logCookie))
+                            .arg(QString::fromUtf8(entry.logModule))
+                            .arg(static_cast<quint64>(entry.logThreadId))
+                            .arg(scope) };
+
+    if (enters)
+        return head + ": Enter -->]";
+
+    if (leaves)
+        return head + QString(": Exit <-- ] (%1 ms)").arg(static_cast<double>(entry.logDuration) / 1000.0, 0, 'f', 3);
+
+    const QString prio{ QString::fromStdString(areg::priority_to_string(entry.logMessagePrio).data()) };
+    QString tail{ message };
+    if (areg::is_log_message_cut(entry))
+    {
+        tail += QString(" [message cut, %1 characters original]").arg(entry.logMessageLen);
+    }
+
+    return head + "." + prio + " >>> ] " + tail;
+}
+
 void LogViewerBase::onCopyMessage(void)
 {
-    const QString text{ _rowsToText(_selectedRows(), false) };
+    const QString text{ selectionText(false) };
     if (text.isEmpty() == false)
     {
         QGuiApplication::clipboard()->setText(text);
@@ -1746,7 +2048,7 @@ void LogViewerBase::onCopyMessage(void)
 
 void LogViewerBase::onCopyRow(void)
 {
-    const QString text{ _rowsToText(_selectedRows(), true) };
+    const QString text{ selectionText(true) };
     if (text.isEmpty() == false)
     {
         QGuiApplication::clipboard()->setText(text);
@@ -1755,7 +2057,8 @@ void LogViewerBase::onCopyRow(void)
 
 void LogViewerBase::onMouseButtonClicked(const QModelIndex& index)
 {
-    if (index.row() != static_cast<int>(mFoundPos.rowFound))
+    int child{ -1 };
+    if ((LogTextHighlight::searchRowOf(index, child) != static_cast<int>(mFoundPos.rowFound)) || (child != mFoundPos.childFound))
     {
         mSearch.resetSearch();
     }
@@ -1763,16 +2066,18 @@ void LogViewerBase::onMouseButtonClicked(const QModelIndex& index)
 
 void LogViewerBase::onMouseDoubleClicked(const QModelIndex& index)
 {
-    if (index.row() != static_cast<int>(mFoundPos.rowFound))
+    const int shown{ _filterRow(index.row()) };
+    int child{ -1 };
+    if ((LogTextHighlight::searchRowOf(index, child) != static_cast<int>(mFoundPos.rowFound)) || (child != mFoundPos.childFound))
     {
         mSearch.resetSearch();
     }
     
-    if (mMainWindow != nullptr)
+    if ((mMainWindow != nullptr) && (shown >= 0))
     {
         ScopeOutputViewer & viewScope = mMainWindow->getOutputScopeLogs();
         viewScope.bindWindow(*this);
-        viewScope.setupFilter(mLogModel, index);
+        viewScope.setupFilter(mLogModel, mFilter->index(shown, index.column()));
     }
 
     // The Analyzer decides which rows belong to the call; the table only has to redraw,
@@ -1855,7 +2160,7 @@ void LogViewerBase::onCurrentRowChanged(const QModelIndex &current, const QModel
 inline void LogViewerBase::_clearResources()
 {
     // The columns are read off the table, so this runs while the table is still alive.
-    _saveLayout();
+    saveLayout();
 
     if (mFilter != nullptr)
     {
@@ -1875,6 +2180,9 @@ inline void LogViewerBase::_clearResources()
     mEmptyState = nullptr;
     mHitMap = nullptr;
 
+    delete mFlat;
+    mFlat = nullptr;
+
     delete mFilter;
     mFilter = nullptr;
 
@@ -1888,7 +2196,6 @@ void LogViewerBase::_updateHighlightColumn()
         return;
 
     mHighlightColumn = mHeader->getColumnIndex(LoggingModelBase::eColumn::LogColumnMessage);
-    mLogTable->setRowLinesColumn(mHighlightColumn);
 
     if (mHighlight != nullptr)
     {
@@ -1928,7 +2235,7 @@ void LogViewerBase::applyColumns(const QList<LoggingModelBase::eColumn>& columns
 
     mLogTable->setModel(nullptr);
     mLogModel->setActiveColumns(wanted);
-    mLogTable->setModel(mFilter);
+    mLogTable->setModel(mFlat);
     _bindSelection();
 
     for (int i = 0; i < wanted.size(); ++i)
@@ -2000,10 +2307,8 @@ void LogViewerBase::measureShownRows(QTableView* table, int column, int least, i
 {
     const QAbstractItemModel* model{ table != nullptr ? table->model() : nullptr };
     const int rows{ model != nullptr ? model->rowCount(QModelIndex()) : 0 };
-    const LogTableView* logTable{ qobject_cast<const LogTableView*>(table) };
-    const bool lines{ (logTable != nullptr) && logTable->hasRowLines() };
     wrap = wrap && (column >= 0);
-    if ((rows <= 0) || ((wrap == false) && (lines == false)))
+    if ((rows <= 0) || (wrap == false))
         return;
 
     const int width{ table->columnWidth(column) - 6 };
@@ -2017,14 +2322,8 @@ void LogViewerBase::measureShownRows(QTableView* table, int column, int least, i
     // longer reaches the viewport, and the rows below keep the height they have.
     for (int used = 0; (row < rows) && (used < space); ++row)
     {
-        int height{ least };
-        if (wrap)
-        {
-            const QString text{ model->index(row, column).data(Qt::ItemDataRole::DisplayRole).toString() };
-            height = qMax(least, LogTextHighlight::wrappedHeight(text, metrics, width, maxLines));
-        }
-
-        height += (lines ? logTable->rowLinesHeight(row) : 0);
+        const QString text{ model->index(row, column).data(Qt::ItemDataRole::DisplayRole).toString() };
+        const int height{ qMax(least, LogTextHighlight::wrappedHeight(text, metrics, width, maxLines)) };
         if (table->rowHeight(row) != height)
         {
             table->setRowHeight(row, height);
@@ -2036,7 +2335,7 @@ void LogViewerBase::measureShownRows(QTableView* table, int column, int least, i
 
 void LogViewerBase::_measureShownRows()
 {
-    if (mMeasuring || (mLogTable == nullptr) || (mHeader == nullptr) || ((mWordWrap == false) && (mLogTable->hasRowLines() == false)))
+    if (mMeasuring || (mLogTable == nullptr) || (mHeader == nullptr) || (mWordWrap == false))
         return;
 
     mMeasuring = true;
@@ -2046,34 +2345,6 @@ void LogViewerBase::_measureShownRows()
                                    , LusanApplication::getOptions().getLogWrapLines()
                                    , mWordWrap);
     mMeasuring = false;
-}
-
-void LogViewerBase::addRowLines(IELogRowLines* lines)
-{
-    if ((mLogTable != nullptr) && (lines != nullptr))
-    {
-        mLogTable->addRowLines(lines);
-        refreshRowLines();
-    }
-}
-
-void LogViewerBase::removeRowLines(IELogRowLines* lines)
-{
-    if ((mLogTable != nullptr) && (lines != nullptr))
-    {
-        mLogTable->removeRowLines(lines);
-        _resetRowHeights();
-        refreshRowLines();
-    }
-}
-
-void LogViewerBase::refreshRowLines()
-{
-    if (mLogTable != nullptr)
-    {
-        _measureShownRows();
-        mLogTable->viewport()->update();
-    }
 }
 
 void LogViewerBase::setWordWrap(bool wrap)
@@ -2258,7 +2529,6 @@ void LogViewerBase::_populateColumnsMenu(QMenu* menu, int curRow)
 {
     // Get current active columns from the model
     const QList<LoggingModelBase::eColumn>& activeCols = mLogModel->getActiveColumns();
-    const QStringList& headers{ LoggingModelBase::getHeaderList() };
 
     QAction* actResetFilters = menu->addAction(tr("Reset Filters"));
     actResetFilters->setCheckable(false);
@@ -2269,17 +2539,16 @@ void LogViewerBase::_populateColumnsMenu(QMenu* menu, int curRow)
         });
 
     // Add actions for each available column
-    for (int i = 0; i < static_cast<int>(LoggingModelBase::eColumn::LogColumnCount); ++i)
+    for (const LoggingModelBase::eColumn col : LoggingModelBase::allColumns())
     {
-        LoggingModelBase::eColumn col = static_cast<LoggingModelBase::eColumn>(i);
         if (LoggingModelBase::isPinnedColumn(col))
             continue; // the table places these itself, so they are not offered.
 
         bool isVisible = activeCols.contains(col);
-        QAction* action = menu->addAction(headers[i]);
+        QAction* action = menu->addAction(LoggingModelBase::getColumnName(col));
         action->setCheckable(true);
         action->setChecked(isVisible);
-        action->setData(i); // Store index for later
+        action->setData(static_cast<int>(col));
 
         // The menu and the column panel take the same road, so a column shown from either
         // one lands in the same place and keeps the widths of the columns around it.
@@ -2313,6 +2582,7 @@ inline void LogViewerBase::_resetSearchResult()
 {
     mFoundPos = LogSearchModel::sFoundPos{};
     mFoundRow = LogSearchModel::InvalidPos;
+    mFoundChild = -1;
     mHits.clear();
     mHiddenHits = 0;
     mSearch.resetSearch();
@@ -2340,7 +2610,7 @@ inline bool LogViewerBase::_selectSourceLog(const QModelIndex& source)
     Q_ASSERT(source.isValid());
     if (mFilter != nullptr)
     {
-        QModelIndex target = mFilter->mapFromSource(source);
+        QModelIndex target = _tableIndex(mFilter->mapFromSource(source));
         if (target.isValid())
         {
             _selectTargetLog(target);

@@ -28,6 +28,7 @@
 
 #include "lusan/model/log/OfflineLogsModel.hpp"
 #include "lusan/model/log/LiveLogsModel.hpp"
+#include "lusan/model/log/LogFlatRowsModel.hpp"
 #include "lusan/model/log/LogViewerFilter.hpp"
 
 #include <QFileInfo>
@@ -95,7 +96,7 @@ void OfflineLogViewer::onWindowClosing(bool isActive)
 
     LogViewerBase::onWindowClosing(isActive);
     setupSignals(false);
-    if (isActive)
+    if (mMainWindow->getNaviOfflineScopes().getLoggingModel() == mLogModel)
     {
         mMainWindow->getNaviOfflineScopes().setLoggingModel(nullptr);
     }
@@ -233,6 +234,7 @@ void OfflineLogViewer::cleanResources()
     Q_ASSERT(mLogModel != nullptr);
     Q_ASSERT(mFilter != nullptr);
 
+    saveLayout();
     setupSignals(false);
     disconnect(mFilter, nullptr, this, nullptr);
     disconnect(mLogModel, nullptr, this, nullptr);
@@ -255,6 +257,9 @@ void OfflineLogViewer::cleanResources()
     mSessionBar = nullptr;
     mEmptyState = nullptr;
     mHighlightColumn = -1;
+
+    delete mFlat;
+    mFlat = nullptr;
 
     delete mFilter;
     mFilter = nullptr;

@@ -21,14 +21,16 @@
 
 #include "lusan/common/NELogPalette.hpp"
 #include "lusan/common/NELusanCommon.hpp"
+#include "lusan/model/log/IELogColumn.hpp"
+#include "lusan/model/log/LogFlatRowsModel.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
 #include "lusan/model/log/LogViewerFilter.hpp"
-#include "lusan/view/log/LogTableView.hpp"
 
 #include "areg/logging/LoggingDefs.hpp"
 
 #include <QApplication>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPalette>
 #include <QFontMetrics>
 #include <QTextLayout>
@@ -80,18 +82,7 @@ void LogTextHighlight::initStyleOption(QStyleOptionViewItem* option, const QMode
 
 void LogTextHighlight::paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const
 {
-    // The lines under a row belong to the table, so the cell keeps to the part above them.
-    const LogTableView* table{ qobject_cast<const LogTableView*>(option.widget) };
-    const int lines{ (table != nullptr) && table->hasRowLines() ? table->shownLinesHeight(index.row()) : 0 };
-    if (lines <= 0)
-    {
-        _paintCell(painter, option, index);
-        return;
-    }
-
-    QStyleOptionViewItem upper{ option };
-    upper.rect.setHeight(option.rect.height() - lines);
-    _paintCell(painter, upper, index);
+    _paintCell(painter, option, index);
 }
 
 void LogTextHighlight::_paintCell(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const
@@ -99,12 +90,20 @@ void LogTextHighlight::_paintCell(QPainter* painter, const QStyleOptionViewItem&
     _paintAnalyzed(painter, option, index);
     _paintRevealed(painter, option, index);
     _paintPriorityRail(painter, option, index);
-    _paintScopeMark(painter, option, index);
+    if (_paintMarkerFlag(painter, option, index) == false)
+    {
+        _paintScopeMark(painter, option, index);
+    }
+
     _paintDayChange(painter, option, index);
+    if (_paintColumnCell(painter, option, index))
+        return;
 
     const QStyleOptionViewItem& cell{ option };
     const int foundColumn = static_cast<int>(mFoundPos.colFound);
-    if ((static_cast<int>(mFoundPos.rowFound) != index.row()) ||
+    int child{ -1 };
+    const int row{ LogTextHighlight::searchRowOf(index, child) };
+    if ((static_cast<int>(mFoundPos.rowFound) != row) || (mFoundPos.childFound != child) ||
         ((foundColumn >= 0) && (foundColumn != index.column())) ||
         (mFoundPos.posStart < 0) || (mFoundPos.posEnd <= mFoundPos.posStart))
     {
@@ -150,6 +149,60 @@ void LogTextHighlight::_paintCell(QPainter* painter, const QStyleOptionViewItem&
                                : cell.rect.top() + ((cell.rect.height() - used) / 2.0) + 1.0 };
     layout.draw(painter, QPointF(cell.rect.left() + 2, top));
     painter->restore();
+}
+
+int LogTextHighlight::searchRowOf(const QModelIndex& index, int& child)
+{
+    child = -1;
+    const LogFlatRowsModel* flat{ qobject_cast<const LogFlatRowsModel*>(index.model()) };
+    if (flat == nullptr)
+        return index.row();
+
+    if (flat->isChildRow(index.row()))
+    {
+        child = flat->mapToSource(flat->index(index.row(), 0)).row();
+    }
+
+    return flat->toSourceRow(index.row());
+}
+
+int LogTextHighlight::filterRowOf(const QModelIndex& index)
+{
+    const LogFlatRowsModel* flat{ qobject_cast<const LogFlatRowsModel*>(index.model()) };
+    if (flat == nullptr)
+        return index.row();
+
+    return (flat->isChildRow(index.row()) ? -1 : flat->toSourceRow(index.row()));
+}
+
+bool LogTextHighlight::_paintColumnCell(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const
+{
+    if (LoggingModelBase::extensionColumnCount() == 0)
+        return false;
+
+    const QModelIndex source{ LoggingModelBase::toLogModelIndex(index) };
+    if (LoggingModelBase::isChildRow(source))
+        return false;
+
+    const LoggingModelBase* model{ qobject_cast<const LoggingModelBase*>(source.model()) };
+    const IELogColumn* column{ model != nullptr ? LoggingModelBase::getExtensionColumn(model->fromIndexToColumn(source.column())) : nullptr };
+    if ((column == nullptr) || (column->paintsCells() == false))
+        return false;
+
+    // The table draws the ground and the selection, the column draws what stands on it.
+    QStyleOptionViewItem ground{ option };
+    initStyleOption(&ground, index);
+    ground.text.clear();
+    ground.icon = QIcon();
+    ground.features &= ~(QStyleOptionViewItem::ViewItemFeature::HasDisplay | QStyleOptionViewItem::ViewItemFeature::HasDecoration);
+    const QStyle* style{ ground.widget != nullptr ? ground.widget->style() : QApplication::style() };
+    style->drawControl(QStyle::ControlElement::CE_ItemViewItem, &ground, painter, ground.widget);
+
+    painter->save();
+    painter->setClipRect(option.rect, Qt::ClipOperation::IntersectClip);
+    column->paintCell(*painter, ground, *model, source.row(), model->getRowId(source.row()));
+    painter->restore();
+    return true;
 }
 
 void LogTextHighlight::_paintRevealed(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const
@@ -235,6 +288,40 @@ void LogTextHighlight::_paintScopeMark(QPainter* painter, const QStyleOptionView
     painter->save();
     (enters ? mMarkEnter : mMarkExit).paint(painter, box);
     painter->restore();
+}
+
+bool LogTextHighlight::_paintMarkerFlag(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const
+{
+    if (index.column() != 0)
+        return false;
+
+    const QVariant level{ index.data(LoggingModelBase::MarkerRole) };
+    if (level.isValid() == false)
+        return false;
+
+    const int side{ qMin(LogTextHighlight::MarkSide, option.rect.height() - 2) };
+    if (side <= 0)
+        return false;
+
+    const QRectF box( option.rect.left() + LogTextHighlight::MarkLeft
+                    , option.rect.top() + ((option.rect.height() - side) / 2)
+                    , side
+                    , side);
+    const QColor color{ NELogPalette::markerColor(static_cast<areg::LogPriority>(level.toInt())) };
+
+    // A pole on the left and a pennant that takes the upper part of the box.
+    QPainterPath pennant;
+    pennant.moveTo(box.left() + 1.5, box.top());
+    pennant.lineTo(box.right(), box.top() + side * 0.3);
+    pennant.lineTo(box.left() + 1.5, box.top() + side * 0.6);
+    pennant.closeSubpath();
+
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing, true);
+    painter->fillRect(QRectF(box.left(), box.top(), 1.5, side), color);
+    painter->fillPath(pennant, color);
+    painter->restore();
+    return true;
 }
 
 void LogTextHighlight::_paintPriorityRail(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const

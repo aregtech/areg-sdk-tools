@@ -19,6 +19,8 @@
  *                    pick is the first thing done after an archive is opened.
  *                 2. "Refresh and reset filters" shows every log and every scope again.
  *                 3. "Close log file" closes the archive in the window as well.
+ *                 4. The menu of a log row offers the entries of the scope panel for its scope.
+ *                    A priority picked there applies; a column picked there leaves the priorities alone.
  *
  *  Usage: lusan_offline_scopes_tests
  *
@@ -31,6 +33,7 @@
 #include "lusan/view/common/NaviOfflineLogsScopes.hpp"
 #include "lusan/view/log/OfflineLogViewer.hpp"
 
+#include "tests/common/MenuTestEnv.hpp"
 #include "tests/common/UiTestEnv.hpp"
 
 #include "areg/base/DateTime.hpp"
@@ -39,8 +42,13 @@
 #include "aregextend/db/LogSqliteDatabase.hpp"
 
 #include <QApplication>
+#include <QDateTime>
+#include <QFile>
+#include <QMenu>
 #include <QStandardPaths>
+#include <QTableView>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QToolButton>
 #include <QTreeView>
 
@@ -185,6 +193,20 @@ namespace
             return result;
         }
 
+        //!< The first row of the table that belongs to a scope, or -1.
+        int scopeRow(void) const
+        {
+            const QAbstractItemModel* shown{ view->getLoggingTable()->model() };
+            for (int i = 0; (shown != nullptr) && (i < shown->rowCount()); ++i)
+            {
+                const areg::LogEntry* entry{ logs->getLogData(static_cast<uint32_t>(LoggingModelBase::toLogModelIndex(shown->index(i, 0)).row())) };
+                if ((entry != nullptr) && (entry->logScopeId != 0u))
+                    return i;
+            }
+
+            return -1;
+        }
+
         QToolButton* tool(const QString& name) const
         {
             for (QToolButton* button : navi.findChildren<QToolButton*>())
@@ -278,6 +300,49 @@ int main(int argc, char* argv[])
         }
     });
 
+    run("the menu of a log row", [](Archive& archive)
+    {
+        const int row{ archive.scopeRow() };
+        check(row >= 0, QStringLiteral("a row of a scope is shown"));
+        if (row < 0)
+            return;
+
+        bool priority{ false };
+        const std::function<void(const QMenu&)> look = [&priority, &look](const QMenu& menu) {
+                for (const QAction* action : menu.actions())
+                {
+                    priority = priority || action->text().startsWith(QStringLiteral("&Priority"));
+                    if (action->menu() != nullptr)
+                        look(*action->menu());
+                }
+            };
+
+        const QList<LoggingModelBase::eColumn> before{ archive.logs->getActiveColumns() };
+        const QString title{ LoggingModelBase::getHeaderList()[static_cast<int>(LoggingModelBase::eColumn::LogColumnTimestamp)] };
+        const bool picked{ LusanTest::chooseInRowMenu(*archive.view->getLoggingTable(), row
+                                          , [&title](const QAction& action) { return (action.text() == title) && LusanTest::inMenu(action, QStringLiteral("Columns")); }
+                                          , look) };
+
+        check(priority, QStringLiteral("the row menu offers the priority of the scope of the row"));
+        check(picked, QStringLiteral("the time column is picked in the row menu"));
+        check(archive.logs->getActiveColumns() != before, QStringLiteral("the picked column is shown or hidden"));
+        archive.expect(8, QStringLiteral("every log is still shown"));
+    });
+
+    run("a priority picked in the menu of a log row", [](Archive& archive)
+    {
+        const int row{ archive.scopeRow() };
+        check(row >= 0, QStringLiteral("a row of a scope is shown"));
+        if (row < 0)
+            return;
+
+        const bool picked{ LusanTest::chooseInRowMenu(*archive.view->getLoggingTable(), row
+                                          , [](const QAction& action) { return (action.text() == QStringLiteral("&Error")) && LusanTest::inMenu(action, QStringLiteral("&Priority")); }) };
+
+        check(picked, QStringLiteral("the error priority is picked in the row menu"));
+        archive.expect(5, QStringLiteral("the scope of the row is limited to errors"));
+    });
+
     run("close log file", [](Archive& archive)
     {
         QToolButton* close{ archive.tool(QStringLiteral("Close log file")) };
@@ -291,6 +356,52 @@ int main(int argc, char* argv[])
             check(close->isEnabled() == false, QStringLiteral("there is nothing left to close"));
         }
     });
+
+    std::printf("--- a log window closed while another window is active\n");
+    {
+        QWidget other;
+        {
+            Archive archive(window, path);
+            check(archive.isReady() && (archive.navi.getLoggingModel() == archive.logs), QStringLiteral("the panel shows the logs of the window"));
+            other.show();
+            other.activateWindow();
+            LusanTest::waitFor([&]() { return window.isActiveWindow() == false; }, NeverMs);
+            check(window.isActiveWindow() == false, QStringLiteral("another window is active"));
+        }
+
+        check(window.getNaviOfflineScopes().getLoggingModel() == nullptr, QStringLiteral("the panel lets go of the logs of a closed window"));
+        other.hide();
+        window.activateWindow();
+        Archive again(window, path);
+        check(again.isReady() && (again.navi.getLoggingModel() == again.logs), QStringLiteral("the next window gives the panel its logs"));
+    }
+
+    std::printf("--- a log file that changes while it is open asks nothing\n");
+    {
+        Archive archive(window, path);
+        check(archive.isReady(), QStringLiteral("the archive is open"));
+        QFile file(path);
+        const bool touched{ file.open(QIODevice::ReadWrite) && file.setFileTime(QDateTime::currentDateTime().addSecs(120), QFileDevice::FileModificationTime) };
+        file.close();
+        check(touched, QStringLiteral("the time of the file changes"));
+
+        bool asked{ false };
+        QTimer watch;
+        QObject::connect(&watch, &QTimer::timeout, &watch, [&asked]()
+            {
+                QWidget* modal{ QApplication::activeModalWidget() };
+                if (modal != nullptr)
+                {
+                    asked = true;
+                    modal->close();
+                }
+            });
+        watch.start(20);
+        emit qGuiApp->applicationStateChanged(Qt::ApplicationState::ApplicationActive);
+        LusanTest::waitFor([&asked]() { return asked; }, 1500);
+        watch.stop();
+        check(asked == false, QStringLiteral("no reload question for a log file"));
+    }
 
     std::printf("Done: %d checks, %d failures\n", gChecks, gFailures);
     return (gFailures == 0) ? 0 : 1;

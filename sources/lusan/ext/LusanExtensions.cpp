@@ -19,6 +19,7 @@
 
 #include "lusan/ext/LusanExtensions.hpp"
 #include "lusan/ext/IELusanExtension.hpp"
+#include "lusan/model/log/LoggingModelBase.hpp"
 
 #include <QSettings>
 
@@ -132,12 +133,24 @@ void LusanExtensions::initialize(LusanApplication& app)
             {
                 _entries()[index].state = taken ? eState::Active : eState::Failed;
             }
+
+            if (taken)
+            {
+                for (IELogColumn* column : extension->logColumns())
+                {
+                    if (column != nullptr)
+                    {
+                        LoggingModelBase::addExtensionColumn(*column);
+                    }
+                }
+            }
         }
     }
 }
 
 void LusanExtensions::shutdown()
 {
+    LoggingModelBase::clearExtensionColumns();
     for (int i = static_cast<int>(_entries().size()) - 1; i >= 0; --i)
     {
         if (i >= static_cast<int>(_entries().size()))
@@ -171,12 +184,44 @@ void LusanExtensions::attachLogViewer(LogViewerBase& viewer, MdiMainWindow& main
     _forEachActive([&](IELusanExtension& extension) { extension.attachLogViewer(viewer, mainWindow); });
 }
 
+void LusanExtensions::populateLogRowMenu(QMenu& menu, const NELusanExt::sLogRow& row)
+{
+    _forEachActive([&](IELusanExtension& extension) { extension.populateLogRowMenu(menu, row); });
+}
+
 QList<NELusanExt::sOptionPage> LusanExtensions::optionPages(QDialog& dialog)
 {
     QList<NELusanExt::sOptionPage> result;
     _forEachActive([&](IELusanExtension& extension) {
         const QList<NELusanExt::sOptionPage> pages{ extension.optionPages(dialog) };
         for (const NELusanExt::sOptionPage& entry : pages)
+        {
+            if (entry.page != nullptr)
+            {
+                result.append(entry);
+            }
+        }
+    });
+
+    return result;
+}
+
+bool LusanExtensions::showsLogMarkers()
+{
+    bool result{ false };
+    _forEachActive([&](IELusanExtension& extension) {
+        result = result || extension.showsLogMarkers();
+    });
+
+    return result;
+}
+
+QList<NELusanExt::sOutputPage> LusanExtensions::outputPages(OutputDock& dock, MdiMainWindow& mainWindow)
+{
+    QList<NELusanExt::sOutputPage> result;
+    _forEachActive([&](IELusanExtension& extension) {
+        const QList<NELusanExt::sOutputPage> pages{ extension.outputPages(dock, mainWindow) };
+        for (const NELusanExt::sOutputPage& entry : pages)
         {
             if (entry.page != nullptr)
             {

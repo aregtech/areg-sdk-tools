@@ -14,32 +14,8 @@
 #   ctest --test-dir build -j 8             everything, before a merge
 # ---------------------------------------------------------------------------
 
-# The tests that drive real widgets run on the offscreen platform. windeployqt installs the
-# plugins the application itself needs and the offscreen one is not among them, so without this
-# copy those tests abort before main behind a modal dialog that names no test. The copy belongs
-# here rather than beside the application, because it is a prerequisite of these tests and has to
-# travel with them into any project that builds them.
-#
-# Copied while configuring rather than after a build: windeployqt resets the plugin directory
-# whenever it runs, and a step tied to the application target does not run when only the test
-# targets are rebuilt.
-if (WIN32)
-    if (CMAKE_BUILD_TYPE STREQUAL "Debug")
-        set(LUSAN_OFFSCREEN_PLUGIN "qoffscreend.dll")
-    else()
-        set(LUSAN_OFFSCREEN_PLUGIN "qoffscreen.dll")
-    endif()
-
-    set(LUSAN_QT_PLUGIN_SOURCE "${_qt_bin_dir}/../plugins/platforms/${LUSAN_OFFSCREEN_PLUGIN}")
-    if (EXISTS "${LUSAN_QT_PLUGIN_SOURCE}")
-        file(COPY "${LUSAN_QT_PLUGIN_SOURCE}"
-             DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/platforms")
-        message(STATUS "LUSAN: >>> ${LUSAN_OFFSCREEN_PLUGIN} placed beside the executable for the widget tests")
-    else()
-        message(WARNING "LUSAN: ${LUSAN_QT_PLUGIN_SOURCE} was not found. The widget tests abort "
-                        "before main until it is placed beside the executable.")
-    endif()
-endif()
+# The tests that drive real widgets run on the offscreen platform.
+lusan_place_offscreen_plugin()
 
 enable_testing()
 
@@ -166,8 +142,17 @@ lusan_add_test(design_pages TARGET lusan_design_pages LABEL ui SOURCE common/Des
 lusan_add_test(log_ui_tests TARGET lusan_log_ui_tests LABEL ui SOURCE log/LogUiTests.cpp
                ARGS ${CMAKE_CURRENT_BINARY_DIR}/log-shots)
 
-# The lines an extension draws under a log row: row height, painting, mouse and tooltip.
-lusan_add_test(log_row_lines_tests TARGET lusan_log_row_lines_tests LABEL ui SOURCE log/LogRowLinesTests.cpp)
+# The columns an extension adds to the log tables: ids, names, place, cells, painting and mouse.
+lusan_add_test(log_column_tests TARGET lusan_log_column_tests LABEL ui SOURCE log/LogColumnTests.cpp)
+
+# The rows an extension places under a log row: the log model, the filters and the flat list of the table.
+lusan_add_test(log_child_rows_tests TARGET lusan_log_child_rows_tests LABEL ui SOURCE log/LogChildRowsTests.cpp)
+
+# The live log window while it does not follow the newest logs: rows kept, new logs counted, rows read from the log file.
+lusan_add_test(live_window_tests TARGET lusan_live_window_tests LABEL ui SOURCE log/LiveWindowTests.cpp)
+
+# The markers a log file carries: the flag of a marked row and the markers in the tooltip.
+lusan_add_test(log_marker_tests TARGET lusan_log_marker_tests LABEL ui SOURCE log/LogMarkerTests.cpp)
 
 # The values the log column filters offer, and the time a filter change takes.
 lusan_add_test(log_filter_tests TARGET lusan_log_filter_tests LABEL ui SOURCE log/LogFilterTests.cpp)

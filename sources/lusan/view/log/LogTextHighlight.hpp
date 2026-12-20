@@ -95,6 +95,20 @@ public:
      **/
     static int wrappedHeight(const QString& text, const QFontMetrics& metrics, int width, int maxLines);
 
+    /**
+     * \brief   Returns the row of the filter a table cell shows, the row the search counts in.
+     *          A child row of a log row answers -1.
+     **/
+    static int filterRowOf(const QModelIndex& index);
+
+    /**
+     * \brief   Returns the place of a table cell in the filter, the place the search counts in.
+     * \param   index   The cell of the table.
+     * \param   child   On output, the child row of the cell under its log row, or -1 on a log row.
+     * \return  The row of the filter of the log row, the log row of a child row included.
+     **/
+    static int searchRowOf(const QModelIndex& index, int& child);
+
 //////////////////////////////////////////////////////////////////////////
 // Overrides
 //////////////////////////////////////////////////////////////////////////
@@ -126,6 +140,12 @@ private:
     void _paintScopeMark(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const;
 
     /**
+     * \brief   Draws a flag in the gutter of a row that has markers, in the colour of the most
+     *          severe one. Returns true if the flag was drawn; it takes the place of a scope mark.
+     **/
+    bool _paintMarkerFlag(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const;
+
+    /**
      * brief   Draws the tint and the leading edge of a row that belongs to the call the
      *         Scope Analyzer currently holds.
      **/
@@ -140,6 +160,12 @@ private:
      * \brief   Draws the content of one cell in the given place.
      **/
     void _paintCell(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const;
+
+    /**
+     * \brief   Draws the cell of an extension column that draws its cells itself.
+     * \return  Returns false if the cell is not such a cell and nothing was drawn.
+     **/
+    bool _paintColumnCell(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const;
 
 //////////////////////////////////////////////////////////////////////////
 // Member variables

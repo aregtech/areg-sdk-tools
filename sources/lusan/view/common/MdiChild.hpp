@@ -110,6 +110,11 @@ public:
     inline bool isOfflineLogViewerWindow() const;
 
     /**
+     * \brief   Checks if the MDI child shows logs, live or from a file.
+     **/
+    inline bool isAnyLogViewerWindow() const;
+
+    /**
      * \brief   Checks if the MDI child is a read-only text / source viewer window.
      * \return  True if it is a source viewer window, false otherwise.
      **/
@@ -513,6 +518,11 @@ inline bool MdiChild::isLogViewerWindow() const
 inline bool MdiChild::isOfflineLogViewerWindow() const
 {
     return (mMdiWindowType == MdiOfflineLogViewer);
+}
+
+inline bool MdiChild::isAnyLogViewerWindow() const
+{
+    return (mMdiWindowType == MdiLogViewer) || (mMdiWindowType == MdiOfflineLogViewer);
 }
 
 inline bool MdiChild::isSourceViewerWindow() const

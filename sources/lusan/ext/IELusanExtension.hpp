@@ -26,9 +26,11 @@
 #include <QString>
 #include <QStringList>
 
+class IELogColumn;
 class LogViewerBase;
 class LusanApplication;
 class MdiMainWindow;
+class OutputDock;
 class QDialog;
 class QMenu;
 class QSettings;
@@ -121,6 +123,46 @@ public:
      **/
     virtual void attachLogViewer(LogViewerBase& /*viewer*/, MdiMainWindow& /*mainWindow*/)
     {
+    }
+
+    /**
+     * \brief   Adds entries to the menu of a log row, in a section after the entries that act on
+     *          the row. The menu is built each time it opens.
+     * \param   menu    The menu to add entries to.
+     * \param   row     The row the menu is opened on.
+     **/
+    virtual void populateLogRowMenu(QMenu& /*menu*/, const NELusanExt::sLogRow& /*row*/)
+    {
+    }
+
+    /**
+     * \brief   Returns true if the extension shows the markers of a log file itself. The log
+     *          windows then neither read the markers nor draw their own marks.
+     **/
+    virtual bool showsLogMarkers() const
+    {
+        return false;
+    }
+
+    /**
+     * \brief   Returns the pages the extension adds to the Output Window, as tabs after the tabs
+     *          of the application. Called once for each main window; a page is deleted with it.
+     * \param   dock        The content of the Output Window. Every page must be created with it
+     *                      as the parent.
+     * \param   mainWindow  The main window that holds the Output Window.
+     **/
+    virtual QList<NELusanExt::sOutputPage> outputPages(OutputDock& /*dock*/, MdiMainWindow& /*mainWindow*/)
+    {
+        return QList<NELusanExt::sOutputPage>();
+    }
+
+    /**
+     * \brief   Returns the columns the extension adds to the log tables. Called once, right
+     *          after `initialize` returns true. The columns must live until `shutdown`.
+     **/
+    virtual QList<IELogColumn*> logColumns()
+    {
+        return QList<IELogColumn*>();
     }
 
     /**

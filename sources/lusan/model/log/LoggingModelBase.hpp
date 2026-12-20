@@ -23,6 +23,7 @@
  * Includes
  ************************************************************************/
 #include "lusan/model/common/TableModelBase.hpp"
+#include "lusan/model/log/IELogChildRows.hpp"
 
 #include "areg/base/File.hpp"
 #include "areg/base/SharedBuffer.hpp"
@@ -49,6 +50,7 @@
 /************************************************************************
  * Dependencies
  ************************************************************************/
+class IELogColumn;
 class LogViewerFilter;
 class ScopeLogViewerFilter;
 class ScopeRoot;
@@ -80,6 +82,24 @@ public:
     //!< Zero if the row has no id in the file.
     static constexpr int    RowIdRole       { Qt::ItemDataRole::UserRole + 4 };
 
+    //!< The role that answers the level of the most severe marker of the row, as an int.
+    //!< Nothing if the row has no marker.
+    static constexpr int    MarkerRole      { Qt::ItemDataRole::UserRole + 5 };
+
+    //!< The role that answers the id an extension gave a child row of a log row, as an
+    //!< unsigned int. Nothing on a log row.
+    static constexpr int    ChildIdRole     { Qt::ItemDataRole::UserRole + 6 };
+
+    //!< The role that answers the text the search reads in a child row, as a string.
+    //!< Nothing on a log row, where the search reads the message of the log.
+    static constexpr int    SearchTextRole  { Qt::ItemDataRole::UserRole + 7 };
+
+    //!< A marker of a log row, as the log file keeps it.
+    using LogMarker     = areg::ext::LogSqliteDatabase::LogMarker;
+
+    //!< The markers of the log rows, by the database id of the row, each list in the order set.
+    using MapMarkers    = QHash<uint32_t, std::vector<LogMarker>>;
+
     enum class eColumn : int
     {
           LogColumnInvalid  = -1    //!< Invalid column index, used for error checking
@@ -96,6 +116,8 @@ public:
         , LogColumnRail             //!< The narrow leading column carrying the priority rail
 
         , LogColumnCount            //!< Maximum number of columns
+
+        , LogColumnExtensionFirst = 64  //!< The id of the first column an extension adds
     };
 
     //!< The logging type, indicating the state of the logging model
@@ -159,9 +181,65 @@ public:
     static const QList<int>& getHeaderWidths();
     
     /**
-     * \brief   Returns the default list of header names.
+     * \brief   Returns the columns a table shows when it has no saved layout, with the
+     *          extension columns that are shown by default.
      **/
-    static const QList<LoggingModelBase::eColumn>& getDefaultColumns();
+    static QList<LoggingModelBase::eColumn> getDefaultColumns();
+
+    /**
+     * \brief   Returns every column a table can show, the extension columns last.
+     **/
+    static QList<LoggingModelBase::eColumn> allColumns();
+
+    /**
+     * \brief   Returns the text of the header of the column, empty for an unknown column.
+     **/
+    static QString getColumnTitle(LoggingModelBase::eColumn column);
+
+    /**
+     * \brief   Returns the name of the column in the column lists and menus, empty for an
+     *          unknown column.
+     **/
+    static QString getColumnName(LoggingModelBase::eColumn column);
+
+    /**
+     * \brief   Returns the width in pixels the column has when it is first shown.
+     **/
+    static int getColumnWidth(LoggingModelBase::eColumn column);
+
+    /**
+     * \brief   Adds a column of an extension to every log table. The columns are added once,
+     *          before the first log window is created, and live until they are cleared.
+     * \param   column  The column. Its key must differ from the key of every other column.
+     * \return  The id of the column, or LogColumnInvalid if its key is empty or taken.
+     **/
+    static LoggingModelBase::eColumn addExtensionColumn(IELogColumn& column);
+
+    /**
+     * \brief   Removes every column of the extensions. Called after the last log window is closed.
+     **/
+    static void clearExtensionColumns();
+
+    /**
+     * \brief   Returns the extension column of the id, or nullptr if the id is not one.
+     **/
+    static IELogColumn* getExtensionColumn(LoggingModelBase::eColumn column);
+
+    /**
+     * \brief   Returns the number of extension columns.
+     **/
+    static int extensionColumnCount();
+
+    /**
+     * \brief   Returns true if the id is in the range of the extension columns.
+     **/
+    static inline bool isExtensionColumn(LoggingModelBase::eColumn column);
+
+    /**
+     * \brief   Returns the index in the log model of an index of a view, through the filters
+     *          between them, or an invalid index if no log model is under the view.
+     **/
+    static QModelIndex toLogModelIndex(const QModelIndex& index);
 
     /**
      * \brief   Returns the stored name of the given column.
@@ -193,6 +271,14 @@ public:
     static QList<LoggingModelBase::eColumn> shapeColumns(const QList<LoggingModelBase::eColumn>& columns);
 
     /**
+     * \brief   Adds to the shown columns of a saved layout the columns the layout does not
+     *          name and that are shown by default, each at its place.
+     * \param   shown   The columns the saved layout shows, in their order.
+     * \param   named   The keys of every column the saved layout names, shown or hidden.
+     **/
+    static QList<LoggingModelBase::eColumn> withNewColumns(const QList<LoggingModelBase::eColumn>& shown, const QStringList& named);
+
+    /**
      * \brief   Returns the place a column takes when it is shown, so that every way of
      *          showing it puts it in the same place.
      * \param   active  The columns the table shows now.
@@ -216,9 +302,17 @@ public:
     // Header:
     QVariant headerData(int section, Qt::Orientation orientation, int role = Qt::DisplayRole) const override;
 
-    // Basic functionality:
+    // Basic functionality. A log row is on the top level, the rows an extension places
+    // under it are its children:
+    QModelIndex index(int row, int column, const QModelIndex& parent = QModelIndex()) const override;
+    QModelIndex parent(const QModelIndex& child) const override;
+    QModelIndex sibling(int row, int column, const QModelIndex& index) const override;
+    bool hasChildren(const QModelIndex& parent = QModelIndex()) const override;
+    Qt::ItemFlags flags(const QModelIndex& index) const override;
     int rowCount(const QModelIndex& parent = QModelIndex()) const override;
     int columnCount(const QModelIndex& parent = QModelIndex()) const override;
+
+    using QObject::parent;
 
     // Add/Remove data:
     bool insertRows(int row, int count, const QModelIndex& parent = QModelIndex()) override;
@@ -424,6 +518,12 @@ public:
     inline uint32_t getRowId(int row) const;
 
     /**
+     * \brief   Returns the row of the log with the given database id, or -1 if the model does
+     *          not hold that log.
+     **/
+    int findRowOfId(uint32_t rowId) const;
+
+    /**
      * \brief   Returns true if the entry is a problem row, meaning warning priority or worse.
      *          The scrollbar marks and the step to the next problem read the same answer here.
      * \param   entry   The entry to weigh, may be nullptr.
@@ -441,6 +541,66 @@ public:
     inline void setScopeFiler(ScopeLogViewerFilter* filter);
     
     inline areg::ext::LogSqliteDatabase& getDatabase();
+
+    /**
+     * \brief   Returns the markers of the log row with the given database id, in the order
+     *          they were set, or nullptr if the row has none.
+     **/
+    const std::vector<LogMarker>* getMarkers(uint32_t rowId) const;
+
+    /**
+     * \brief   Returns the text that describes the markers of a log row: per marker its type,
+     *          author, time and note. Empty if the row has no marker.
+     **/
+    QString getMarkersText(uint32_t rowId) const;
+
+    /**
+     * \brief   Returns the name of a marker level: Bookmark, Info, Warning or Error.
+     **/
+    static QString getMarkerName(areg::LogPriority level);
+
+    /**
+     * \brief   Returns the most severe of the given markers: Error, then Warning, Info and Bookmark.
+     **/
+    static areg::LogPriority getMarkerLevel(const std::vector<LogMarker>& markers);
+
+/************************************************************************
+ * Child rows of a log row
+ ************************************************************************/
+
+    /**
+     * \brief   Adds rows an extension places under log rows. The model does not own them, and
+     *          they must be removed before they are destroyed. Adding them twice does nothing.
+     **/
+    void addChildRows(IELogChildRows& rows);
+
+    /**
+     * \brief   Removes rows added by addChildRows().
+     **/
+    void removeChildRows(IELogChildRows& rows);
+
+    /**
+     * \brief   Asks the extensions again for the rows under a log row and tells the views
+     *          what changed.
+     * \param   rowId   The database id of the log row, or 0 for every log row.
+     **/
+    void refreshChildRows(uint32_t rowId = 0u);
+
+    /**
+     * \brief   Returns the database ids of the log rows that have child rows.
+     **/
+    QList<uint32_t> getChildParents() const;
+
+    /**
+     * \brief   Returns the row of the log row with the database id, if it has child rows,
+     *          or -1. Faster than findRowOfId() for those rows.
+     **/
+    int findChildParentRow(uint32_t rowId) const;
+
+    /**
+     * \brief   Returns true if the index is a child row of a log row.
+     **/
+    static inline bool isChildRow(const QModelIndex& index);
     inline const areg::ext::LogSqliteDatabase& getDatabase() const;
 
 /************************************************************************
@@ -827,6 +987,37 @@ protected:
     void evictOldest(uint32_t count);
 
     /**
+     * \brief   What one read of rows from the database did to the model.
+     **/
+    struct sWindowRead
+    {
+        int     read    { 0 };  //!< The rows the database gave.
+        int     added   { 0 };  //!< The rows put into the model.
+        int     floored { 0 };  //!< The rows left out for an id at or below the floor.
+        int     cut     { 0 };  //!< The rows dropped at the far end to stay within the capacity.
+    };
+
+    /**
+     * \brief   Reads rows of the database next to the loaded rows, by keyset from the first or the
+     *          last loaded row, and adds the ones that are not loaded yet. Then drops rows at the
+     *          other end until the model holds at most the capacity.
+     * \param   before      If true, reads the rows before the first loaded row, else the rows after the last.
+     * \param   count       The greatest number of rows to read.
+     * \param   capacity    The greatest number of rows the model holds afterwards.
+     * \param   floorId     Rows with an id at or below it are left out. 0 leaves out none.
+     **/
+    sWindowRead readRowsNextTo(bool before, uint32_t count, uint32_t capacity, uint32_t floorId);
+
+    /**
+     * \brief   Replaces the loaded rows with the rows of the database after or before a keyset place.
+     * \param   place       The place to read from. A zeroed place starts at the first or the last row.
+     * \param   backward    If true, reads the rows before the place, else the rows after it.
+     * \param   count       The greatest number of rows to read.
+     * \param   floorId     Rows with an id at or below it are left out. 0 leaves out none.
+     **/
+    sWindowRead readRowsFrom(const areg::ext::LogSqliteDatabase::LogPosition& place, bool backward, uint32_t count, uint32_t floorId);
+
+    /**
      * \brief   Returns the number of rows the current query reads from the database.
      **/
     uint32_t countDatabaseLogs();
@@ -858,6 +1049,12 @@ protected:
      * \brief   Closes currently opened log database file without triggering signal.
      **/
     inline void _closeDatabase();
+
+    /**
+     * \brief   Reads the markers of the open log file, unless an extension shows them itself.
+     *          Runs before the reading thread starts, as the database is not shared then.
+     **/
+    void readMarkers();
 
     /**
      * \brief   Quits the worker thread, which reads log messages from database.
@@ -974,11 +1171,40 @@ protected:
     areg::Mutex             mQuitThread;    //!< The event to notify when data is ready.
     ScopeLogViewerFilter*   mScopeFilter;   //<!< The filter for scope logs, can be nullptr.
     MapRefused              mRefused;       //!< The stretches of time each scope is kept out of the view.
+    MapMarkers              mMarkers;       //!< The markers of the open log file, by row id.
+    QList<IELogChildRows*>  mChildRows;     //!< The extensions that place rows under log rows.
+    QHash<uint32_t, int>    mChildCounts;   //!< The number of child rows, by the database id of the log row.
+    mutable QHash<uint32_t, int> mParentRows;   //!< The row of each log row with child rows, by its database id.
+    mutable bool            mParentRowsValid;   //!< False after the rows moved, until mParentRows is built again.
+
+//////////////////////////////////////////////////////////////////////////
+// Child rows, hidden members
+//////////////////////////////////////////////////////////////////////////
+private:
+    //!< Returns the row of a log row that has child rows, or -1.
+    int _parentRowOf(uint32_t rowId) const;
+
+    //!< Sets the number of child rows of a log row and tells the views.
+    void _setChildCount(uint32_t rowId, int count);
+
+    //!< Returns the data of a child row.
+    QVariant _childData(const QModelIndex& index, int role) const;
+
+    //!< Returns the most severe marker priority among the child rows of a log row, or -1.
+    int _childMarkerLevel(uint32_t rowId) const;
+
+    //!< Returns the lines the child rows of a log row add to the tooltip of its rail.
+    QString _childRowsText(uint32_t rowId) const;
 };
 
 //////////////////////////////////////////////////////////////////////////
 // LoggingModelBase class inline methods.
 //////////////////////////////////////////////////////////////////////////
+
+inline bool LoggingModelBase::isChildRow(const QModelIndex& index)
+{
+    return index.isValid() && (index.internalId() != 0u);
+}
 
 inline int LoggingModelBase::findColumn(LoggingModelBase::eColumn col) const
 {
@@ -988,6 +1214,11 @@ inline int LoggingModelBase::findColumn(LoggingModelBase::eColumn col) const
 inline const QList<LoggingModelBase::eColumn>& LoggingModelBase::getActiveColumns() const
 {
     return mActiveColumns;
+}
+
+inline bool LoggingModelBase::isExtensionColumn(LoggingModelBase::eColumn column)
+{
+    return (static_cast<int>(column) >= static_cast<int>(eColumn::LogColumnExtensionFirst));
 }
 
 inline int LoggingModelBase::getMaxColumCount() const
@@ -1143,6 +1374,7 @@ inline void LoggingModelBase::_closeDatabase()
 {
     _quitThread();
     _disconnectDatabase();
+    mMarkers.clear();
     dataReset();
 }
 
