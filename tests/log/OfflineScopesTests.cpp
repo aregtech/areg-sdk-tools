@@ -45,7 +45,6 @@
 #include <QDateTime>
 #include <QFile>
 #include <QMenu>
-#include <QSortFilterProxyModel>
 #include <QStandardPaths>
 #include <QTableView>
 #include <QTemporaryDir>
@@ -197,10 +196,10 @@ namespace
         //!< The first row of the table that belongs to a scope, or -1.
         int scopeRow(void) const
         {
-            const QSortFilterProxyModel* shown{ qobject_cast<const QSortFilterProxyModel*>(view->getLoggingTable()->model()) };
+            const QAbstractItemModel* shown{ view->getLoggingTable()->model() };
             for (int i = 0; (shown != nullptr) && (i < shown->rowCount()); ++i)
             {
-                const areg::LogEntry* entry{ logs->getLogData(static_cast<uint32_t>(shown->mapToSource(shown->index(i, 0)).row())) };
+                const areg::LogEntry* entry{ logs->getLogData(static_cast<uint32_t>(LoggingModelBase::toLogModelIndex(shown->index(i, 0)).row())) };
                 if ((entry != nullptr) && (entry->logScopeId != 0u))
                     return i;
             }

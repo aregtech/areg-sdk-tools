@@ -95,6 +95,12 @@ public:
      **/
     static int wrappedHeight(const QString& text, const QFontMetrics& metrics, int width, int maxLines);
 
+    /**
+     * \brief   Returns the row of the filter a table cell shows, the row the search counts in.
+     *          A child row of a log row answers -1.
+     **/
+    static int filterRowOf(const QModelIndex& index);
+
 //////////////////////////////////////////////////////////////////////////
 // Overrides
 //////////////////////////////////////////////////////////////////////////

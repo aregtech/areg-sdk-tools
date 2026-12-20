@@ -349,7 +349,52 @@ LoggingModelBase::LoggingModelBase(LoggingModelBase::eLogging logsType, QObject*
     , mReadThread   (static_cast<areg::ThreadConsumer &>(self()), "_LogReadingThread_")
     , mQuitThread   (false)
     , mScopeFilter  (nullptr)
+    , mRefused      ( )
+    , mMarkers      ( )
+    , mChildRows    ( )
+    , mChildCounts  ( )
+    , mParentRows   ( )
+    , mParentRowsValid(false)
 {
+    // The rows of log rows with children are found again after the rows moved. Rows added at
+    // the end move nothing, so only they are looked at.
+    connect(this, &QAbstractItemModel::rowsInserted, this, [this](const QModelIndex& parent, int first, int last) {
+                if (parent.isValid() || mChildCounts.isEmpty() || (mParentRowsValid == false))
+                    return;
+
+                if (last + 1 != static_cast<int>(mLogCount))
+                {
+                    mParentRowsValid = false;
+                    return;
+                }
+
+                for (int row = first; row <= last; ++row)
+                {
+                    const uint32_t rowId{ getRowId(row) };
+                    if (mChildCounts.contains(rowId))
+                    {
+                        mParentRows.insert(rowId, row);
+                    }
+                }
+            });
+    connect(this, &QAbstractItemModel::rowsRemoved  , this, [this](const QModelIndex& parent, int, int) { if (parent.isValid() == false) mParentRowsValid = false; });
+    connect(this, &QAbstractItemModel::modelReset   , this, [this]() {
+                // Nothing has seen the new rows yet, so the counts are read again without a signal.
+                mParentRowsValid = false;
+                mChildCounts.clear();
+                for (const IELogChildRows* rows : mChildRows)
+                {
+                    for (const uint32_t parent : rows->parentRows())
+                    {
+                        const int count{ parent != 0u ? rows->childRowCount(parent) : 0 };
+                        if (count > 0)
+                        {
+                            mChildCounts[parent] += count;
+                        }
+                    }
+                }
+            });
+    connect(this, &QAbstractItemModel::layoutChanged, this, [this]() { mParentRowsValid = false; });
 }
 
 LoggingModelBase::~LoggingModelBase()
@@ -393,7 +438,59 @@ int LoggingModelBase::rowCount(const QModelIndex& parent) const
 {
     // Only the entries the model actually holds are addressable. Reporting the number of
     // rows the database has would hand out indexes that data() cannot answer.
-    return parent.isValid() ? 0 : static_cast<int>(mLogCount);
+    if (parent.isValid() == false)
+        return static_cast<int>(mLogCount);
+
+    if (mChildCounts.isEmpty() || isChildRow(parent) || (parent.column() != 0) || (parent.row() >= static_cast<int>(mLogCount)))
+        return 0;
+
+    return mChildCounts.value(getRowId(parent.row()), 0);
+}
+
+QModelIndex LoggingModelBase::index(int row, int column, const QModelIndex& parent) const
+{
+    if ((row < 0) || (column < 0) || (column >= static_cast<int>(mActiveColumns.size())))
+        return QModelIndex();
+
+    if (parent.isValid() == false)
+        return (row < static_cast<int>(mLogCount) ? createIndex(row, column) : QModelIndex());
+
+    if (isChildRow(parent) || (parent.column() != 0) || (parent.row() >= static_cast<int>(mLogCount)))
+        return QModelIndex();
+
+    const uint32_t rowId{ getRowId(parent.row()) };
+    return (row < mChildCounts.value(rowId, 0) ? createIndex(row, column, static_cast<quintptr>(rowId)) : QModelIndex());
+}
+
+QModelIndex LoggingModelBase::parent(const QModelIndex& child) const
+{
+    if (isChildRow(child) == false)
+        return QModelIndex();
+
+    const int row{ _parentRowOf(static_cast<uint32_t>(child.internalId())) };
+    return (row >= 0 ? createIndex(row, 0) : QModelIndex());
+}
+
+QModelIndex LoggingModelBase::sibling(int row, int column, const QModelIndex& index) const
+{
+    if (isChildRow(index) == false)
+        return LoggingModelBase::index(row, column);
+
+    return LoggingModelBase::index(row, column, parent(index));
+}
+
+bool LoggingModelBase::hasChildren(const QModelIndex& parent) const
+{
+    return (rowCount(parent) > 0);
+}
+
+Qt::ItemFlags LoggingModelBase::flags(const QModelIndex& index) const
+{
+    if (index.isValid() == false)
+        return Qt::ItemFlag::NoItemFlags;
+
+    const Qt::ItemFlags result{ Qt::ItemFlag::ItemIsEnabled | Qt::ItemFlag::ItemIsSelectable };
+    return (isChildRow(index) ? result | Qt::ItemFlag::ItemNeverHasChildren : result);
 }
 
 int LoggingModelBase::columnCount(const QModelIndex& parent) const
@@ -437,6 +534,8 @@ QVariant LoggingModelBase::data(const QModelIndex& index, int role) const
 {
     if ((index.isValid() == false) || mLogs.empty())
         return QVariant();
+    else if (isChildRow(index))
+        return _childData(index, role);
 
     int row = index.row();
     int col = index.column();
@@ -462,8 +561,14 @@ QVariant LoggingModelBase::data(const QModelIndex& index, int role) const
     else if (role == LoggingModelBase::MarkerRole)
     {
         const std::vector<LogMarker>* markers{ getMarkers(getRowId(row)) };
-        return (markers != nullptr ? QVariant(static_cast<int>(getMarkerLevel(*markers))) : QVariant());
+        if (markers != nullptr)
+            return QVariant(static_cast<int>(getMarkerLevel(*markers)));
+
+        const int level{ mChildCounts.isEmpty() ? -1 : _childMarkerLevel(getRowId(row)) };
+        return (level >= 0 ? QVariant(level) : QVariant());
     }
+    else if (role == LoggingModelBase::ChildIdRole)
+        return QVariant();
 
     eColumn column = mActiveColumns.at(col);
     if (isExtensionColumn(column) && (role != Qt::ItemDataRole::UserRole))
@@ -498,6 +603,12 @@ QVariant LoggingModelBase::data(const QModelIndex& index, int role) const
             const QString markers{ getMarkersText(getRowId(row)) };
             if (markers.isEmpty() == false)
                 return getTooltipData(logMessage, column) + QStringLiteral("\n\n") + markers;
+        }
+        else if ((column == eColumn::LogColumnRail) && (mChildCounts.isEmpty() == false))
+        {
+            const QString children{ _childRowsText(getRowId(row)) };
+            if (children.isEmpty() == false)
+                return getTooltipData(logMessage, column) + QStringLiteral("\n\n") + children;
         }
 
         return getTooltipData(logMessage, column);
@@ -604,6 +715,260 @@ areg::LogPriority LoggingModelBase::getMarkerLevel(const std::vector<LogMarker>&
     }
 
     return areg::LogPriority::PrioMarker;
+}
+
+void LoggingModelBase::addChildRows(IELogChildRows& rows)
+{
+    if (mChildRows.contains(&rows))
+        return;
+
+    mChildRows.append(&rows);
+    refreshChildRows();
+}
+
+void LoggingModelBase::removeChildRows(IELogChildRows& rows)
+{
+    if (mChildRows.removeOne(&rows))
+    {
+        refreshChildRows();
+    }
+}
+
+void LoggingModelBase::refreshChildRows(uint32_t rowId)
+{
+    if (rowId != 0u)
+    {
+        int count{ 0 };
+        for (const IELogChildRows* rows : mChildRows)
+        {
+            count += rows->childRowCount(rowId);
+        }
+
+        _setChildCount(rowId, count);
+        return;
+    }
+
+    QHash<uint32_t, int> counts;
+    for (const IELogChildRows* rows : mChildRows)
+    {
+        for (const uint32_t parent : rows->parentRows())
+        {
+            const int count{ rows->childRowCount(parent) };
+            if ((parent != 0u) && (count > 0))
+            {
+                counts[parent] += count;
+            }
+        }
+    }
+
+    const QList<uint32_t> before{ mChildCounts.keys() };
+    for (const uint32_t parent : before)
+    {
+        if (counts.contains(parent) == false)
+        {
+            _setChildCount(parent, 0);
+        }
+    }
+
+    for (auto pos = counts.constBegin(); pos != counts.constEnd(); ++pos)
+    {
+        _setChildCount(pos.key(), pos.value());
+    }
+}
+
+QList<uint32_t> LoggingModelBase::getChildParents() const
+{
+    return mChildCounts.keys();
+}
+
+int LoggingModelBase::findChildParentRow(uint32_t rowId) const
+{
+    return _parentRowOf(rowId);
+}
+
+int LoggingModelBase::_parentRowOf(uint32_t rowId) const
+{
+    if (mChildCounts.contains(rowId) == false)
+        return -1;
+
+    if (mParentRowsValid == false)
+    {
+        mParentRows.clear();
+        const int total{ static_cast<int>(mChildCounts.size()) };
+        const int count{ static_cast<int>(std::min<size_t>(mRowIds.size(), mLogCount)) };
+        for (int row = 0; (row < count) && (mParentRows.size() < total); ++row)
+        {
+            const uint32_t id{ mRowIds[static_cast<size_t>(row)] };
+            if ((id != 0u) && mChildCounts.contains(id))
+            {
+                mParentRows.insert(id, row);
+            }
+        }
+
+        mParentRowsValid = true;
+    }
+
+    return mParentRows.value(rowId, -1);
+}
+
+void LoggingModelBase::_setChildCount(uint32_t rowId, int count)
+{
+    const int old{ mChildCounts.value(rowId, 0) };
+    const int row{ old > 0 ? _parentRowOf(rowId) : findRowOfId(rowId) };
+    if (row < 0)
+    {
+        // The row is not loaded, so no view knows about it.
+        if (count > 0)
+            mChildCounts.insert(rowId, count);
+        else
+            mChildCounts.remove(rowId);
+        return;
+    }
+
+    const QModelIndex parent{ index(row, 0) };
+    if (count < old)
+    {
+        beginRemoveRows(parent, count, old - 1);
+        if (count > 0)
+            mChildCounts.insert(rowId, count);
+        else
+            mChildCounts.remove(rowId);
+        if ((count == 0) && mParentRowsValid)
+            mParentRows.remove(rowId);
+        endRemoveRows();
+    }
+    else if (count > old)
+    {
+        beginInsertRows(parent, old, count - 1);
+        mChildCounts.insert(rowId, count);
+        if (mParentRowsValid)
+            mParentRows.insert(rowId, row);
+        endInsertRows();
+    }
+
+    const int last{ static_cast<int>(mActiveColumns.size()) - 1 };
+    const int kept{ std::min(old, count) };
+    if ((kept > 0) && (last >= 0))
+    {
+        emit dataChanged(index(0, 0, parent), index(kept - 1, last, parent));
+    }
+
+    if (last >= 0)
+    {
+        emit dataChanged(parent, index(row, last));
+    }
+}
+
+QVariant LoggingModelBase::_childData(const QModelIndex& index, int role) const
+{
+    const uint32_t rowId{ static_cast<uint32_t>(index.internalId()) };
+    const int col{ index.column() };
+    if ((col < 0) || (col >= static_cast<int>(mActiveColumns.size())))
+        return QVariant();
+
+    if (role == LoggingModelBase::RowIdRole)
+        return QVariant(rowId);
+    else if ((role == LoggingModelBase::AnalyzedRole) || (role == LoggingModelBase::DayChangeRole))
+        return QVariant(false);
+    else if ((role == LoggingModelBase::MarkerRole) || (role == Qt::ItemDataRole::UserRole))
+        return QVariant();
+
+    const eColumn column{ mActiveColumns.at(col) };
+    if (role == Qt::ItemDataRole::TextAlignmentRole)
+        return getAlignmentData(column);
+
+    int place{ index.row() };
+    const IELogChildRows* owner{ nullptr };
+    for (const IELogChildRows* rows : mChildRows)
+    {
+        const int count{ rows->childRowCount(rowId) };
+        if (place < count)
+        {
+            owner = rows;
+            break;
+        }
+
+        place -= count;
+    }
+
+    if (owner == nullptr)
+        return QVariant();
+
+    const IELogChildRows::sChildRow child{ owner->childRow(rowId, place) };
+    switch (role)
+    {
+    case LoggingModelBase::ChildIdRole:
+        return QVariant(child.id);
+
+    case Qt::ItemDataRole::DisplayRole:
+        if (column == eColumn::LogColumnPriority)
+            return child.type;
+        else if (column == eColumn::LogColumnMessage)
+            return child.text;
+        else if ((column == eColumn::LogColumnTimestamp) && (child.time != 0))
+            return QDateTime::fromMSecsSinceEpoch(static_cast<qint64>(child.time / 1000)).toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
+        return QVariant();
+
+    case Qt::ItemDataRole::ToolTipRole:
+        return (child.toolTip.isEmpty() ? QVariant() : QVariant(child.toolTip));
+
+    case Qt::ItemDataRole::DecorationRole:
+        return ((column == eColumn::LogColumnPriority) && (child.icon.isNull() == false) ? QVariant(child.icon) : QVariant());
+
+    case Qt::ItemDataRole::ForegroundRole:
+        return ((column == eColumn::LogColumnPriority) && child.color.isValid() ? QVariant(QBrush(child.color)) : QVariant());
+
+    case Qt::ItemDataRole::BackgroundRole:
+        return (child.background.isValid() ? QVariant(QBrush(child.background)) : QVariant());
+
+    default:
+        return QVariant();
+    }
+}
+
+int LoggingModelBase::_childMarkerLevel(uint32_t rowId) const
+{
+    const int count{ mChildCounts.value(rowId, 0) };
+    if (count == 0)
+        return -1;
+
+    constexpr areg::LogPriority order[]{ areg::LogPriority::PrioMarker, areg::LogPriority::PrioMarkerInfo, areg::LogPriority::PrioMarkerWarning, areg::LogPriority::PrioMarkerError };
+    int rank{ -1 };
+    for (const IELogChildRows* rows : mChildRows)
+    {
+        const int own{ rows->childRowCount(rowId) };
+        for (int i = 0; i < own; ++i)
+        {
+            const areg::LogPriority priority{ rows->childRow(rowId, i).priority };
+            const auto pos{ std::find(std::begin(order), std::end(order), priority) };
+            if (pos != std::end(order))
+            {
+                rank = std::max(rank, static_cast<int>(std::distance(std::begin(order), pos)));
+            }
+        }
+    }
+
+    return (rank >= 0 ? static_cast<int>(order[rank]) : -1);
+}
+
+QString LoggingModelBase::_childRowsText(uint32_t rowId) const
+{
+    if (mChildCounts.contains(rowId) == false)
+        return QString();
+
+    const QString separator{ QStringLiteral(" ") + QChar(0x00B7) + QStringLiteral(" ") };
+    QStringList lines;
+    for (const IELogChildRows* rows : mChildRows)
+    {
+        const int own{ rows->childRowCount(rowId) };
+        for (int i = 0; i < own; ++i)
+        {
+            const IELogChildRows::sChildRow child{ rows->childRow(rowId, i) };
+            lines.append(child.toolTip.isEmpty() ? (child.text.isEmpty() ? child.type : child.type + separator + child.text) : child.toolTip);
+        }
+    }
+
+    return lines.join(QStringLiteral("\n"));
 }
 
 QString LoggingModelBase::getCellData(const areg::LogEntry* logMessage, eColumn column) const

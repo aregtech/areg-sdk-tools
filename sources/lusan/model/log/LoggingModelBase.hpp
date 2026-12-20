@@ -23,6 +23,7 @@
  * Includes
  ************************************************************************/
 #include "lusan/model/common/TableModelBase.hpp"
+#include "lusan/model/log/IELogChildRows.hpp"
 
 #include "areg/base/File.hpp"
 #include "areg/base/SharedBuffer.hpp"
@@ -84,6 +85,10 @@ public:
     //!< The role that answers the level of the most severe marker of the row, as an int.
     //!< Nothing if the row has no marker.
     static constexpr int    MarkerRole      { Qt::ItemDataRole::UserRole + 5 };
+
+    //!< The role that answers the id an extension gave a child row of a log row, as an
+    //!< unsigned int. Nothing on a log row.
+    static constexpr int    ChildIdRole     { Qt::ItemDataRole::UserRole + 6 };
 
     //!< A marker of a log row, as the log file keeps it.
     using LogMarker     = areg::ext::LogSqliteDatabase::LogMarker;
@@ -293,9 +298,17 @@ public:
     // Header:
     QVariant headerData(int section, Qt::Orientation orientation, int role = Qt::DisplayRole) const override;
 
-    // Basic functionality:
+    // Basic functionality. A log row is on the top level, the rows an extension places
+    // under it are its children:
+    QModelIndex index(int row, int column, const QModelIndex& parent = QModelIndex()) const override;
+    QModelIndex parent(const QModelIndex& child) const override;
+    QModelIndex sibling(int row, int column, const QModelIndex& index) const override;
+    bool hasChildren(const QModelIndex& parent = QModelIndex()) const override;
+    Qt::ItemFlags flags(const QModelIndex& index) const override;
     int rowCount(const QModelIndex& parent = QModelIndex()) const override;
     int columnCount(const QModelIndex& parent = QModelIndex()) const override;
+
+    using QObject::parent;
 
     // Add/Remove data:
     bool insertRows(int row, int count, const QModelIndex& parent = QModelIndex()) override;
@@ -546,6 +559,44 @@ public:
      * \brief   Returns the most severe of the given markers: Error, then Warning, Info and Bookmark.
      **/
     static areg::LogPriority getMarkerLevel(const std::vector<LogMarker>& markers);
+
+/************************************************************************
+ * Child rows of a log row
+ ************************************************************************/
+
+    /**
+     * \brief   Adds rows an extension places under log rows. The model does not own them, and
+     *          they must be removed before they are destroyed. Adding them twice does nothing.
+     **/
+    void addChildRows(IELogChildRows& rows);
+
+    /**
+     * \brief   Removes rows added by addChildRows().
+     **/
+    void removeChildRows(IELogChildRows& rows);
+
+    /**
+     * \brief   Asks the extensions again for the rows under a log row and tells the views
+     *          what changed.
+     * \param   rowId   The database id of the log row, or 0 for every log row.
+     **/
+    void refreshChildRows(uint32_t rowId = 0u);
+
+    /**
+     * \brief   Returns the database ids of the log rows that have child rows.
+     **/
+    QList<uint32_t> getChildParents() const;
+
+    /**
+     * \brief   Returns the row of the log row with the database id, if it has child rows,
+     *          or -1. Faster than findRowOfId() for those rows.
+     **/
+    int findChildParentRow(uint32_t rowId) const;
+
+    /**
+     * \brief   Returns true if the index is a child row of a log row.
+     **/
+    static inline bool isChildRow(const QModelIndex& index);
     inline const areg::ext::LogSqliteDatabase& getDatabase() const;
 
 /************************************************************************
@@ -1086,11 +1137,39 @@ protected:
     ScopeLogViewerFilter*   mScopeFilter;   //<!< The filter for scope logs, can be nullptr.
     MapRefused              mRefused;       //!< The stretches of time each scope is kept out of the view.
     MapMarkers              mMarkers;       //!< The markers of the open log file, by row id.
+    QList<IELogChildRows*>  mChildRows;     //!< The extensions that place rows under log rows.
+    QHash<uint32_t, int>    mChildCounts;   //!< The number of child rows, by the database id of the log row.
+    mutable QHash<uint32_t, int> mParentRows;   //!< The row of each log row with child rows, by its database id.
+    mutable bool            mParentRowsValid;   //!< False after the rows moved, until mParentRows is built again.
+
+//////////////////////////////////////////////////////////////////////////
+// Child rows, hidden members
+//////////////////////////////////////////////////////////////////////////
+private:
+    //!< Returns the row of a log row that has child rows, or -1.
+    int _parentRowOf(uint32_t rowId) const;
+
+    //!< Sets the number of child rows of a log row and tells the views.
+    void _setChildCount(uint32_t rowId, int count);
+
+    //!< Returns the data of a child row.
+    QVariant _childData(const QModelIndex& index, int role) const;
+
+    //!< Returns the most severe marker priority among the child rows of a log row, or -1.
+    int _childMarkerLevel(uint32_t rowId) const;
+
+    //!< Returns the lines the child rows of a log row add to the tooltip of its rail.
+    QString _childRowsText(uint32_t rowId) const;
 };
 
 //////////////////////////////////////////////////////////////////////////
 // LoggingModelBase class inline methods.
 //////////////////////////////////////////////////////////////////////////
+
+inline bool LoggingModelBase::isChildRow(const QModelIndex& index)
+{
+    return index.isValid() && (index.internalId() != 0u);
+}
 
 inline int LoggingModelBase::findColumn(LoggingModelBase::eColumn col) const
 {

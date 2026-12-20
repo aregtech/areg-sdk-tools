@@ -28,6 +28,7 @@
 
 #include "lusan/model/log/OfflineLogsModel.hpp"
 #include "lusan/model/log/LiveLogsModel.hpp"
+#include "lusan/model/log/LogFlatRowsModel.hpp"
 #include "lusan/model/log/LogViewerFilter.hpp"
 
 #include <QFileInfo>
@@ -256,6 +257,9 @@ void OfflineLogViewer::cleanResources()
     mSessionBar = nullptr;
     mEmptyState = nullptr;
     mHighlightColumn = -1;
+
+    delete mFlat;
+    mFlat = nullptr;
 
     delete mFilter;
     mFilter = nullptr;

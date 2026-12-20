@@ -235,7 +235,7 @@ QVariant LogViewerFilter::data(const QModelIndex& index, int role) const
     if (role == LogViewerFilter::RevealedRole)
     {
         const QModelIndex source{ mapToSource(index) };
-        return QVariant(source.isValid() && mRevealed.contains(source.row()));
+        return QVariant(source.isValid() && (source.parent().isValid() == false) && mRevealed.contains(source.row()));
     }
 
     return QSortFilterProxyModel::data(index, role);
@@ -302,6 +302,10 @@ bool LogViewerFilter::filterExactMatch(const QModelIndex& index) const
 
 bool LogViewerFilter::filterAcceptsRow(int row, const QModelIndex& parent) const
 {
+    // A child row is shown with its log row, so only the log row is asked.
+    if (parent.isValid())
+        return true;
+
     LoggingModelBase* model = static_cast<LoggingModelBase*>(sourceModel());
     QModelIndex index = sourceModel() != nullptr ? sourceModel()->index(row, 0, parent) : QModelIndex();
     if (index.isValid() == false)

@@ -24,6 +24,7 @@
 #include "lusan/view/log/LogSessionBar.hpp"
 #include "lusan/data/log/LogObserver.hpp"
 #include "lusan/model/log/LiveLogsModel.hpp"
+#include "lusan/model/log/LogFlatRowsModel.hpp"
 #include "lusan/model/log/LogViewerFilter.hpp"
 
 #include "areglogger/client/LogObserverApi.h"
@@ -377,6 +378,9 @@ void LiveLogViewer::cleanResources()
     mEmptyState = nullptr;
     mHighlightColumn = -1;
     
+    delete mFlat;
+    mFlat = nullptr;
+
     delete mFilter;
     mFilter = nullptr;
     

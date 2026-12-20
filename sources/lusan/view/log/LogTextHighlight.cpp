@@ -22,9 +22,9 @@
 #include "lusan/common/NELogPalette.hpp"
 #include "lusan/common/NELusanCommon.hpp"
 #include "lusan/model/log/IELogColumn.hpp"
+#include "lusan/model/log/LogFlatRowsModel.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
 #include "lusan/model/log/LogViewerFilter.hpp"
-#include "lusan/view/log/LogTableView.hpp"
 
 #include "areg/logging/LoggingDefs.hpp"
 
@@ -82,18 +82,7 @@ void LogTextHighlight::initStyleOption(QStyleOptionViewItem* option, const QMode
 
 void LogTextHighlight::paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const
 {
-    // The lines under a row belong to the table, so the cell keeps to the part above them.
-    const LogTableView* table{ qobject_cast<const LogTableView*>(option.widget) };
-    const int lines{ (table != nullptr) && table->hasRowLines() ? table->shownLinesHeight(index.row()) : 0 };
-    if (lines <= 0)
-    {
-        _paintCell(painter, option, index);
-        return;
-    }
-
-    QStyleOptionViewItem upper{ option };
-    upper.rect.setHeight(option.rect.height() - lines);
-    _paintCell(painter, upper, index);
+    _paintCell(painter, option, index);
 }
 
 void LogTextHighlight::_paintCell(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const
@@ -112,7 +101,7 @@ void LogTextHighlight::_paintCell(QPainter* painter, const QStyleOptionViewItem&
 
     const QStyleOptionViewItem& cell{ option };
     const int foundColumn = static_cast<int>(mFoundPos.colFound);
-    if ((static_cast<int>(mFoundPos.rowFound) != index.row()) ||
+    if ((static_cast<int>(mFoundPos.rowFound) != LogTextHighlight::filterRowOf(index)) ||
         ((foundColumn >= 0) && (foundColumn != index.column())) ||
         (mFoundPos.posStart < 0) || (mFoundPos.posEnd <= mFoundPos.posStart))
     {
@@ -160,12 +149,24 @@ void LogTextHighlight::_paintCell(QPainter* painter, const QStyleOptionViewItem&
     painter->restore();
 }
 
+int LogTextHighlight::filterRowOf(const QModelIndex& index)
+{
+    const LogFlatRowsModel* flat{ qobject_cast<const LogFlatRowsModel*>(index.model()) };
+    if (flat == nullptr)
+        return index.row();
+
+    return (flat->isChildRow(index.row()) ? -1 : flat->toSourceRow(index.row()));
+}
+
 bool LogTextHighlight::_paintColumnCell(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const
 {
     if (LoggingModelBase::extensionColumnCount() == 0)
         return false;
 
     const QModelIndex source{ LoggingModelBase::toLogModelIndex(index) };
+    if (LoggingModelBase::isChildRow(source))
+        return false;
+
     const LoggingModelBase* model{ qobject_cast<const LoggingModelBase*>(source.model()) };
     const IELogColumn* column{ model != nullptr ? LoggingModelBase::getExtensionColumn(model->fromIndexToColumn(source.column())) : nullptr };
     if ((column == nullptr) || (column->paintsCells() == false))

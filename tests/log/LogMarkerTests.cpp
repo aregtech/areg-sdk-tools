@@ -30,12 +30,12 @@
 #include "lusan/common/NELogPalette.hpp"
 #include "lusan/ext/IELusanExtension.hpp"
 #include "lusan/ext/LusanExtensions.hpp"
+#include "lusan/model/log/IELogChildRows.hpp"
 #include "lusan/model/log/IELogRowCondition.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
 #include "lusan/model/log/LogViewerFilter.hpp"
 #include "lusan/view/common/MdiMainWindow.hpp"
 #include "lusan/view/log/LogFilterChips.hpp"
-#include "lusan/view/log/IELogRowLines.hpp"
 #include "lusan/view/log/LogHitMap.hpp"
 #include "lusan/view/log/LogTableView.hpp"
 #include "lusan/view/log/LogTextHighlight.hpp"
@@ -49,6 +49,7 @@
 #include "areg/logging/LoggingDefs.hpp"
 #include "aregextend/db/LogSqliteDatabase.hpp"
 
+#include <QAbstractProxyModel>
 #include <QAction>
 #include <QApplication>
 #include <QClipboard>
@@ -93,26 +94,34 @@ namespace
     //!< The rows a log window shows for the file: the line that reports the process, and the logs.
     constexpr int   RowCount    { LogCount + 1 };
 
-    //!< Lines an extension draws under one row of a log window.
-    class NoteLines : public IELogRowLines
+    //!< Two rows an extension places under one log row of a log window.
+    class NoteRows : public IELogChildRows
     {
     public:
-        int rowLinesHeight(uint32_t rowId, int /*textWidth*/) const override
+        QList<uint32_t> parentRows() const override
         {
-            return (rowId == mRowId ? mHeight : 0);
+            return (mRowId != 0u ? QList<uint32_t>{ mRowId } : QList<uint32_t>());
         }
 
-        void paintRowLines(QPainter& /*painter*/, uint32_t /*rowId*/, const sArea& /*area*/) const override
+        int childRowCount(uint32_t rowId) const override
         {
+            return ((rowId != 0u) && (rowId == mRowId) ? 2 : 0);
         }
 
-        QStringList rowLinesText(uint32_t rowId) const override
+        sChildRow childRow(uint32_t rowId, int index) const override
         {
-            return (rowId == mRowId ? QStringList{ QStringLiteral("first note"), QStringLiteral("second note") } : QStringList());
+            sChildRow row;
+            if ((rowId == mRowId) && (index >= 0) && (index < 2))
+            {
+                row.id   = static_cast<uint32_t>(index + 1);
+                row.type = QStringLiteral("Note");
+                row.text = (index == 0 ? QStringLiteral("first note") : QStringLiteral("second note"));
+            }
+
+            return row;
         }
 
         uint32_t    mRowId{ 0u };
-        int         mHeight{ 0 };
     };
 
     //!< An extension that shows the markers itself.
@@ -371,14 +380,14 @@ int main(int argc, char* argv[])
             CHECK((plain != NELogPalette::markerColor(areg::LogPriority::PrioMarkerWarning)) && (plain != NELogPalette::markerColor(areg::LogPriority::PrioMarkerError)));
 
             std::printf("[show row] a row is selected by its database id, also when a filter hides it\n");
-            LogViewerFilter* filter{ qobject_cast<LogViewerFilter*>(table.model()) };
+            LogViewerFilter* filter{ qobject_cast<LogViewerFilter*>(qobject_cast<QAbstractProxyModel*>(table.model())->sourceModel()) };
             CHECK(filter != nullptr);
             CHECK(view->showLogRow(ids[2]));
-            CHECK(filter->mapToSource(table.currentIndex()).row() == 2);
+            CHECK(LoggingModelBase::toLogModelIndex(table.currentIndex()).row() == 2);
             CHECK(table.selectionModel()->isRowSelected(table.currentIndex().row(), QModelIndex()));
             CHECK(view->showLogRow(0u) == false);
             CHECK(view->showLogRow(ids[RowCount - 1] + 1000u) == false);
-            CHECK(filter->mapToSource(table.currentIndex()).row() == 2);
+            CHECK(LoggingModelBase::toLogModelIndex(table.currentIndex()).row() == 2);
 
             if (filter != nullptr)
             {
@@ -386,7 +395,7 @@ int main(int argc, char* argv[])
                 CHECK(filter->mapFromSource(model.index(3, 0)).isValid() == false);
                 CHECK(view->showLogRow(ids[3]));
                 const QModelIndex shown{ table.currentIndex() };
-                CHECK(filter->mapToSource(shown).row() == 3);
+                CHECK(LoggingModelBase::toLogModelIndex(shown).row() == 3);
                 CHECK(shown.data(LogViewerFilter::RevealedRole).toBool());
                 filter->setViewPriority(0u);
             }
@@ -553,42 +562,75 @@ int main(int argc, char* argv[])
         CHECK(LusanExtensions::showsLogMarkers() == false);
     }
 
-    std::printf("[row lines] an extension adds lines under a row of a log window, copies them with the row, changes them and takes them away\n");
+    std::printf("[child rows] an extension places rows under a log row of a log window, a filter shows them with the row, a copy takes them along\n");
     {
         OfflineLogViewer* view{ openLog(window, path) };
         CHECK(view != nullptr);
         if (view != nullptr)
         {
+            LoggingModelBase& model{ *view->getLoggingModel() };
             LogTableView& table{ *qobject_cast<LogTableView*>(view->getLoggingTable()) };
-            const int row{ view->getLoggingModel()->findRowOfId(ids[2]) };
+            LogViewerFilter* filter{ qobject_cast<LogViewerFilter*>(qobject_cast<QAbstractProxyModel*>(table.model())->sourceModel()) };
+            const int source{ model.findRowOfId(ids[2]) };
+            const int row{ table.rowOfId(ids[2]) };
+            const int message{ model.fromColumnToIndex(LoggingModelBase::eColumn::LogColumnMessage) };
+            const int priority{ model.fromColumnToIndex(LoggingModelBase::eColumn::LogColumnPriority) };
+            NoteRows notes;
+            notes.mRowId = ids[2];
+            model.addChildRows(notes);
+            CHECK(table.model()->rowCount() == RowCount + 2);
+            CHECK(view->childRowsShown());
             CHECK(table.rowOfId(ids[2]) == row);
-            const int line{ table.verticalHeader()->defaultSectionSize() };
-            const int before{ table.rowHeight(row) };
-            NoteLines lines;
-            lines.mRowId = ids[2];
-            lines.mHeight = line;
-            table.addRowLines(&lines);
-            CHECK(table.rowHeight(row) == before + line);
-            lines.mHeight = 3 * line;
-            table.refreshRowLines();
-            CHECK(table.rowHeight(row) == before + 3 * line);
-            CHECK(table.rowHeight(row + 1) == before);
+            CHECK((table.rowIdAt(row + 1) == ids[2]) && (table.rowIdAt(row + 2) == ids[2]));
+            CHECK((table.childIdAt(row) == 0u) && (table.childIdAt(row + 1) == 1u) && (table.childIdAt(row + 2) == 2u));
+            CHECK(table.rowIdAt(row + 3) == ids[3]);
+            CHECK(table.model()->index(row + 1, message).data().toString() == QStringLiteral("first note"));
+            CHECK(table.model()->index(row + 2, priority).data().toString() == QStringLiteral("Note"));
 
-            CHECK(view->rowsText({ row, row + 1 }, false) == QStringLiteral("line\n    first note\n    second note\nline"));
-            CHECK(view->rowsText({ row, row + 1 }, false, false) == QStringLiteral("line\nline"));
+            CHECK(view->rowsText({ source, source + 1 }, false) == QStringLiteral("line\n    Note  first note\n    Note  second note\nline"));
+            CHECK(view->rowsText({ source, source + 1 }, false, false) == QStringLiteral("line\nline"));
+
+            // A copy takes the rows the reader selected, a child row indented.
             table.selectRow(row);
             QGuiApplication::clipboard()->clear();
             CHECK(LusanTest::chooseInRowMenu(table, row, [](const QAction& action) { return action.shortcut() == QKeySequence(QKeySequence::Copy); }));
-            CHECK(QGuiApplication::clipboard()->text() == QStringLiteral("line\n    first note\n    second note"));
+            CHECK(QGuiApplication::clipboard()->text() == QStringLiteral("line"));
+            table.selectionModel()->select(QItemSelection(table.model()->index(row, 0), table.model()->index(row + 2, 0)), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+            CHECK(view->selectionText(false) == QStringLiteral("line\n    Note  first note\n    Note  second note"));
 
-            table.removeRowLines(&lines);
-            CHECK(table.rowHeight(row) == before);
-            CHECK(view->rowsText({ row }, false) == QStringLiteral("line"));
+            // A child row has no visibility of its own: it goes and comes back with its log row.
+            if (filter != nullptr)
+            {
+                IdCondition refused;
+                refused.ids = QSet<uint32_t>{ ids[1], ids[3] };
+                filter->addRowCondition(refused);
+                CHECK(table.model()->rowCount() == 2);
+                refused.ids.insert(ids[2]);
+                filter->refreshRowConditions();
+                CHECK(table.model()->rowCount() == 5);
+                CHECK(table.childIdAt(table.rowOfId(ids[2]) + 2) == 2u);
+                filter->removeRowCondition(refused);
+                CHECK(table.model()->rowCount() == RowCount + 2);
+            }
+
+            // Hiding the child rows keeps the current log row current.
+            table.setCurrentIndex(table.model()->index(table.rowOfId(ids[3]), 0));
+            view->setChildRowsShown(false);
+            CHECK(view->childRowsShown() == false);
+            CHECK(table.model()->rowCount() == RowCount);
+            CHECK(table.rowIdAt(table.currentIndex().row()) == ids[3]);
+            CHECK(view->rowsText({ source }, false) == QStringLiteral("line"));
+            view->setChildRowsShown(true);
+            CHECK(table.model()->rowCount() == RowCount + 2);
+            CHECK(table.rowIdAt(table.currentIndex().row()) == ids[3]);
+
+            model.removeChildRows(notes);
+            CHECK(table.model()->rowCount() == RowCount);
             closeLog(*view);
         }
     }
 
-    std::printf("[scope output] the Scope Output table finds its rows by id, draws the lines under them and copies them with the rows\n");
+    std::printf("[scope output] the Scope Output table finds its rows by id, shows the child rows under them, copies and hides them with their rows\n");
     {
         OfflineLogViewer* view{ openLog(window, path) };
         CHECK(view != nullptr);
@@ -596,6 +638,7 @@ int main(int argc, char* argv[])
         {
             LoggingModelBase& model{ *view->getLoggingModel() };
             ScopeOutputViewer& scope{ window.getOutputScopeLogs() };
+            scope.bindWindow(*view);
             scope.analyzeRows(&model, QList<int>{ model.findRowOfId(ids[1]), model.findRowOfId(ids[2]) });
             LogTableView* table{ scope.findChild<LogTableView*>(QStringLiteral("logTable")) };
             CHECK(table != nullptr);
@@ -618,26 +661,34 @@ int main(int argc, char* argv[])
                     CHECK(next->isEnabled() && (prev->isEnabled() == false));
                 }
 
-                const int line{ table->verticalHeader()->defaultSectionSize() };
-                const int before{ table->rowHeight(1) };
-                const int other{ table->rowHeight(0) };
-                NoteLines lines;
-                lines.mRowId = ids[2];
-                lines.mHeight = 2 * line;
-                table->addRowLines(&lines);
-                CHECK(table->rowHeight(1) == before + 2 * line);
-                CHECK(table->rowHeight(0) == other);
+                NoteRows notes;
+                notes.mRowId = ids[2];
+                model.addChildRows(notes);
+                CHECK(table->model()->rowCount() == 4);
+                CHECK((table->childIdAt(2) == 1u) && (table->childIdAt(3) == 2u));
 
-                table->selectRow(1);
+                // A child row stands for its log row for the scope buttons.
+                if ((next != nullptr) && (prev != nullptr))
+                {
+                    table->selectionModel()->setCurrentIndex(table->model()->index(3, 0), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+                    CHECK((next->isEnabled() == false) && prev->isEnabled());
+                }
+
+                table->selectionModel()->select(QItemSelection(table->model()->index(1, 0), table->model()->index(3, 0)), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
                 QGuiApplication::clipboard()->clear();
                 CHECK(LusanTest::chooseInRowMenu(*table, 1, [](const QAction& action) { return action.shortcut() == QKeySequence(QKeySequence::Copy); }));
                 CHECK(QGuiApplication::clipboard()->text() == QStringLiteral("line\n    first note\n    second note\n"));
 
-                table->removeRowLines(&lines);
-                CHECK(table->rowHeight(1) == before);
-                QGuiApplication::clipboard()->clear();
-                CHECK(LusanTest::chooseInRowMenu(*table, 1, [](const QAction& action) { return action.shortcut() == QKeySequence(QKeySequence::Copy); }));
-                CHECK(QGuiApplication::clipboard()->text() == QStringLiteral("line\n"));
+                scope.setChildRowsShown(false);
+                CHECK(table->model()->rowCount() == 2);
+                scope.setChildRowsShown(true);
+                CHECK(table->model()->rowCount() == 4);
+
+                // Hiding a child row hides its log row, and the child rows go with it.
+                scope.hideRows(QList<int>{ 2 });
+                CHECK(table->model()->rowCount() == 1);
+                CHECK(table->rowIdAt(0) == ids[1]);
+                model.removeChildRows(notes);
             }
 
             closeLog(*view);
@@ -654,7 +705,7 @@ int main(int argc, char* argv[])
         if (view != nullptr)
         {
             LogTableView& table{ *qobject_cast<LogTableView*>(view->getLoggingTable()) };
-            LogViewerFilter* filter{ qobject_cast<LogViewerFilter*>(table.model()) };
+            LogViewerFilter* filter{ qobject_cast<LogViewerFilter*>(qobject_cast<QAbstractProxyModel*>(table.model())->sourceModel()) };
             const uint32_t middle{ view->getLoggingModel()->getRowId(Many / 2) };
             CHECK((filter != nullptr) && (middle != 0u));
             if (filter != nullptr)

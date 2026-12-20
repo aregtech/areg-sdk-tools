@@ -44,6 +44,7 @@ class LogHitMap;
 class NaviLogScopeBase;
 class LogSessionBar;
 class LogTableHeader;
+class LogFlatRowsModel;
 class LogViewerFilter;
 class QUndoStack;
 class SearchLineEdit;
@@ -235,9 +236,35 @@ public:
      * \param   rows        The rows of the log model, in the order to write them.
      * \param   fullLayout  If true, uses the target's own log file layout; otherwise
      *                      writes the message text alone.
-     * \param   rowLines    If true, writes the lines shown under a row below it, indented.
+     * \param   childRows   If true and the table shows child rows, writes the child rows of
+     *                      a row below it, indented.
      **/
-    QString rowsText(const QList<int>& rows, bool fullLayout, bool rowLines = true) const;
+    QString rowsText(const QList<int>& rows, bool fullLayout, bool childRows = true) const;
+
+    /**
+     * \brief   Returns the rows the reader selected in the table as the text they are copied
+     *          with, in the order of the table. A child row is written indented.
+     * \param   fullLayout  If true, writes a log row in the target's own log file layout;
+     *                      otherwise writes the message text alone.
+     **/
+    QString selectionText(bool fullLayout) const;
+
+    /**
+     * \brief   Returns the text a child row of a log row is copied with.
+     * \param   index   An index of the child row, of any model above the log model.
+     **/
+    static QString childRowText(const QModelIndex& index);
+
+    /**
+     * \brief   Shows or hides the child rows extensions place under the log rows. The current
+     *          log row stays current and in view.
+     **/
+    void setChildRowsShown(bool show);
+
+    /**
+     * \brief   Returns true if the table shows the child rows of the log rows.
+     **/
+    bool childRowsShown(void) const;
 
     void undo() override;
     void redo() override;
@@ -474,6 +501,22 @@ private:
     QList<int> _selectedSourceRows() const;
 
     /**
+     * \brief   Returns the row of the filter a table row shows. A child row answers the row of its
+     *          log row. Returns -1 for a row that is not in the table.
+     **/
+    int _filterRow(int tableRow) const;
+
+    /**
+     * \brief   Returns the table row of a row of the filter, or -1.
+     **/
+    int _tableRow(int filterRow) const;
+
+    /**
+     * \brief   Returns the table index of an index of the filter.
+     **/
+    QModelIndex _tableIndex(const QModelIndex& filterIndex) const;
+
+    /**
      * \brief   Returns the log entry in the target's own log file layout.
      **/
     QString _rowLayout(const areg::LogEntry& entry) const;
@@ -695,6 +738,7 @@ private:
 protected:
     LoggingModelBase*           mLogModel;  //!< The logging model used by the log viewer, which provides the data for the log table.
     LogViewerFilter*            mFilter;    //!< The filter object
+    LogFlatRowsModel*           mFlat;      //!< The rows the table draws: the filtered log rows with their child rows.
     LogTableView*               mLogTable;  //!< The table view widget that displays the logs in the log viewer.
     SearchLineEdit*             mLogSearch; //!< The search line edit control, used for searching logs in the log viewer.
     QWidget*                    mMdiWindow; //!< MDI window widget, used for displaying the log viewer in a multi-document interface.

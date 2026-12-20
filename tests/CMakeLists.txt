@@ -142,11 +142,11 @@ lusan_add_test(design_pages TARGET lusan_design_pages LABEL ui SOURCE common/Des
 lusan_add_test(log_ui_tests TARGET lusan_log_ui_tests LABEL ui SOURCE log/LogUiTests.cpp
                ARGS ${CMAKE_CURRENT_BINARY_DIR}/log-shots)
 
-# The lines an extension draws under a log row: row height, painting, mouse and tooltip.
-lusan_add_test(log_row_lines_tests TARGET lusan_log_row_lines_tests LABEL ui SOURCE log/LogRowLinesTests.cpp)
-
 # The columns an extension adds to the log tables: ids, names, place, cells, painting and mouse.
 lusan_add_test(log_column_tests TARGET lusan_log_column_tests LABEL ui SOURCE log/LogColumnTests.cpp)
+
+# The rows an extension places under a log row: the log model, the filters and the flat list of the table.
+lusan_add_test(log_child_rows_tests TARGET lusan_log_child_rows_tests LABEL ui SOURCE log/LogChildRowsTests.cpp)
 
 # The markers a log file carries: the flag of a marked row and the markers in the tooltip.
 lusan_add_test(log_marker_tests TARGET lusan_log_marker_tests LABEL ui SOURCE log/LogMarkerTests.cpp)
