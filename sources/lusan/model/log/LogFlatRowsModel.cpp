@@ -475,7 +475,7 @@ void LogFlatRowsModel::_onLayoutChanged()
     for (qsizetype i = 0; i < mLayoutProxy.size(); ++i)
     {
         // A child row whose log row the filter hides has no parent any more and is gone with it.
-        const QModelIndex& source{ mLayoutSource[i] };
+        const QModelIndex source(mLayoutSource[i]);
         from.append(mLayoutProxy[i]);
         to.append(mLayoutChild[i] && (source.parent().isValid() == false) ? QModelIndex() : mapFromSource(source));
     }
