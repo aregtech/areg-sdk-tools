@@ -31,6 +31,7 @@
 #include "lusan/model/log/LoggingScopesModelBase.hpp"
 #include "lusan/view/common/MdiMainWindow.hpp"
 #include "lusan/view/common/NaviOfflineLogsScopes.hpp"
+#include "lusan/view/log/LogHitMap.hpp"
 #include "lusan/view/log/OfflineLogViewer.hpp"
 
 #include "tests/common/MenuTestEnv.hpp"
@@ -45,6 +46,7 @@
 #include <QDateTime>
 #include <QFile>
 #include <QMenu>
+#include <QPointer>
 #include <QStandardPaths>
 #include <QTableView>
 #include <QTemporaryDir>
@@ -401,6 +403,29 @@ int main(int argc, char* argv[])
         LusanTest::waitFor([&asked]() { return asked; }, 1500);
         watch.stop();
         check(asked == false, QStringLiteral("no reload question for a log file"));
+    }
+
+    std::printf("--- a closed log window that waits for its deletion ignores new row marks\n");
+    {
+        Archive archive(window, path);
+        check(archive.isReady(), QStringLiteral("the archive is open"));
+        QPointer<OfflineLogViewer> closed(archive.view);
+        if (closed != nullptr)
+        {
+            closed->setModified(false);
+            closed->parentWidget()->close();
+            archive.view = nullptr;
+            check(closed != nullptr, QStringLiteral("the closed window is deleted later"));
+            if (closed != nullptr)
+            {
+                closed->setRowMarks(LogHitMap::RowMarks{ { 1u, LogHitMap::sRowMark{ QColor(Qt::red), 1 } } });
+                closed->setRowMarks(LogHitMap::RowMarks{ });
+            }
+
+            QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            QApplication::processEvents();
+            check(closed == nullptr, QStringLiteral("the closed window is deleted"));
+        }
     }
 
     std::printf("Done: %d checks, %d failures\n", gChecks, gFailures);

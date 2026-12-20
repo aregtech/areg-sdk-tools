@@ -426,6 +426,7 @@ void LiveLogViewer::cleanResources()
     mHighlight = nullptr;
     mSessionBar = nullptr;
     mEmptyState = nullptr;
+    mHitMap = nullptr;
     mHighlightColumn = -1;
     
     delete mFlat;

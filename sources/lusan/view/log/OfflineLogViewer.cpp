@@ -256,6 +256,7 @@ void OfflineLogViewer::cleanResources()
     mHighlight = nullptr;
     mSessionBar = nullptr;
     mEmptyState = nullptr;
+    mHitMap = nullptr;
     mHighlightColumn = -1;
 
     delete mFlat;

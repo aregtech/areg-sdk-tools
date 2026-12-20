@@ -118,8 +118,10 @@ namespace
             mOpen = mWriter.connect(areg::String(path.toStdString().c_str()), areg::DatabaseRole::Recorder);
             if (mOpen)
             {
-                areg::ext::SqliteStatement last(mWriter.database(), "SELECT IFNULL(MAX(id), 0) FROM logs;");
-                mNext = (last.next() == areg::ext::SqliteStatement::QueryResult::HasMore ? static_cast<uint32_t>(last.as_int64(0)) : 0u) + 1u;
+                areg::ext::SqliteStatement last(mWriter.database(), "SELECT IFNULL(MAX(id), 0), IFNULL(MAX(time_created), 0) FROM logs;");
+                const bool found{ last.next() == areg::ext::SqliteStatement::QueryResult::HasMore };
+                mNext = (found ? static_cast<uint32_t>(last.as_int64(0)) : 0u) + 1u;
+                mLastTime = (found ? static_cast<TIME64>(last.as_int64(1)) : 0);
             }
 
             mFirst = mNext;
@@ -129,6 +131,12 @@ namespace
         uint32_t firstId(void) const
         {
             return mFirst;
+        }
+
+        //!< The time of the newest row the log file holds before the test sends anything.
+        TIME64 lastTime(void) const
+        {
+            return mLastTime;
         }
 
         ~Collector(void)
@@ -195,6 +203,7 @@ namespace
         bool        mInWrite{ false };
         uint32_t    mNext   { 1u };
         uint32_t    mFirst  { 1u };
+        TIME64      mLastTime{ 0 };
     };
 
     //!< One child row under each of the given log rows.
@@ -304,7 +313,6 @@ int main(int argc, char* argv[])
     MdiMainWindow window;
     window.resize(1600, 1000);
     QApplication::processEvents();
-    gStart = static_cast<TIME64>(QDateTime::currentMSecsSinceEpoch() + 1000) * 1000;
 
     constexpr uint32_t capacity{ LiveLogsModel::LIVE_LOG_CAPACITY };
     constexpr uint32_t block{ LiveLogsModel::LIVE_LOG_READ_BLOCK };
@@ -312,7 +320,8 @@ int main(int argc, char* argv[])
     {
         const QString path{ tempFile("lusan-live-window.sqlog") };
         Collector collector(path);
-        CHECK(collector.isOpen());
+        CHECK(collector.isOpen() && (collector.lastTime() != 0));
+        gStart = collector.lastTime() + 1000;
 
         // The log file starts with a row of its own, so the first row of the file is not a sent log.
         const uint32_t sent{ collector.firstId() };
