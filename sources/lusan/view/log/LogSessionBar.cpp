@@ -294,6 +294,7 @@ void LogSessionBar::_buildMainRow(void)
         // button is checked every arriving log keeps the table at its end.
         mMoveBottom->setCheckable(true);
         mMoveBottom->setChecked(true);
+        connect(mMoveBottom, &QToolButton::toggled, this, [this](bool checked) { emit signalFollowingChanged(checked); });
         mMoveBottom->setWhatsThis(tr("Moves the table to its last row and holds it there, so the newest log stays in sight. Scrolling away releases it."));
     }
     else
@@ -327,8 +328,11 @@ QWidget* LogSessionBar::_buildNoticeLine(LogSessionBar::eNotice which)
     layout->setContentsMargins(_barMargin, 1, _barMargin, 1);
     layout->setSpacing(6);
 
+    // New logs are news, not a warning, and stay on while they keep arriving.
+    const bool news{ which == LogSessionBar::eNotice::NoticeNewLogs };
     QLabel* mark = new QLabel(line);
-    mark->setPixmap(NELusanCommon::iconWarning(NELusanCommon::SizeBig).pixmap(NaviToolbarWindow::NAVI_TOOL_ICON, NaviToolbarWindow::NAVI_TOOL_ICON));
+    const QIcon icon{ news ? NELusanCommon::iconScrollBottom(NELusanCommon::SizeBig) : NELusanCommon::iconWarning(NELusanCommon::SizeBig) };
+    mark->setPixmap(icon.pixmap(NaviToolbarWindow::NAVI_TOOL_ICON, NaviToolbarWindow::NAVI_TOOL_ICON));
     layout->addWidget(mark);
 
     mNoticeText[slot] = new QLabel(line);
@@ -349,6 +353,7 @@ QWidget* LogSessionBar::_buildNoticeLine(LogSessionBar::eNotice which)
     dismiss->setIconSize(QSize(NaviToolbarWindow::NAVI_TOOL_ICON, NaviToolbarWindow::NAVI_TOOL_ICON));
     dismiss->setAutoRaise(true);
     dismiss->setToolTip(tr("Hide this notice"));
+    dismiss->setVisible(news == false);
     layout->addWidget(dismiss);
     connect(dismiss, &QToolButton::clicked, this, [this, which]() { hideNotice(which); });
 
@@ -680,6 +685,15 @@ void LogSessionBar::hideNotice(LogSessionBar::eNotice which)
     _updateNoticeRow();
 }
 
+QString LogSessionBar::noticeText(LogSessionBar::eNotice which) const
+{
+    const int slot{ static_cast<int>(which) };
+    if ((slot < 0) || (slot >= static_cast<int>(LogSessionBar::eNotice::NoticeCount)) || (mNoticeLine[slot]->isVisibleTo(mNoticeRow) == false))
+        return QString();
+
+    return mNoticeText[slot]->text();
+}
+
 bool LogSessionBar::isSearchingAllLogs(void) const
 {
     return mSearchScope->isChecked();
@@ -694,8 +708,12 @@ void LogSessionBar::setFollowing(bool follow)
 {
     if (mMoveBottom->isCheckable() && (mMoveBottom->isChecked() != follow))
     {
-        const QSignalBlocker blocker(mMoveBottom);
-        mMoveBottom->setChecked(follow);
+        {
+            const QSignalBlocker blocker(mMoveBottom);
+            mMoveBottom->setChecked(follow);
+        }
+
+        emit signalFollowingChanged(follow);
     }
 }
 

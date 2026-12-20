@@ -91,6 +91,7 @@ public:
         , NoticeRevealed        //!< A row a filter hides is drawn because the search found it.
         , NoticeSkipped         //!< The live window left out logs it could not draw in time.
         , NoticeDropped         //!< The log file dropped logs it could not save in time.
+        , NoticeNewLogs         //!< Logs arrived while the live window does not follow them.
         , NoticeCount           //!< Number of lines.
     };
 
@@ -209,7 +210,8 @@ public:
     bool isFollowing(void) const;
 
     /**
-     * \brief   Sets the follow state without emitting the toggle signal.
+     * \brief   Sets the follow state without emitting the toggle signal of the button. A change
+     *          is told by signalFollowingChanged().
      * \param   follow  True to keep the newest row in sight.
      **/
     void setFollowing(bool follow);
@@ -276,6 +278,12 @@ public:
      **/
     void hideNotice(LogSessionBar::eNotice which);
 
+    /**
+     * \brief   Returns the words of a notice line, or an empty string while the line is hidden.
+     * \param   which   The line to read.
+     **/
+    QString noticeText(LogSessionBar::eNotice which) const;
+
 //////////////////////////////////////////////////////////////////////////
 // Signals
 //////////////////////////////////////////////////////////////////////////
@@ -291,6 +299,12 @@ signals:
      * \param   which   The line the link belongs to.
      **/
     void signalNoticeAction(LogSessionBar::eNotice which);
+
+    /**
+     * \brief   Emitted when the follow state changes, by the reader or by setFollowing().
+     * \param   following   True when the table keeps the newest row in sight.
+     **/
+    void signalFollowingChanged(bool following);
 
     /**
      * \brief   Emitted when the reader changes the priorities the table draws.

@@ -37,6 +37,8 @@ LogSearchModel::LogSearchModel(QAbstractItemModel* logModel)
     , mColFound     (static_cast<int>(InvalidPos))
     , mPosStart     (static_cast<int>(InvalidPos))
     , mPosEnd       (static_cast<int>(InvalidPos))
+    , mChildFound   (-1)
+    , mSearchChildren(false)
 {
 }
 
@@ -72,6 +74,7 @@ void LogSearchModel::resetSearch()
     mColFound       = static_cast<int>(InvalidPos);
     mPosStart       = static_cast<int>(InvalidPos);
     mPosEnd         = static_cast<int>(InvalidPos);
+    mChildFound     = -1;
     mIsMatchCase    = false;
     mIsMatchWord    = false;
     mIsWildcard     = false;
@@ -100,7 +103,10 @@ LogSearchModel::sFoundPos LogSearchModel::nextSearch(uint32_t lastFound)
     uint32_t startAt {lastFound};
     if (isValidPosition(startAt) == false)
         return result;
-    
+
+    // Going on from its own hit, the search stays in the child row of that hit.
+    int32_t child{ (startAt == mRowFound) ? mChildFound : -1 };
+
     int32_t posStart{ static_cast<int32_t>(mPosStart) };
     int32_t posEnd  { static_cast<int32_t>(mPosEnd)   };
     bool    doSearch{ true };
@@ -111,49 +117,93 @@ LogSearchModel::sFoundPos LogSearchModel::nextSearch(uint32_t lastFound)
         bool found{false};
         if (mLogModel->hasIndex(startAt, 0))
         {
-            QModelIndex index = mLogModel->index(startAt, 0);
-            const areg::LogEntry* log{ mLogModel->data(index, static_cast<int>(Qt::ItemDataRole::UserRole)).value<const areg::LogEntry*>() };
-            if (log == nullptr)
+            if (_textAt(startAt, child, mCurrentText) == false)
                 return result;
 
-            mCurrentText = QString::fromUtf8(log->logMessage);
             found = mIsWildcard || mIsMatchWord ? wildcardMatch(mCurrentText, regex, posStart, posEnd) : stringMatch(mCurrentText, posStart, posEnd);
             if (found)
             {
-                mRowFound       = startAt;
-                doSearch        = false;
-                result.colFound = 0;
-                result.posEnd   = mPosEnd;
-                result.posStart = mPosStart;
-                result.rowFound = mRowFound;
+                mRowFound         = startAt;
+                mChildFound       = child;
+                doSearch          = false;
+                result.colFound   = 0;
+                result.posEnd     = mPosEnd;
+                result.posStart   = mPosStart;
+                result.rowFound   = mRowFound;
+                result.childFound = mChildFound;
             }
         }
 
         if (found == false)
         {
             mCurrentText.clear();
-            uint32_t rowCount = static_cast<uint32_t>(mLogModel->rowCount(QModelIndex()));
-            if (mIsBackward == false)
-            {
-                startAt = (startAt < (rowCount - 1)) ? startAt + 1 : 0;
-            }
-            else
-            {
-                startAt = (startAt == 0) ? rowCount - 1 : startAt - 1;
-            }
-            
+            _step(startAt, child);
             posStart = InvalidPos;
             posEnd   = InvalidPos;
-            if (startAt == mRowBegin)
+            if ((startAt == mRowBegin) && (child < 0))
             {
-                doSearch = false;
-                mRowFound = InvalidPos;
+                doSearch    = false;
+                mRowFound   = InvalidPos;
+                mChildFound = -1;
             }
         }
         
     } while (doSearch);
     
     return result;
+}
+
+int LogSearchModel::_childCount(uint32_t row) const
+{
+    if ((mSearchChildren == false) || (mLogModel == nullptr))
+        return 0;
+
+    // Asking a proxy for the child rows of a row without any would make it keep a mapping per row.
+    const QModelIndex parent{ mLogModel->index(static_cast<int>(row), 0) };
+    return (mLogModel->hasChildren(parent) ? mLogModel->rowCount(parent) : 0);
+}
+
+bool LogSearchModel::_textAt(uint32_t row, int32_t child, QString& text) const
+{
+    const QModelIndex index{ mLogModel->index(static_cast<int>(row), 0) };
+    if (child >= 0)
+    {
+        text = mLogModel->index(child, 0, index).data(LoggingModelBase::SearchTextRole).toString();
+        return true;
+    }
+
+    const areg::LogEntry* log{ mLogModel->data(index, static_cast<int>(Qt::ItemDataRole::UserRole)).value<const areg::LogEntry*>() };
+    if (log == nullptr)
+        return false;
+
+    text = QString::fromUtf8(log->logMessage);
+    return true;
+}
+
+void LogSearchModel::_step(uint32_t& row, int32_t& child) const
+{
+    const uint32_t rowCount{ static_cast<uint32_t>(mLogModel->rowCount(QModelIndex())) };
+    if (mIsBackward == false)
+    {
+        if (child + 1 < _childCount(row))
+        {
+            ++ child;
+        }
+        else
+        {
+            row   = (row < (rowCount - 1)) ? row + 1 : 0;
+            child = -1;
+        }
+    }
+    else if (child >= 0)
+    {
+        -- child;
+    }
+    else
+    {
+        row   = (row == 0) ? rowCount - 1 : row - 1;
+        child = _childCount(row) - 1;
+    }
 }
 
 bool LogSearchModel::wildcardMatch(const QString& text, const QRegularExpression & regex, int posStart, int posEnd)
@@ -211,9 +261,9 @@ bool LogSearchModel::wildcardMatch(const QString& text, const QRegularExpression
     }
 }
 
-QList<uint32_t> LogSearchModel::collectMatches(void) const
+QList<uint64_t> LogSearchModel::collectMatches(void) const
 {
-    QList<uint32_t> result;
+    QList<uint64_t> result;
     if (mSearchPhrase.isEmpty() || (mLogModel == nullptr))
         return result;
 
@@ -232,7 +282,17 @@ QList<uint32_t> LogSearchModel::collectMatches(void) const
         const QString text{ QString::fromUtf8(log->logMessage) };
         if (byPattern ? regex.match(text).hasMatch() : text.contains(mSearchPhrase, sensitivity))
         {
-            result.append(static_cast<uint32_t>(row));
+            result.append(LogSearchModel::hitOf(static_cast<uint32_t>(row), -1));
+        }
+
+        const int children{ _childCount(static_cast<uint32_t>(row)) };
+        for (int child = 0; child < children; ++child)
+        {
+            const QString note{ mLogModel->index(child, 0, index).data(LoggingModelBase::SearchTextRole).toString() };
+            if (byPattern ? regex.match(note).hasMatch() : note.contains(mSearchPhrase, sensitivity))
+            {
+                result.append(LogSearchModel::hitOf(static_cast<uint32_t>(row), child));
+            }
         }
     }
 

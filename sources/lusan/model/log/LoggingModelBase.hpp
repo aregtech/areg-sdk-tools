@@ -90,6 +90,10 @@ public:
     //!< unsigned int. Nothing on a log row.
     static constexpr int    ChildIdRole     { Qt::ItemDataRole::UserRole + 6 };
 
+    //!< The role that answers the text the search reads in a child row, as a string.
+    //!< Nothing on a log row, where the search reads the message of the log.
+    static constexpr int    SearchTextRole  { Qt::ItemDataRole::UserRole + 7 };
+
     //!< A marker of a log row, as the log file keeps it.
     using LogMarker     = areg::ext::LogSqliteDatabase::LogMarker;
 
@@ -981,6 +985,37 @@ protected:
      * \param   count   The number of entries to drop. Limited by the number of entries.
      **/
     void evictOldest(uint32_t count);
+
+    /**
+     * \brief   What one read of rows from the database did to the model.
+     **/
+    struct sWindowRead
+    {
+        int     read    { 0 };  //!< The rows the database gave.
+        int     added   { 0 };  //!< The rows put into the model.
+        int     floored { 0 };  //!< The rows left out for an id at or below the floor.
+        int     cut     { 0 };  //!< The rows dropped at the far end to stay within the capacity.
+    };
+
+    /**
+     * \brief   Reads rows of the database next to the loaded rows, by keyset from the first or the
+     *          last loaded row, and adds the ones that are not loaded yet. Then drops rows at the
+     *          other end until the model holds at most the capacity.
+     * \param   before      If true, reads the rows before the first loaded row, else the rows after the last.
+     * \param   count       The greatest number of rows to read.
+     * \param   capacity    The greatest number of rows the model holds afterwards.
+     * \param   floorId     Rows with an id at or below it are left out. 0 leaves out none.
+     **/
+    sWindowRead readRowsNextTo(bool before, uint32_t count, uint32_t capacity, uint32_t floorId);
+
+    /**
+     * \brief   Replaces the loaded rows with the rows of the database after or before a keyset place.
+     * \param   place       The place to read from. A zeroed place starts at the first or the last row.
+     * \param   backward    If true, reads the rows before the place, else the rows after it.
+     * \param   count       The greatest number of rows to read.
+     * \param   floorId     Rows with an id at or below it are left out. 0 leaves out none.
+     **/
+    sWindowRead readRowsFrom(const areg::ext::LogSqliteDatabase::LogPosition& place, bool backward, uint32_t count, uint32_t floorId);
 
     /**
      * \brief   Returns the number of rows the current query reads from the database.

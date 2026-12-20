@@ -148,6 +148,9 @@ lusan_add_test(log_column_tests TARGET lusan_log_column_tests LABEL ui SOURCE lo
 # The rows an extension places under a log row: the log model, the filters and the flat list of the table.
 lusan_add_test(log_child_rows_tests TARGET lusan_log_child_rows_tests LABEL ui SOURCE log/LogChildRowsTests.cpp)
 
+# The live log window while it does not follow the newest logs: rows kept, new logs counted, rows read from the log file.
+lusan_add_test(live_window_tests TARGET lusan_live_window_tests LABEL ui SOURCE log/LiveWindowTests.cpp)
+
 # The markers a log file carries: the flag of a marked row and the markers in the tooltip.
 lusan_add_test(log_marker_tests TARGET lusan_log_marker_tests LABEL ui SOURCE log/LogMarkerTests.cpp)
 

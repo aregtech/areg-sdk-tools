@@ -107,12 +107,15 @@ public:
      **/
     void setSource(LoggingModelBase* model, LogViewerFilter* filter, LogFlatRowsModel* rows = nullptr);
 
+    //!< No hit: the search stands on nothing.
+    static constexpr uint64_t   NoHit   { ~static_cast<uint64_t>(0) };
+
     /**
-     * \brief   Names the rows the search phrase matches.
-     * \param   hits    The rows of the model, ascending.
-     * \param   current The row the search is standing on, or -1.
+     * \brief   Names the rows and child rows the search phrase matches.
+     * \param   hits    The hits in the rows of the model, made by LogSearchModel::hitOf().
+     * \param   current The hit the search is standing on, or NoHit.
      **/
-    void setHits(const QList<uint32_t>& hits, int current);
+    void setHits(const QList<uint64_t>& hits, uint64_t current);
 
     /**
      * \brief   Drops every mark and redraws the map empty.
@@ -170,8 +173,8 @@ private:
     LogFlatRowsModel*   mRows;      //!< The rows the table draws, or nullptr for the rows of the filter.
     QTimer*             mRebuild;   //!< Collects a run of row changes into one build.
     QVector<uint8_t>    mLines;     //!< One mark set per line of the map, top to bottom.
-    QList<uint32_t>     mHits;      //!< The rows the search phrase matches, ascending.
-    int                 mCurrent;   //!< The row the search is standing on, or -1.
+    QList<uint64_t>     mHits;      //!< The hits of the search phrase in the rows of the model.
+    uint64_t            mCurrent;   //!< The hit the search is standing on, or NoHit.
     RowMarks            mRowMarks;  //!< The marks of rows by database id.
     QVector<QRgb>       mMarkColors;//!< The colour of the row mark per line of the map, 0 for none.
     QVector<int>        mMarkWeight;//!< The weight of the row mark per line of the map.

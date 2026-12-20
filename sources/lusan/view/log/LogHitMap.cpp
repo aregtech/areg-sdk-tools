@@ -23,6 +23,7 @@
 
 #include "lusan/common/NELogPalette.hpp"
 #include "lusan/model/log/LogFlatRowsModel.hpp"
+#include "lusan/model/log/LogSearchModel.hpp"
 #include "lusan/model/log/LogViewerFilter.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
 
@@ -52,7 +53,7 @@ LogHitMap::LogHitMap(QTableView* table)
     , mRebuild  (nullptr)
     , mLines    ( )
     , mHits     ( )
-    , mCurrent  (-1)
+    , mCurrent  (LogHitMap::NoHit)
     , mRowMarks ( )
     , mMarkColors( )
     , mMarkWeight( )
@@ -94,7 +95,7 @@ void LogHitMap::setSource(LoggingModelBase* model, LogViewerFilter* filter, LogF
     refresh();
 }
 
-void LogHitMap::setHits(const QList<uint32_t>& hits, int current)
+void LogHitMap::setHits(const QList<uint64_t>& hits, uint64_t current)
 {
     mHits    = hits;
     mCurrent = current;
@@ -104,11 +105,11 @@ void LogHitMap::setHits(const QList<uint32_t>& hits, int current)
 
 void LogHitMap::clearHits(void)
 {
-    if (mHits.isEmpty() && (mCurrent < 0))
+    if (mHits.isEmpty() && (mCurrent == LogHitMap::NoHit))
         return;
 
     mHits.clear();
-    mCurrent = -1;
+    mCurrent = LogHitMap::NoHit;
     _build();
     update();
 }
@@ -233,16 +234,24 @@ void LogHitMap::_build(void)
         }
     }
 
-    for (uint32_t hit : mHits)
+    for (uint64_t hit : mHits)
     {
-        const QModelIndex shownAt{ mFilter->mapFromSource(mModel->index(static_cast<int>(hit), 0)) };
+        const int child{ LogSearchModel::childOfHit(hit) };
+        const QModelIndex source{ mModel->index(static_cast<int>(LogSearchModel::rowOfHit(hit)), 0) };
+        const QModelIndex shownAt{ mFilter->mapFromSource(child < 0 ? source : mModel->index(child, 0, source)) };
         if (shownAt.isValid() == false)
             continue;
 
-        const int line{ ((mRows != nullptr ? mRows->fromSourceRow(shownAt.row()) : shownAt.row()) * lines) / drawn };
-        const uint8_t mark{ static_cast<uint8_t>((mCurrent >= 0) && (hit == static_cast<uint32_t>(mCurrent))
-                                                 ? LogHitMap::eMark::MarkCurrent
-                                                 : LogHitMap::eMark::MarkHit) };
+        // A hit in a child row the table does not draw sits on the line of its log row.
+        const int shownRow{ child < 0 ? shownAt.row() : shownAt.parent().row() };
+        int place{ mRows != nullptr ? mRows->mapFromSource(shownAt).row() : -1 };
+        if (place < 0)
+        {
+            place = (mRows != nullptr ? mRows->fromSourceRow(shownRow) : shownRow);
+        }
+
+        const int line{ (place * lines) / drawn };
+        const uint8_t mark{ static_cast<uint8_t>(hit == mCurrent ? LogHitMap::eMark::MarkCurrent : LogHitMap::eMark::MarkHit) };
         mLines[line] = static_cast<uint8_t>(mLines[line] | mark);
     }
 }

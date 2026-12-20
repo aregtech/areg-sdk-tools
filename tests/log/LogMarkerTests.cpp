@@ -37,6 +37,8 @@
 #include "lusan/view/common/MdiMainWindow.hpp"
 #include "lusan/view/log/LogFilterChips.hpp"
 #include "lusan/view/log/LogHitMap.hpp"
+#include "lusan/view/log/LogSessionBar.hpp"
+#include "lusan/view/common/SearchLineEdit.hpp"
 #include "lusan/view/log/LogTableView.hpp"
 #include "lusan/view/log/LogTextHighlight.hpp"
 #include "lusan/view/log/OfflineLogViewer.hpp"
@@ -139,7 +141,7 @@ namespace
         }
     };
 
-    bool writeLogFile(const QString& path, int count = LogCount)
+    bool writeLogFile(const QString& path, int count = LogCount, const QStringList& texts = QStringList())
     {
         constexpr ITEM_ID Process{ 256 };
         areg::ext::LogSqliteDatabase db;
@@ -166,10 +168,11 @@ namespace
             entry.logThreadId    = 2u;
             entry.logTimestamp   = 1000 + i;
             entry.logReceived    = 1000 + i;
-            entry.logMessageLen  = 4u;
+            const QByteArray text{ i < texts.size() ? texts[i].toUtf8() : QByteArray("line") };
+            entry.logMessageLen  = static_cast<uint32_t>(text.size());
             entry.logModuleLen   = 3u;
             entry.logThreadLen   = 6u;
-            std::memcpy(entry.logMessage, "line"  , 5);
+            std::memcpy(entry.logMessage, text.constData(), static_cast<size_t>(text.size()) + 1u);
             std::memcpy(entry.logModule , "app"   , 4);
             std::memcpy(entry.logThread , "worker", 7);
             db.log_message(entry);
@@ -652,6 +655,161 @@ int main(int argc, char* argv[])
 
             model.removeChildRows(notes);
             CHECK(table.model()->rowCount() == RowCount);
+            closeLog(*view);
+        }
+    }
+
+    std::printf("[search] the search finds the phrase in child rows too, in the order of the table, and the scrollbar marks name them\n");
+    {
+        const QStringList texts{ QStringLiteral("alpha"), QStringLiteral("beta note"), QStringLiteral("gamma")
+                               , QStringLiteral("delta"), QStringLiteral("epsilon note"), QStringLiteral("zeta") };
+        const QString searchPath{ dir.filePath(QStringLiteral("search.sqlog")) };
+        CHECK(writeLogFile(searchPath, static_cast<int>(texts.size()), texts));
+        OfflineLogViewer* view{ openLog(window, searchPath, static_cast<int>(texts.size()) + 1) };
+        CHECK(view != nullptr);
+        LogSessionBar* bar{ view != nullptr ? view->getSessionBar() : nullptr };
+        SearchLineEdit* phrase{ bar != nullptr ? bar->ctrlSearch() : nullptr };
+        CHECK(phrase != nullptr);
+        if ((view != nullptr) && (phrase != nullptr))
+        {
+            LoggingModelBase& model{ *view->getLoggingModel() };
+            LogTableView& table{ *qobject_cast<LogTableView*>(view->getLoggingTable()) };
+            LogViewerFilter* filter{ qobject_cast<LogViewerFilter*>(qobject_cast<QAbstractProxyModel*>(table.model())->sourceModel()) };
+            const int message{ model.fromColumnToIndex(LoggingModelBase::eColumn::LogColumnMessage) };
+            const auto idOf = [&model](const QString& text) {
+                        for (int row = 0; row < model.rowCount(); ++row)
+                        {
+                            const areg::LogEntry* entry{ model.getLogData(row) };
+                            if ((entry != nullptr) && (QString::fromUtf8(entry->logMessage) == text))
+                                return model.getRowId(row);
+                        }
+
+                        return 0u;
+                    };
+            const uint32_t beta{ idOf(texts[1]) };
+            const uint32_t gamma{ idOf(texts[2]) };
+            const uint32_t epsilon{ idOf(texts[4]) };
+            NoteRows notes;
+            notes.mRowId = gamma;
+            model.addChildRows(notes);
+
+            using Place = QPair<uint32_t, uint32_t>;
+            const auto place = [&table]() { const int row{ table.currentIndex().row() }; return Place(table.rowIdAt(row), table.childIdAt(row)); };
+            const auto find = [phrase]() {
+                        emit phrase->signalSearchText(phrase->text(), false, false, false, phrase->isBackwardChecked());
+                        QApplication::processEvents();
+                    };
+            const auto search = [phrase](const QString& text) {
+                        phrase->setText(QString());
+                        phrase->setText(text);
+                        QApplication::processEvents();
+                    };
+
+            // Forward: the log row, then its child rows, then the next log row.
+            table.setCurrentIndex(table.model()->index(0, 0));
+            search(QStringLiteral("note"));
+            find();
+            CHECK(place() == Place(beta, 0u));
+            find();
+            CHECK(place() == Place(gamma, 1u));
+
+            // The phrase is marked in the child row it was found in, and not in the other one.
+            const QImage shot{ table.viewport()->grab().toImage() };
+            const QRgb marked{ NELogPalette::markColor(NELogPalette::eLogMarkRole::MarkSearchHit).rgb() };
+            const auto painted = [&table, &shot, marked, message](int row) {
+                        const QRect cell{ table.visualRect(table.model()->index(row, message)) };
+                        for (int x = cell.left(); x < cell.right(); ++x)
+                        {
+                            if (QColor(shot.pixel(x, cell.center().y())).rgb() == marked)
+                                return true;
+                        }
+
+                        return false;
+                    };
+
+            CHECK(painted(table.currentIndex().row()));
+            CHECK(painted(table.currentIndex().row() + 1) == false);
+            find();
+            CHECK(place() == Place(gamma, 2u));
+            find();
+            CHECK(place() == Place(epsilon, 0u));
+
+            // Backward: the child rows of a log row come before it.
+            table.setCurrentIndex(table.model()->index(table.model()->rowCount() - 1, 0));
+            phrase->buttonSearchBackward()->setChecked(true);
+            search(QStringLiteral("note"));
+            find();
+            CHECK(place() == Place(epsilon, 0u));
+            find();
+            CHECK(place() == Place(gamma, 2u));
+            find();
+            CHECK(place() == Place(gamma, 1u));
+            find();
+            CHECK(place() == Place(beta, 0u));
+            phrase->buttonSearchBackward()->setChecked(false);
+
+            // Child rows the table does not draw are not searched.
+            view->setChildRowsShown(false);
+            table.setCurrentIndex(table.model()->index(0, 0));
+            search(QStringLiteral("first note"));
+            find();
+            CHECK(table.currentIndex().row() == 0);
+            view->setChildRowsShown(true);
+            find();
+            CHECK(place() == Place(gamma, 1u));
+
+            // Every row the window holds: a child row under a row a filter hides is drawn with its row.
+            IdCondition kept;
+            for (int row = 0; row < model.rowCount(); ++row)
+            {
+                kept.ids.insert(model.getRowId(row));
+            }
+
+            kept.ids.remove(gamma);
+            filter->addRowCondition(kept);
+            QApplication::processEvents();
+            CHECK(table.rowOfId(gamma) < 0);
+            bar->ctrlSearchScope()->setChecked(true);
+            table.setCurrentIndex(table.model()->index(0, 0));
+            search(QStringLiteral("second note"));
+            find();
+            CHECK(place() == Place(gamma, 2u));
+            bar->ctrlSearchScope()->setChecked(false);
+            filter->removeRowCondition(kept);
+            QApplication::processEvents();
+
+            // The rows the table shows, with a filter on: the scrollbar marks sit on the drawn hits.
+            kept.ids.insert(gamma);
+            kept.ids.remove(idOf(texts[0]));
+            kept.ids.remove(beta);
+            filter->addRowCondition(kept);
+            table.setVerticalScrollBarPolicy(Qt::ScrollBarPolicy::ScrollBarAlwaysOn);
+            QApplication::processEvents();
+            LogHitMap* map{ view->findChild<LogHitMap*>() };
+            CHECK(map != nullptr);
+            if (map != nullptr)
+            {
+                table.setCurrentIndex(table.model()->index(0, 0));
+                search(QStringLiteral("note"));
+                find();
+                CHECK(place() == Place(gamma, 1u));
+                const int drawn{ table.model()->rowCount() };
+                const auto lineOf = [map, drawn](int row) { return (row * map->height()) / drawn; };
+                const auto hitAt = [map](int line) {
+                            const QColor hit{ map->palette().color(QPalette::ColorRole::Highlight) };
+                            const QColor color(map->grab().toImage().pixel(map->width() - 1, line));
+                            return (color.rgb() == hit.rgb()) || (color.rgb() == hit.darker(130).rgb());
+                        };
+                CHECK(map->height() > 4 * drawn);
+                CHECK(hitAt(lineOf(table.rowOfId(gamma) + 1)));
+                CHECK(hitAt(lineOf(table.rowOfId(gamma) + 2)));
+                CHECK(hitAt(lineOf(table.rowOfId(epsilon))));
+                CHECK(hitAt(lineOf(table.rowOfId(gamma))) == false);
+                CHECK(hitAt(lineOf(table.rowOfId(idOf(texts[3])))) == false);
+            }
+
+            filter->removeRowCondition(kept);
+            model.removeChildRows(notes);
             closeLog(*view);
         }
     }

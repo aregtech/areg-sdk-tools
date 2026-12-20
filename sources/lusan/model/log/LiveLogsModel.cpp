@@ -82,6 +82,18 @@ LiveLogsModel::LiveLogsModel(QObject *parent)
     , mConServiceDisconnected   ( )
     , mConRegisterScopes        ( )
     , mConUpdateScopes          ( )
+
+    , mParked                   (false)
+    , mAtStart                  (true)
+    , mAtEnd                    (true)
+    , mNewLogs                  (0u)
+    , mLastId                   (0u)
+    , mLastPlace                ( )
+    , mFloorId                  (0u)
+    , mFloorPlace               ( )
+    , mTailLostId               (0u)
+    , mTailLogs                 ( )
+    , mTailIds                  ( )
 {
 }
 
@@ -148,6 +160,9 @@ void LiveLogsModel::restartLogging(const QString& dbName /*= QString()*/)
 {
     beginResetModel();
     cleanLogs();
+    _resetWindowState(0u, areg::ext::LogSqliteDatabase::LogPosition{});
+    mLastId    = 0u;
+    mLastPlace = areg::ext::LogSqliteDatabase::LogPosition{};
     const QString dbPath{ _releaseDatabase() };
     if (LogObserver::restart(dbName) == false)
     {
@@ -208,12 +223,7 @@ void LiveLogsModel::slotLogMessage(const areg::SharedBuffer& logMessage, uint32_
     if (logMessage.is_empty())
         return;
 
-    if (static_cast<uint32_t>(mLogs.size()) >= LiveLogsModel::LIVE_LOG_CAPACITY)
-    {
-        evictOldest(LiveLogsModel::LIVE_LOG_EVICT_BLOCK);
-    }
-
-    appendLogEntry(logMessage, rowId);
+    _receiveLogs(std::vector<areg::SharedBuffer>{ logMessage }, std::vector<uint32_t>{ rowId });
 }
 
 void LiveLogsModel::slotLogBatchReady(uint64_t sequence)
@@ -221,6 +231,12 @@ void LiveLogsModel::slotLogBatchReady(uint64_t sequence)
     std::vector<areg::SharedBuffer> logs;
     std::vector<uint32_t> rowIds;
     uint32_t skipped{ LogObserver::takeLogBatches(sequence, logs, rowIds) };
+    if (mParked)
+    {
+        _receiveLogs(std::move(logs), std::move(rowIds));
+        return;
+    }
+
     if (logs.size() > LiveLogsModel::LIVE_LOG_CAPACITY)
     {
         const std::ptrdiff_t extra{ static_cast<std::ptrdiff_t>(logs.size() - LiveLogsModel::LIVE_LOG_CAPACITY) };
@@ -229,21 +245,174 @@ void LiveLogsModel::slotLogBatchReady(uint64_t sequence)
         skipped += static_cast<uint32_t>(extra);
     }
 
-    if (logs.empty() == false)
-    {
-        const uint32_t total{ static_cast<uint32_t>(mLogs.size() + logs.size()) };
-        if (total > LiveLogsModel::LIVE_LOG_CAPACITY)
-        {
-            evictOldest(std::max(LiveLogsModel::LIVE_LOG_EVICT_BLOCK, total - LiveLogsModel::LIVE_LOG_CAPACITY));
-        }
-
-        appendLogBatch(std::move(logs), std::move(rowIds), mLoadGeneration);
-    }
-
+    _receiveLogs(std::move(logs), std::move(rowIds));
     if (skipped != 0u)
     {
         emit signalLogsSkipped(skipped);
     }
+}
+
+void LiveLogsModel::_receiveLogs(std::vector<areg::SharedBuffer>&& logs, std::vector<uint32_t>&& rowIds)
+{
+    if (logs.empty())
+        return;
+
+    rowIds.resize(logs.size(), 0u);
+    for (std::size_t i = 0u; i < logs.size(); ++i)
+    {
+        if (rowIds[i] > mLastId)
+        {
+            const areg::LogEntry* entry{ reinterpret_cast<const areg::LogEntry*>(logs[i].buffer()) };
+            mLastId    = rowIds[i];
+            mLastPlace = areg::ext::LogSqliteDatabase::LogPosition{ entry != nullptr ? entry->logTimestamp : 0, mLastId };
+        }
+    }
+
+    if (mParked)
+    {
+        mNewLogs += static_cast<uint32_t>(logs.size());
+        for (std::size_t i = 0u; i < logs.size(); ++i)
+        {
+            mTailLogs.push_back(std::move(logs[i]));
+            mTailIds.push_back(rowIds[i]);
+        }
+
+        while (mTailLogs.size() > LiveLogsModel::LIVE_LOG_TAIL)
+        {
+            mTailLostId = std::max(mTailLostId, mTailIds.front());
+            mTailLogs.pop_front();
+            mTailIds.pop_front();
+        }
+
+        emit signalNewLogs(mNewLogs);
+        return;
+    }
+
+    const uint32_t total{ static_cast<uint32_t>(mLogs.size() + logs.size()) };
+    if (total > LiveLogsModel::LIVE_LOG_CAPACITY)
+    {
+        evictOldest(std::max(LiveLogsModel::LIVE_LOG_EVICT_BLOCK, total - LiveLogsModel::LIVE_LOG_CAPACITY));
+        mAtStart = false;
+    }
+
+    appendLogBatch(std::move(logs), std::move(rowIds), mLoadGeneration);
+}
+
+void LiveLogsModel::park()
+{
+    if (mParked)
+        return;
+
+    mParked     = true;
+    mNewLogs    = 0u;
+    mTailLostId = 0u;
+    mTailLogs.clear();
+    mTailIds.clear();
+}
+
+int LiveLogsModel::readEarlierRows()
+{
+    if (hasEarlierRows() == false)
+        return 0;
+
+    const sWindowRead read{ readRowsNextTo(true, LiveLogsModel::LIVE_LOG_READ_BLOCK, LiveLogsModel::LIVE_LOG_CAPACITY, mFloorId) };
+    if ((read.read < static_cast<int>(LiveLogsModel::LIVE_LOG_READ_BLOCK)) || (read.floored > 0) || mLogs.empty())
+    {
+        mAtStart = true;
+    }
+
+    if (read.cut > 0)
+    {
+        mAtEnd = false;
+    }
+
+    return read.added;
+}
+
+int LiveLogsModel::readLaterRows()
+{
+    if (hasLaterRows() == false)
+        return 0;
+
+    const sWindowRead read{ readRowsNextTo(false, LiveLogsModel::LIVE_LOG_READ_BLOCK, LiveLogsModel::LIVE_LOG_CAPACITY, mFloorId) };
+    if ((read.read < static_cast<int>(LiveLogsModel::LIVE_LOG_READ_BLOCK)) || mLogs.empty())
+    {
+        mAtEnd = true;
+    }
+
+    if (read.cut > 0)
+    {
+        mAtStart = false;
+    }
+
+    return read.added;
+}
+
+bool LiveLogsModel::readFirstRows()
+{
+    if (hasEarlierRows() == false)
+        return false;
+
+    const sWindowRead read{ readRowsFrom(mFloorPlace, false, LiveLogsModel::LIVE_LOG_CAPACITY, mFloorId) };
+    mAtStart = true;
+    mAtEnd   = (read.read < static_cast<int>(LiveLogsModel::LIVE_LOG_CAPACITY));
+    return true;
+}
+
+void LiveLogsModel::resumeFollowing()
+{
+    if (mParked == false)
+        return;
+
+    mParked = false;
+    uint32_t newest{ mRowIds.empty() ? 0u : *std::max_element(mRowIds.begin(), mRowIds.end()) };
+    if (((mAtEnd == false) || (mTailLostId > newest)) && mDatabase.is_operable())
+    {
+        // The window does not reach the newest rows, so it is read again from the end of the file.
+        const sWindowRead read{ readRowsFrom(areg::ext::LogSqliteDatabase::LogPosition{}, true, LiveLogsModel::LIVE_LOG_CAPACITY, mFloorId) };
+        mAtStart = (read.read < static_cast<int>(LiveLogsModel::LIVE_LOG_CAPACITY)) || (read.floored > 0);
+        newest   = mRowIds.empty() ? mFloorId : *std::max_element(mRowIds.begin(), mRowIds.end());
+    }
+
+    mAtEnd = true;
+    std::vector<areg::SharedBuffer> logs;
+    std::vector<uint32_t> ids;
+    logs.reserve(mTailLogs.size());
+    ids.reserve(mTailIds.size());
+    for (std::size_t i = 0u; i < mTailLogs.size(); ++i)
+    {
+        if ((mTailIds[i] > newest) || (mTailIds[i] == 0u))
+        {
+            logs.push_back(std::move(mTailLogs[i]));
+            ids.push_back(mTailIds[i]);
+        }
+    }
+
+    mNewLogs    = 0u;
+    mTailLostId = 0u;
+    mTailLogs.clear();
+    mTailIds.clear();
+    _receiveLogs(std::move(logs), std::move(ids));
+    emit signalNewLogs(0u);
+}
+
+void LiveLogsModel::clearWindow()
+{
+    dataReset();
+    _resetWindowState(mLastId, mLastPlace);
+    emit signalNewLogs(0u);
+}
+
+void LiveLogsModel::_resetWindowState(uint32_t floorId, const areg::ext::LogSqliteDatabase::LogPosition& floorPlace)
+{
+    mAtStart    = true;
+    mAtEnd      = true;
+    mNewLogs    = 0u;
+    mFloorId    = floorId;
+    mFloorPlace = floorPlace;
+    mTailLostId = 0u;
+    mTailLogs.clear();
+    mTailIds.clear();
 }
 
 QString LiveLogsModel::_releaseDatabase()

@@ -195,8 +195,9 @@ public:
      * \brief   Called to move to the specified row of the logs.
      * \param   row     The row to move the log viewer table.
      * \param   select  If true, the specified row of logs will be selected after moving to the specified row.
+     * \param   child   The child row under the row to move to, or -1 for the row itself.
      **/
-    void moveToRow(int row, bool select);
+    void moveToRow(int row, bool select, int child = -1);
 
     /**
      * \brief   Selects the entry with the sources index in the log viewer.
@@ -589,6 +590,19 @@ private:
     void _showHitList(void);
 
     /**
+     * \brief   Returns a hit of the search in the rows of the log model, or LogHitMap::NoHit if
+     *          the row is gone. The search walks the rows of the filter or of the log model.
+     * \param   row     The row of the hit in the rows the search walks.
+     * \param   child   The child row of the hit, or -1 for the row itself.
+     **/
+    uint64_t _modelHit(uint32_t row, int32_t child) const;
+
+    /**
+     * \brief   Returns every hit of the search in the rows of the log model.
+     **/
+    QList<uint64_t> _modelHits(void) const;
+
+    /**
      * \brief   Moves the table to the next row of warning priority or worse.
      * \param   forward True to walk down the table, false to walk up.
      **/
@@ -746,7 +760,8 @@ protected:
     LogSearchModel              mSearch;    //!< The search model, used for searching logs in the log viewer.
     LogSearchModel::sFoundPos   mFoundPos;  //!< The found position of the search in the log viewer.
     uint32_t                    mFoundRow;  //!< The hit in the rows of the model the search walks.
-    QList<uint32_t>             mHits;      //!< Every row the current phrase matches, ascending.
+    int32_t                     mFoundChild;//!< The child row of the hit under mFoundRow, or -1 for the row itself.
+    QList<uint64_t>             mHits;      //!< Every hit of the current phrase, made by LogSearchModel::hitOf(), ascending.
     int                         mHiddenHits;//!< How many of those rows the filters keep out.
     LogTextHighlight*           mHighlight; //!< The text highlight object, used for highlighting the search results in the log viewer.
     int                         mHighlightColumn; //!< The current logical column index where highlight delegate is installed.

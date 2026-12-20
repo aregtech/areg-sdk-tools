@@ -103,6 +103,7 @@ LogViewerBase::LogViewerBase(MdiChild::eMdiWindow windowType, LoggingModelBase* 
     , mSearch   (nullptr)
     , mFoundPos ()
     , mFoundRow (LogSearchModel::InvalidPos)
+    , mFoundChild(-1)
     , mHits     ( )
     , mHiddenHits(0)
     , mHighlight(nullptr)
@@ -781,6 +782,14 @@ void LogViewerBase::onSearchClicked(bool newSearch)
         newSearch = true;
     }
 
+    // The search reads the child rows the table draws.
+    const bool children{ (mFlat != nullptr) && mFlat->childRowsShown() };
+    if (mSearch.childRowsSearched() != children)
+    {
+        mSearch.setChildRowsSearched(children);
+        newSearch = true;
+    }
+
     if (newSearch || (mSearch.isValidPosition(mFoundPos) == false))
     {
         const QModelIndex idx{ ctrlTable()->currentIndex() };
@@ -803,9 +812,9 @@ void LogViewerBase::onSearchClicked(bool newSearch)
         mHiddenHits = 0;
         if (allLogs)
         {
-            for (uint32_t hit : mHits)
+            for (uint64_t hit : mHits)
             {
-                if (mFilter->mapFromSource(mLogModel->index(static_cast<int>(hit), 0)).isValid() == false)
+                if (mFilter->mapFromSource(mLogModel->index(static_cast<int>(LogSearchModel::rowOfHit(hit)), 0)).isValid() == false)
                 {
                     ++mHiddenHits;
                 }
@@ -819,18 +828,20 @@ void LogViewerBase::onSearchClicked(bool newSearch)
 
     if (mSearch.isValidPosition(mFoundPos))
     {
-        mFoundRow = mFoundPos.rowFound;
+        mFoundRow   = mFoundPos.rowFound;
+        mFoundChild = mFoundPos.childFound;
         _showSearchHit(allLogs);
     }
     else
     {
-        mFoundRow = LogSearchModel::InvalidPos;
+        mFoundRow   = LogSearchModel::InvalidPos;
+        mFoundChild = -1;
         mFoundPos.colFound = static_cast<int32_t>(LogSearchModel::InvalidPos);
     }
 
     if (mHitMap != nullptr)
     {
-        mHitMap->setHits(mHits, mFoundRow == LogSearchModel::InvalidPos ? -1 : static_cast<int>(mFoundRow));
+        mHitMap->setHits(_modelHits(), mFoundRow == LogSearchModel::InvalidPos ? LogHitMap::NoHit : _modelHit(mFoundRow, mFoundChild));
     }
 
     _drawSearchState(allLogs);
@@ -845,6 +856,7 @@ void LogViewerBase::onSearchClicked(bool newSearch)
 void LogViewerBase::_showSearchHit(bool allLogs)
 {
     int drawnRow{ static_cast<int>(mFoundRow) };
+    int drawnChild{ mFoundChild };
     if (allLogs)
     {
         const QModelIndex source{ mLogModel->index(static_cast<int>(mFoundRow), 0) };
@@ -858,14 +870,49 @@ void LogViewerBase::_showSearchHit(bool allLogs)
         }
 
         drawnRow = drawn.isValid() ? drawn.row() : -1;
+        if ((mFoundChild >= 0) && drawn.isValid())
+        {
+            drawnChild = mFilter->mapFromSource(mLogModel->index(mFoundChild, 0, source)).row();
+        }
     }
 
-    mFoundPos.rowFound = (drawnRow >= 0) ? static_cast<uint32_t>(drawnRow) : LogSearchModel::InvalidPos;
-    mFoundPos.colFound = mHighlightColumn >= 0 ? mHighlightColumn : 0;
+    mFoundPos.rowFound   = (drawnRow >= 0) ? static_cast<uint32_t>(drawnRow) : LogSearchModel::InvalidPos;
+    mFoundPos.childFound = (drawnRow >= 0) ? drawnChild : -1;
+    mFoundPos.colFound   = mHighlightColumn >= 0 ? mHighlightColumn : 0;
     if (drawnRow >= 0)
     {
-        moveToRow(drawnRow, true);
+        moveToRow(drawnRow, true, drawnChild);
     }
+}
+
+uint64_t LogViewerBase::_modelHit(uint32_t row, int32_t child) const
+{
+    if (mSearch.getLogModel() != mFilter)
+        return LogSearchModel::hitOf(row, child);
+
+    const QModelIndex shown{ mFilter->index(static_cast<int>(row), 0) };
+    const QModelIndex source{ mFilter->mapToSource(child < 0 ? shown : mFilter->index(child, 0, shown)) };
+    if (source.isValid() == false)
+        return LogHitMap::NoHit;
+
+    return (child < 0 ? LogSearchModel::hitOf(static_cast<uint32_t>(source.row()), -1)
+                      : LogSearchModel::hitOf(static_cast<uint32_t>(source.parent().row()), source.row()));
+}
+
+QList<uint64_t> LogViewerBase::_modelHits(void) const
+{
+    QList<uint64_t> result;
+    result.reserve(mHits.size());
+    for (uint64_t hit : mHits)
+    {
+        const uint64_t place{ _modelHit(LogSearchModel::rowOfHit(hit), LogSearchModel::childOfHit(hit)) };
+        if (place != LogHitMap::NoHit)
+        {
+            result.append(place);
+        }
+    }
+
+    return result;
 }
 
 void LogViewerBase::_drawSearchState(bool allLogs)
@@ -885,7 +932,8 @@ void LogViewerBase::_drawSearchState(bool allLogs)
     }
     else
     {
-        const int at{ static_cast<int>(std::lower_bound(mHits.cbegin(), mHits.cend(), mFoundRow) - mHits.cbegin()) + 1 };
+        const uint64_t found{ LogSearchModel::hitOf(mFoundRow, mFoundChild) };
+        const int at{ static_cast<int>(std::lower_bound(mHits.cbegin(), mHits.cend(), found) - mHits.cbegin()) + 1 };
         mLogSearch->setCounter(allLogs && (mHiddenHits > 0)
             ? tr("%1 of %2 - %3 hidden").arg(at).arg(mHits.size()).arg(mHiddenHits)
             : tr("%1 of %2").arg(at).arg(mHits.size()));
@@ -1057,7 +1105,7 @@ void LogViewerBase::_showHitList(void)
 
     QMenu menu(this);
     int listed{ 0 };
-    for (uint32_t hit : mHits)
+    for (uint64_t hit : mHits)
     {
         if (listed >= LogViewerBase::HitListMax)
         {
@@ -1066,18 +1114,25 @@ void LogViewerBase::_showHitList(void)
             break;
         }
 
-        const areg::LogEntry* entry{ mLogModel->getLogData(static_cast<int>(hit)) };
+        const uint64_t place{ _modelHit(LogSearchModel::rowOfHit(hit), LogSearchModel::childOfHit(hit)) };
+        if (place == LogHitMap::NoHit)
+            continue;
+
+        const int row{ static_cast<int>(LogSearchModel::rowOfHit(place)) };
+        const int child{ LogSearchModel::childOfHit(place) };
+        const areg::LogEntry* entry{ mLogModel->getLogData(row) };
         if (entry == nullptr)
             continue;
 
-        QString text{ QString::fromUtf8(entry->logMessage).simplified() };
+        QString text{ child < 0 ? QString::fromUtf8(entry->logMessage).simplified()
+                                : mLogModel->index(child, 0, mLogModel->index(row, 0)).data(LoggingModelBase::SearchTextRole).toString().simplified() };
         if (text.size() > LogViewerBase::HitListChars)
         {
             text = text.left(LogViewerBase::HitListChars) + QStringLiteral("...");
         }
 
-        QAction* action = menu.addAction(tr("%1:  %2").arg(hit + 1).arg(text));
-        action->setData(hit);
+        QAction* action = menu.addAction(tr("%1:  %2").arg(LogSearchModel::rowOfHit(hit) + 1).arg(text));
+        action->setData(QVariant::fromValue<qulonglong>(hit));
         ++listed;
     }
 
@@ -1085,13 +1140,16 @@ void LogViewerBase::_showHitList(void)
     if ((chosen == nullptr) || chosen->data().isValid() == false)
         return;
 
-    mFoundRow = chosen->data().toUInt();
-    mFoundPos.rowFound = mFoundRow;
+    const uint64_t hit{ chosen->data().toULongLong() };
+    mFoundRow   = LogSearchModel::rowOfHit(hit);
+    mFoundChild = LogSearchModel::childOfHit(hit);
+    mFoundPos.rowFound   = mFoundRow;
+    mFoundPos.childFound = mFoundChild;
     _showSearchHit(mSessionBar->isSearchingAllLogs());
     _drawSearchState(mSessionBar->isSearchingAllLogs());
     if (mHitMap != nullptr)
     {
-        mHitMap->setHits(mHits, static_cast<int>(mFoundRow));
+        mHitMap->setHits(_modelHits(), _modelHit(mFoundRow, mFoundChild));
     }
 }
 
@@ -1200,7 +1258,7 @@ void LogViewerBase::moveToTop(bool select)
     }
 }
 
-void LogViewerBase::moveToRow(int row, bool select)
+void LogViewerBase::moveToRow(int row, bool select, int child /*= -1*/)
 {
     int count = mFilter->rowCount(QModelIndex());
     Q_ASSERT(mLogTable != nullptr);
@@ -1208,7 +1266,9 @@ void LogViewerBase::moveToRow(int row, bool select)
     {
         // The row is revealed by the rail, the column it opens with. Asking for the message
         // cell instead reveals the right end of the widest column of the table.
-        const QModelIndex filtered{ mFilter->index(row, 0, QModelIndex()) };
+        const QModelIndex logRow{ mFilter->index(row, 0, QModelIndex()) };
+        const QModelIndex childRow{ child >= 0 ? mFilter->index(child, 0, logRow) : QModelIndex() };
+        const QModelIndex filtered{ childRow.isValid() ? childRow : logRow };
         QModelIndex idxSelected = _tableIndex(filtered);
         mLogTable->scrollTo(idxSelected);
         if (select)
@@ -1216,7 +1276,7 @@ void LogViewerBase::moveToRow(int row, bool select)
             mLogTable->selectionModel()->setCurrentIndex(idxSelected, QItemSelectionModel::SelectCurrent | QItemSelectionModel::Rows);
             mLogTable->selectionModel()->select(idxSelected, QItemSelectionModel::SelectCurrent | QItemSelectionModel::Rows);
             mLogTable->selectRow(idxSelected.row());
-            mLogModel->setSelectedLog(filtered);
+            mLogModel->setSelectedLog(logRow);
         }
     }
 }
@@ -1997,7 +2057,8 @@ void LogViewerBase::onCopyRow(void)
 
 void LogViewerBase::onMouseButtonClicked(const QModelIndex& index)
 {
-    if (_filterRow(index.row()) != static_cast<int>(mFoundPos.rowFound))
+    int child{ -1 };
+    if ((LogTextHighlight::searchRowOf(index, child) != static_cast<int>(mFoundPos.rowFound)) || (child != mFoundPos.childFound))
     {
         mSearch.resetSearch();
     }
@@ -2006,7 +2067,8 @@ void LogViewerBase::onMouseButtonClicked(const QModelIndex& index)
 void LogViewerBase::onMouseDoubleClicked(const QModelIndex& index)
 {
     const int shown{ _filterRow(index.row()) };
-    if (shown != static_cast<int>(mFoundPos.rowFound))
+    int child{ -1 };
+    if ((LogTextHighlight::searchRowOf(index, child) != static_cast<int>(mFoundPos.rowFound)) || (child != mFoundPos.childFound))
     {
         mSearch.resetSearch();
     }
@@ -2520,6 +2582,7 @@ inline void LogViewerBase::_resetSearchResult()
 {
     mFoundPos = LogSearchModel::sFoundPos{};
     mFoundRow = LogSearchModel::InvalidPos;
+    mFoundChild = -1;
     mHits.clear();
     mHiddenHits = 0;
     mSearch.resetSearch();

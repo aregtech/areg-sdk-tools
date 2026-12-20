@@ -456,11 +456,14 @@ void LogFlatRowsModel::_onLayoutAboutToBeChanged()
     emit layoutAboutToBeChanged();
     mLayoutProxy.clear();
     mLayoutSource.clear();
+    mLayoutChild.clear();
     const QModelIndexList kept{ persistentIndexList() };
     for (const QModelIndex& index : kept)
     {
+        const QModelIndex source{ mapToSource(index) };
         mLayoutProxy.append(QPersistentModelIndex(index));
-        mLayoutSource.append(QPersistentModelIndex(mapToSource(index)));
+        mLayoutSource.append(QPersistentModelIndex(source));
+        mLayoutChild.append(source.parent().isValid());
     }
 }
 
@@ -471,12 +474,15 @@ void LogFlatRowsModel::_onLayoutChanged()
     QModelIndexList to;
     for (qsizetype i = 0; i < mLayoutProxy.size(); ++i)
     {
+        // A child row whose log row the filter hides has no parent any more and is gone with it.
+        const QModelIndex& source{ mLayoutSource[i] };
         from.append(mLayoutProxy[i]);
-        to.append(mapFromSource(mLayoutSource[i]));
+        to.append(mLayoutChild[i] && (source.parent().isValid() == false) ? QModelIndex() : mapFromSource(source));
     }
 
     changePersistentIndexList(from, to);
     mLayoutProxy.clear();
     mLayoutSource.clear();
+    mLayoutChild.clear();
     emit layoutChanged();
 }

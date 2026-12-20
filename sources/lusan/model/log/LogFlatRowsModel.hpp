@@ -144,6 +144,7 @@ private:
     bool                mPending;   //!< True between a begin and an end of a change this model passes on.
     QList<QPersistentModelIndex>    mLayoutProxy;   //!< The kept indexes of this model during a layout change.
     QList<QPersistentModelIndex>    mLayoutSource;  //!< The source indexes they stood for.
+    QList<bool>                     mLayoutChild;   //!< Whether each of them was a child row.
     QList<QMetaObject::Connection>  mConnections;   //!< The connections to the source.
 
 private:

@@ -488,10 +488,19 @@ int main(int argc, char* argv[])
         CHECK(twelve.isValid() && (keyOf(flat, twelve.row()) == RowKey(12u, 0u)));
 
         std::printf("  log rows refused and taken back\n");
+        const QPersistentModelIndex first{ flat.index(0, 1) };
+        const QPersistentModelIndex gone{ flat.index(rowOfId(flat, 5u, 51u), 1) };
+        const QPersistentModelIndex kept{ flat.index(rowOfId(flat, 20u, 201u), 1) };
+        CHECK(first.isValid() && gone.isValid() && kept.isValid());
         refuse.mRefused = { 5u, 6u, 9u };
         filter.refreshRowConditions();
         CHECK(rowOfId(flat, 5u, 51u) < 0);
         CHECK(flatIsTree(flat, filter, copy));
+
+        // A kept index of a child row goes with its log row, and takes no other place.
+        CHECK(gone.isValid() == false);
+        CHECK(first.isValid() && (first.row() == 0) && (first.column() == 1) && (keyOf(flat, first.row()) == RowKey(1u, 0u)));
+        CHECK(kept.isValid() && (kept.column() == 1) && (keyOf(flat, kept.row()) == RowKey(20u, 201u)));
         refuse.mRefused = { 1u, 20u };
         filter.refreshRowConditions();
         CHECK(rowOfId(flat, 5u, 53u) > 0);

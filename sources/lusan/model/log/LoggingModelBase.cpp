@@ -900,6 +900,9 @@ QVariant LoggingModelBase::_childData(const QModelIndex& index, int role) const
     case LoggingModelBase::ChildIdRole:
         return QVariant(child.id);
 
+    case LoggingModelBase::SearchTextRole:
+        return QVariant(child.text);
+
     case Qt::ItemDataRole::DisplayRole:
         if (column == eColumn::LogColumnPriority)
             return child.type;
@@ -1896,6 +1899,162 @@ void LoggingModelBase::evictOldest(uint32_t count)
         const int row{ selectedRow - static_cast<int>(count) };
         setSelectedLog(row >= 0 ? index(row, selectedCol) : QModelIndex());
     }
+}
+
+LoggingModelBase::sWindowRead LoggingModelBase::readRowsNextTo(bool before, uint32_t count, uint32_t capacity, uint32_t floorId)
+{
+    sWindowRead result{};
+    if ((mDatabase.is_operable() == false) || mLogs.empty() || (count == 0u))
+        return result;
+
+    _quitThread();
+    ListLogs logs;
+    ListRowIds ids;
+    areg::ext::LogSqliteDatabase::LogPosition place{ _rowPlace(before ? 0 : static_cast<int>(mLogs.size()) - 1) };
+    if (setupWindowStatement(place, static_cast<int32_t>(count), before))
+    {
+        result.read = areg::ext::LogSqliteDatabase::fill_log_window(logs, mStatement, static_cast<int32_t>(count), place, ids);
+    }
+
+    // Rows of equal time may already be loaded when the loaded rows are not in the order of the file.
+    const auto bounds{ std::minmax_element(mRowIds.begin(), mRowIds.end()) };
+    const uint32_t lowest{ *bounds.first };
+    const uint32_t highest{ *bounds.second };
+    ListRowIds loaded;
+    std::size_t kept{ 0u };
+    for (std::size_t i = 0u; i < logs.size(); ++i)
+    {
+        const uint32_t id{ ids[i] };
+        if ((id != 0u) && (id <= floorId))
+        {
+            ++ result.floored;
+            continue;
+        }
+
+        if ((id >= lowest) && (id <= highest))
+        {
+            if (loaded.empty())
+            {
+                loaded = mRowIds;
+                std::sort(loaded.begin(), loaded.end());
+            }
+
+            if (std::binary_search(loaded.begin(), loaded.end(), id))
+                continue;
+        }
+
+        if (kept != i)
+        {
+            logs[kept] = std::move(logs[i]);
+            ids[kept]  = id;
+        }
+
+        ++ kept;
+    }
+
+    logs.resize(kept);
+    ids.resize(kept);
+    if (before)
+    {
+        // The rows before the place come newest first.
+        std::reverse(logs.begin(), logs.end());
+        std::reverse(ids.begin(), ids.end());
+    }
+
+    const QModelIndex selected{ getSelectedLog() };
+    int selectedRow{ selected.isValid() ? selected.row() : -1 };
+    const int selectedCol{ selected.isValid() ? selected.column() : 0 };
+
+    result.added = static_cast<int>(kept);
+    if (result.added > 0)
+    {
+        const int first{ before ? 0 : static_cast<int>(mLogs.size()) };
+        beginInsertRows(QModelIndex(), first, first + result.added - 1);
+        mLogs.insert(before ? mLogs.begin() : mLogs.end(), std::make_move_iterator(logs.begin()), std::make_move_iterator(logs.end()));
+        mRowIds.insert(before ? mRowIds.begin() : mRowIds.end(), ids.begin(), ids.end());
+        mLogCount = static_cast<uint32_t>(mLogs.size());
+        endInsertRows();
+        if (before && (selectedRow >= 0))
+        {
+            selectedRow += result.added;
+        }
+    }
+
+    const int size{ static_cast<int>(mLogs.size()) };
+    result.cut = size > static_cast<int>(capacity) ? size - static_cast<int>(capacity) : 0;
+    if (result.cut > 0)
+    {
+        const int first{ before ? size - result.cut : 0 };
+        beginRemoveRows(QModelIndex(), first, first + result.cut - 1);
+        mLogs.erase(mLogs.begin() + first, mLogs.begin() + first + result.cut);
+        mRowIds.erase(mRowIds.begin() + first, mRowIds.begin() + first + result.cut);
+        mLogCount = static_cast<uint32_t>(mLogs.size());
+        endRemoveRows();
+        if (selectedRow >= 0)
+        {
+            selectedRow = before ? (selectedRow < first ? selectedRow : -1) : selectedRow - result.cut;
+        }
+    }
+
+    if (selected.isValid())
+    {
+        setSelectedLog(selectedRow >= 0 ? index(selectedRow, selectedCol) : QModelIndex());
+    }
+
+    return result;
+}
+
+LoggingModelBase::sWindowRead LoggingModelBase::readRowsFrom(const areg::ext::LogSqliteDatabase::LogPosition& place, bool backward, uint32_t count, uint32_t floorId)
+{
+    sWindowRead result{};
+    if (mDatabase.is_operable() == false)
+        return result;
+
+    _quitThread();
+    ListLogs logs;
+    ListRowIds ids;
+    areg::ext::LogSqliteDatabase::LogPosition last{ place };
+    if ((count != 0u) && setupWindowStatement(place, static_cast<int32_t>(count), backward))
+    {
+        result.read = areg::ext::LogSqliteDatabase::fill_log_window(logs, mStatement, static_cast<int32_t>(count), last, ids);
+    }
+
+    std::size_t kept{ 0u };
+    for (std::size_t i = 0u; i < logs.size(); ++i)
+    {
+        if ((ids[i] != 0u) && (ids[i] <= floorId))
+        {
+            ++ result.floored;
+            continue;
+        }
+
+        if (kept != i)
+        {
+            logs[kept] = std::move(logs[i]);
+            ids[kept]  = ids[i];
+        }
+
+        ++ kept;
+    }
+
+    logs.resize(kept);
+    ids.resize(kept);
+    if (backward)
+    {
+        std::reverse(logs.begin(), logs.end());
+        std::reverse(ids.begin(), ids.end());
+    }
+
+    beginResetModel();
+    ++ mLoadGeneration;
+    mLogs   = std::move(logs);
+    mRowIds = std::move(ids);
+    mLogCount = static_cast<uint32_t>(mLogs.size());
+    setSelectedLog(QModelIndex());
+    endResetModel();
+
+    result.added = static_cast<int>(kept);
+    return result;
 }
 
 void LoggingModelBase::on_run()

@@ -145,6 +145,31 @@ namespace
             evictOldest(count);
         }
 
+        void addRows(const ListLogs& logs, const ListRowIds& ids)
+        {
+            appendLogBatch(ListLogs(logs), ListRowIds(ids), mLoadGeneration);
+        }
+
+        const ListLogs& rows(void) const
+        {
+            return mLogs;
+        }
+
+        const ListRowIds& rowIds(void) const
+        {
+            return mRowIds;
+        }
+
+        sWindowRead readNextTo(bool before, uint32_t count, uint32_t capacity, uint32_t floorId)
+        {
+            return readRowsNextTo(before, count, capacity, floorId);
+        }
+
+        sWindowRead readFrom(bool backward, uint32_t count, uint32_t floorId)
+        {
+            return readRowsFrom(areg::ext::LogSqliteDatabase::LogPosition{}, backward, count, floorId);
+        }
+
         void setWindow(int32_t rows)
         {
             mLogChunk = rows;
@@ -168,6 +193,7 @@ namespace
         }
 
         using LoggingModelBase::isDayChange;
+        using LoggingModelBase::sWindowRead;
     };
 
     //!< Paints the application in the values a light or a dark theme carries.
@@ -1015,6 +1041,57 @@ int main(int argc, char* argv[])
 
         model.closeDatabase();
         CHECK(model.rowCount() == 0);
+    }
+
+    std::printf("[windows] rows read next to the loaded rows: in file order, never twice, within the capacity\n");
+    {
+        TestLogModel model;
+        model.setWindow(1000);
+        model.openDatabase(windowFile, true);
+        model.slideWindow(300u);
+        CHECK(windowMatches(model, fileAll, 300u));
+
+        // Before the first row: the 300 rows of the file before it, the last rows dropped to stay at 1200.
+        TestLogModel::sWindowRead read{ model.readNextTo(true, 1000u, 1200u, 0u) };
+        CHECK((read.read == 300) && (read.added == 300) && (read.cut == 100) && (read.floored == 0));
+        CHECK(windowMatches(model, fileAll, 0u) && (model.rowCount() == 1200));
+
+        // After the last row, dropping the first rows.
+        read = model.readNextTo(false, 500u, 1200u, 0u);
+        CHECK((read.read == 500) && (read.added == 500) && (read.cut == 500));
+        CHECK(windowMatches(model, fileAll, 500u) && (model.rowCount() == 1200));
+
+        // Rows already loaded out of the file order are not added twice.
+        TestLogModel donor;
+        donor.setWindow(100);
+        donor.openDatabase(windowFile, true);
+        donor.slideWindow(100u);
+        model.addRows(donor.rows(), donor.rowIds());
+        read = model.readNextTo(true, 1000u, 5000u, 0u);
+        CHECK((read.read == 500) && (read.added == 400) && (read.cut == 0));
+        QSet<uint32_t> seen;
+        for (uint32_t id : model.rowIds())
+        {
+            seen.insert(id);
+        }
+
+        CHECK((model.rowCount() == 1700) && (seen.size() == 1700));
+        CHECK(model.getRowId(0) == fileAll[0].id);
+
+        // A floor leaves out the rows at or below its id.
+        const uint32_t floorId{ fileAll[fileAll.size() / 2u].id };
+        read = model.readFrom(true, 1000u, floorId);
+        uint32_t above{ 0u };
+        for (size_t i = fileAll.size() - 1000u; i < fileAll.size(); ++i)
+        {
+            above += (fileAll[i].id > floorId ? 1u : 0u);
+        }
+
+        CHECK((read.read == 1000) && (read.added == static_cast<int>(above)) && (read.floored == 1000 - static_cast<int>(above)));
+        CHECK(model.rowCount() == static_cast<int>(above));
+        CHECK(std::all_of(model.rowIds().begin(), model.rowIds().end(), [floorId](uint32_t id) { return id > floorId; }));
+        model.closeDatabase();
+        donor.closeDatabase();
     }
 
     std::printf("[windows] the row id follows its row through sorting and filtering\n");

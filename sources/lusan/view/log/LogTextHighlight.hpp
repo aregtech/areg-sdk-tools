@@ -101,6 +101,14 @@ public:
      **/
     static int filterRowOf(const QModelIndex& index);
 
+    /**
+     * \brief   Returns the place of a table cell in the filter, the place the search counts in.
+     * \param   index   The cell of the table.
+     * \param   child   On output, the child row of the cell under its log row, or -1 on a log row.
+     * \return  The row of the filter of the log row, the log row of a child row included.
+     **/
+    static int searchRowOf(const QModelIndex& index, int& child);
+
 //////////////////////////////////////////////////////////////////////////
 // Overrides
 //////////////////////////////////////////////////////////////////////////

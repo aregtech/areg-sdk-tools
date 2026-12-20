@@ -101,7 +101,9 @@ void LogTextHighlight::_paintCell(QPainter* painter, const QStyleOptionViewItem&
 
     const QStyleOptionViewItem& cell{ option };
     const int foundColumn = static_cast<int>(mFoundPos.colFound);
-    if ((static_cast<int>(mFoundPos.rowFound) != LogTextHighlight::filterRowOf(index)) ||
+    int child{ -1 };
+    const int row{ LogTextHighlight::searchRowOf(index, child) };
+    if ((static_cast<int>(mFoundPos.rowFound) != row) || (mFoundPos.childFound != child) ||
         ((foundColumn >= 0) && (foundColumn != index.column())) ||
         (mFoundPos.posStart < 0) || (mFoundPos.posEnd <= mFoundPos.posStart))
     {
@@ -147,6 +149,21 @@ void LogTextHighlight::_paintCell(QPainter* painter, const QStyleOptionViewItem&
                                : cell.rect.top() + ((cell.rect.height() - used) / 2.0) + 1.0 };
     layout.draw(painter, QPointF(cell.rect.left() + 2, top));
     painter->restore();
+}
+
+int LogTextHighlight::searchRowOf(const QModelIndex& index, int& child)
+{
+    child = -1;
+    const LogFlatRowsModel* flat{ qobject_cast<const LogFlatRowsModel*>(index.model()) };
+    if (flat == nullptr)
+        return index.row();
+
+    if (flat->isChildRow(index.row()))
+    {
+        child = flat->mapToSource(flat->index(index.row(), 0)).row();
+    }
+
+    return flat->toSourceRow(index.row());
 }
 
 int LogTextHighlight::filterRowOf(const QModelIndex& index)

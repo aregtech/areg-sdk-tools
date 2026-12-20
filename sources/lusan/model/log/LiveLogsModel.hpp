@@ -29,6 +29,8 @@
 #include <QList>
 #include <QMap>
 
+#include <deque>
+
 /**
  * \brief   The model for the log viewer window.
  **/
@@ -54,6 +56,17 @@ public:
      *          close to a plain append.
      **/
     static constexpr uint32_t   LIVE_LOG_EVICT_BLOCK{ 10000u };
+
+    /**
+     * \brief   The number of rows read from the log file in one step at an edge of the window.
+     **/
+    static constexpr uint32_t   LIVE_LOG_READ_BLOCK { 10000u };
+
+    /**
+     * \brief   The number of newest received logs kept while the window is parked. They cover the
+     *          logs the log file has not saved yet when the window follows the logs again.
+     **/
+    static constexpr uint32_t   LIVE_LOG_TAIL       { 10000u };
 
 //////////////////////////////////////////////////////////////////////////
 // Static methods
@@ -165,6 +178,63 @@ public:
      **/
     void restartLogging(const QString & dbName = QString());
 
+    /**
+     * \brief   Parks the window: received logs are counted and kept aside, the rows of the
+     *          window stay as they are. Following the logs again goes through resumeFollowing().
+     **/
+    void park();
+
+    /**
+     * \brief   Returns true while the window is parked.
+     **/
+    inline bool isParked() const;
+
+    /**
+     * \brief   Returns the number of logs received since the window was parked.
+     **/
+    inline uint32_t newLogCount() const;
+
+    /**
+     * \brief   Returns true if the log file has rows before the first row of the window.
+     **/
+    inline bool hasEarlierRows() const;
+
+    /**
+     * \brief   Returns true if the log file has rows after the last row of the window.
+     **/
+    inline bool hasLaterRows() const;
+
+    /**
+     * \brief   Reads a block of rows before the first row of the window from the log file. The
+     *          window drops rows at its end to stay within its capacity.
+     * \return  The number of rows added to the window.
+     **/
+    int readEarlierRows();
+
+    /**
+     * \brief   Reads a block of rows after the last row of the window from the log file. The
+     *          window drops rows at its start to stay within its capacity.
+     * \return  The number of rows added to the window.
+     **/
+    int readLaterRows();
+
+    /**
+     * \brief   Fills the window with the first rows of the log file, if the window does not
+     *          start there already.
+     * \return  True if the rows of the window were replaced.
+     **/
+    bool readFirstRows();
+
+    /**
+     * \brief   Ends the parking: the window gets the newest logs and follows them again.
+     **/
+    void resumeFollowing();
+
+    /**
+     * \brief   Empties the window. The rows it held are not read back from the log file.
+     **/
+    void clearWindow();
+
 //////////////////////////////////////////////////////////////////////////
 // Signals.
 //////////////////////////////////////////////////////////////////////////
@@ -175,6 +245,12 @@ signals:
      * \param   count   The number of log messages left out.
      **/
     void signalLogsSkipped(uint32_t count);
+
+    /**
+     * \brief   The signal is triggered when the number of logs received while parked changes.
+     * \param   count   The number of logs received since the window was parked, 0 when it follows again.
+     **/
+    void signalNewLogs(uint32_t count);
 
 //////////////////////////////////////////////////////////////////////////
 // Slots.
@@ -218,6 +294,16 @@ private:
      **/
     void _restoreDatabase(const QString& dbPath);
 
+    /**
+     * \brief   Adds received logs at the bottom of the window, or keeps them aside while parked.
+     **/
+    void _receiveLogs(std::vector<areg::SharedBuffer>&& logs, std::vector<uint32_t>&& rowIds);
+
+    /**
+     * \brief   Forgets the parking and the edges of the window, for a new or emptied window.
+     **/
+    void _resetWindowState(uint32_t floorId, const areg::ext::LogSqliteDatabase::LogPosition& floorPlace);
+
 //////////////////////////////////////////////////////////////////////////
 // Member variable
 //////////////////////////////////////////////////////////////////////////
@@ -233,6 +319,18 @@ private:
     QMetaObject::Connection mConServiceDisconnected;//!< The connection signal for service disconnected
     QMetaObject::Connection mConRegisterScopes;     //!< The connection signal for register scopes
     QMetaObject::Connection mConUpdateScopes;       //!< The connection signal for update scopes
+
+    bool                    mParked;                //!< True while received logs are kept aside.
+    bool                    mAtStart;               //!< True if the window starts at the first row of the log file.
+    bool                    mAtEnd;                 //!< True if the window ends at the newest row it knows of.
+    uint32_t                mNewLogs;               //!< The logs received since the window was parked.
+    uint32_t                mLastId;                //!< The greatest id of a received log.
+    areg::ext::LogSqliteDatabase::LogPosition mLastPlace;   //!< The place of the newest received log.
+    uint32_t                mFloorId;               //!< The rows up to this id were cleared and are not read back.
+    areg::ext::LogSqliteDatabase::LogPosition mFloorPlace;  //!< The place of the row of mFloorId.
+    uint32_t                mTailLostId;            //!< The greatest id of a log the parked tail let go.
+    std::deque<areg::SharedBuffer>  mTailLogs;      //!< The newest logs received while parked.
+    std::deque<uint32_t>    mTailIds;               //!< The ids of mTailLogs, in the same order.
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -252,6 +350,26 @@ inline QString LiveLogsModel::getLofServiceAddress() const
 inline uint16_t LiveLogsModel::getLogServicePort() const
 {
     return mPort;
+}
+
+inline bool LiveLogsModel::isParked() const
+{
+    return mParked;
+}
+
+inline uint32_t LiveLogsModel::newLogCount() const
+{
+    return mNewLogs;
+}
+
+inline bool LiveLogsModel::hasEarlierRows() const
+{
+    return (mAtStart == false) && mDatabase.is_operable();
+}
+
+inline bool LiveLogsModel::hasLaterRows() const
+{
+    return (mAtEnd == false) && mDatabase.is_operable();
 }
 
 #endif // LUSAN_MODEL_LOG_LiveLogsModel_HPP

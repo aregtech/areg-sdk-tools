@@ -62,7 +62,27 @@ public:
         int32_t  posStart   { static_cast<int32_t>(InvalidPos) };
         //!< The end position of search phrase that was found in the text of specified row and column or log data
         int32_t  posEnd     { static_cast<int32_t>(InvalidPos) };
+        //!< The child row under rowFound where the text was found, or -1 for the row itself
+        int32_t  childFound { -1 };
     };
+
+    /**
+     * \brief   Returns one hit as a number that sorts in the order of the table: the row, then
+     *          its child rows.
+     * \param   row     The row of the hit.
+     * \param   child   The child row under it, or -1 for the row itself.
+     **/
+    static inline uint64_t hitOf(uint32_t row, int32_t child);
+
+    /**
+     * \brief   Returns the row of a hit made by hitOf().
+     **/
+    static inline uint32_t rowOfHit(uint64_t hit);
+
+    /**
+     * \brief   Returns the child row of a hit made by hitOf(), or -1 for the row itself.
+     **/
+    static inline int32_t childOfHit(uint64_t hit);
 
 //////////////////////////////////////////////////////////////////////////
 // Constructors / Destructor
@@ -89,6 +109,17 @@ public:
      * \param   logModel    The logging model to set.
      **/
     inline void setLogModel(QAbstractItemModel* lodModel);
+
+    /**
+     * \brief   Sets whether the search reads the child rows under the rows as well. A child row
+     *          is read after its row, in the text of LoggingModelBase::SearchTextRole.
+     **/
+    inline void setChildRowsSearched(bool searched);
+
+    /**
+     * \brief   Returns true if the search reads the child rows.
+     **/
+    inline bool childRowsSearched() const;
 
     /**
      * \brief   Checks if the end of the log has been reached.
@@ -186,11 +217,11 @@ public:
     LogSearchModel::sFoundPos nextSearch(uint32_t lastFound);
 
     /**
-     * \brief   Returns every row of the searched model that carries the phrase of the last
-     *          search, in ascending order. It walks the model once, so a caller asks for it
-     *          when a search starts, not on every step to the next hit.
+     * \brief   Returns every hit of the phrase of the last search, made by hitOf(), in ascending
+     *          order. It walks the model once, so a caller asks for it when a search starts, not
+     *          on every step to the next hit.
      **/
-    QList<uint32_t> collectMatches(void) const;
+    QList<uint64_t> collectMatches(void) const;
 
 //////////////////////////////////////////////////////////////////////////
 // Hidden methods
@@ -242,6 +273,25 @@ private:
      **/
     int positionStartSearch(const QString& text, int posStart, int posEnd) const;
 
+    /**
+     * \brief   Returns the number of child rows the search reads under a row.
+     **/
+    int _childCount(uint32_t row) const;
+
+    /**
+     * \brief   Returns the text the search reads in a row or in one of its child rows.
+     * \param   row     The row.
+     * \param   child   The child row under it, or -1 for the row itself.
+     * \param   text    On output, the text.
+     * \return  False if the row holds no log entry.
+     **/
+    bool _textAt(uint32_t row, int32_t child, QString& text) const;
+
+    /**
+     * \brief   Moves a place of the search to the next row or child row, in the direction of the search.
+     **/
+    void _step(uint32_t& row, int32_t& child) const;
+
 //////////////////////////////////////////////////////////////////////////
 // Member variables
 //////////////////////////////////////////////////////////////////////////
@@ -259,6 +309,8 @@ private:
     int32_t             mColFound;      //!< The column index where the search found a match
     int32_t             mPosStart;      //!< The start position of the found search phrase in the text
     int32_t             mPosEnd;        //!< The end position of the found search phrase in the text
+    int32_t             mChildFound;    //!< The child row where the search found a match, or -1 for the row
+    bool                mSearchChildren;//!< True if the child rows are read as well
 
 //////////////////////////////////////////////////////////////////////////
 // Forbidden calls
@@ -279,6 +331,31 @@ inline QAbstractItemModel* LogSearchModel::getLogModel() const
 inline void LogSearchModel::setLogModel(QAbstractItemModel* logModel)
 {
     mLogModel = logModel;
+}
+
+inline void LogSearchModel::setChildRowsSearched(bool searched)
+{
+    mSearchChildren = searched;
+}
+
+inline bool LogSearchModel::childRowsSearched() const
+{
+    return mSearchChildren;
+}
+
+inline uint64_t LogSearchModel::hitOf(uint32_t row, int32_t child)
+{
+    return ((static_cast<uint64_t>(row) << 32) | static_cast<uint64_t>(static_cast<uint32_t>(child + 1)));
+}
+
+inline uint32_t LogSearchModel::rowOfHit(uint64_t hit)
+{
+    return static_cast<uint32_t>(hit >> 32);
+}
+
+inline int32_t LogSearchModel::childOfHit(uint64_t hit)
+{
+    return static_cast<int32_t>(static_cast<uint32_t>(hit & 0xFFFFFFFFu)) - 1;
 }
 
 inline bool LogSearchModel::isReachedEnd(uint32_t pos) const
