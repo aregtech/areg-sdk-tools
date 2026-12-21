@@ -853,6 +853,20 @@ void MdiMainWindow::watchDockFloating(ads::CDockWidget* dock)
     });
 }
 
+void MdiMainWindow::updateEditorMinimum(void)
+{
+    if (mCentralArea == nullptr)
+        return;
+
+    // What the dock area adds around the editor area, read from the laid out geometry.
+    const int around{ (mCentralArea->isVisible() && mMdiArea.isVisible()) ? std::max(0, mCentralArea->height() - mMdiArea.height()) : 0 };
+    const int wanted{ mMdiArea.minimumSizeHint().height() + around };
+    if (mCentralArea->minimumHeight() != wanted)
+    {
+        mCentralArea->setMinimumHeight(wanted);
+    }
+}
+
 void MdiMainWindow::restoreDockedSize(ads::CDockWidget* dock, const QSize& floatingSize)
 {
     ads::CDockAreaWidget* area = (dock != nullptr) ? dock->dockAreaWidget() : nullptr;
@@ -2277,6 +2291,8 @@ void MdiMainWindow::_createMdiArea()
     mCentralDock->setFeature(ads::CDockWidget::NoTab, true);
     mCentralArea = mDockManager->setCentralWidget(mCentralDock);
 
+    // The dock area keeps the minimum its dock had when it was added, so it is set here instead.
+    connect(&mMdiArea, &MdiArea::signalMinimumChanged, this, &MdiMainWindow::updateEditorMinimum);
     connect(&mMdiArea, &QMdiArea::subWindowActivated, this, &MdiMainWindow::onSubWindowActivated);
 
     // Every document window announces itself while it is built, and its close is subscribed to

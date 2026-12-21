@@ -55,11 +55,16 @@
 #include <QMdiArea>
 #include <QMdiSubWindow>
 #include <QMouseEvent>
+#include <QSplitter>
 #include <QStandardPaths>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTableView>
 #include <QToolButton>
+
+#include <DockAreaWidget.h>
+#include <DockManager.h>
+#include <DockWidget.h>
 
 #include <cstdio>
 #include <cstring>
@@ -113,6 +118,26 @@ namespace
 
         const int top{ bar->mapTo(area.viewport(), QPoint(0, 0)).y() };
         return (top >= 0) && ((top + bar->height()) <= area.viewport()->height());
+    }
+
+    //!< The splitter that stacks the editor area and the Output dock. The item is the child
+    //!< of the splitter that holds the editor area.
+    QSplitter* editorRows(ads::CDockManager* docks, QWidget*& item)
+    {
+        ads::CDockWidget* central{ docks != nullptr ? docks->centralWidget() : nullptr };
+        item = (central != nullptr ? central->dockAreaWidget() : nullptr);
+        while (item != nullptr)
+        {
+            QSplitter* splitter{ qobject_cast<QSplitter*>(item->parentWidget()) };
+            if ((splitter != nullptr) && (splitter->orientation() == Qt::Orientation::Vertical))
+            {
+                return splitter;
+            }
+
+            item = item->parentWidget();
+        }
+
+        return nullptr;
     }
 
     //!< Writes a small archive of text logs, so a window has rows to select.
@@ -276,7 +301,7 @@ int main(int argc, char* argv[])
             }
         }
 
-        // The shortest editor area the Output dock and the window frame can leave behind.
+        // The most height a document window may ask for, so the Output dock can still grow.
         const int shortest{ 300 };
         for (QMdiSubWindow* sub : windows)
         {
@@ -286,18 +311,60 @@ int main(int argc, char* argv[])
             check((wanted > 0) && (wanted <= shortest), "the document window fits a short editor area");
         }
 
-        area->setFixedHeight(shortest);
-        QApplication::processEvents();
+        // The Navigation dock beside the editor area has a floor of its own, so it is closed:
+        // then only the documents can stop the Output dock dragged up as far as it goes.
+        ads::CDockManager* docks{ window.findChild<ads::CDockManager*>() };
+        ads::CDockWidget* navi{ docks != nullptr ? docks->findDockWidget(QStringLiteral("NavigationDock")) : nullptr };
+        check(navi != nullptr, "the main window carries the Navigation dock");
+        if (navi != nullptr)
+        {
+            navi->toggleView(false);
+            QApplication::processEvents();
+        }
+
+        QWidget* editorItem{ nullptr };
+        QSplitter* rows{ editorRows(docks, editorItem) };
+        check(rows != nullptr, "the editor area and the Output dock share a splitter");
+        const QList<int> restore{ rows != nullptr ? rows->sizes() : QList<int>() };
+        if (rows != nullptr)
+        {
+            QList<int> dragged;
+            for (int i = 0; i < rows->count(); ++i)
+            {
+                dragged.append(rows->widget(i) == editorItem ? 1 : 5000);
+            }
+
+            rows->setSizes(dragged);
+            QApplication::processEvents();
+        }
+
         for (QMdiSubWindow* sub : windows)
         {
             area->setActiveSubWindow(sub);
             QApplication::processEvents();
-            check(tabsInSight(qobject_cast<MdiChild*>(sub->widget()), *area)
-                 , "the page tabs are inside the editor area");
+            MdiChild* child{ qobject_cast<MdiChild*>(sub->widget()) };
+            const bool inSight{ tabsInSight(child, *area) };
+            check(inSight, "the page tabs are inside the editor area");
+            QTabBar* bar{ pageTabs(child) };
+            if ((inSight == false) && (bar != nullptr))
+            {
+                const int top{ bar->mapTo(area->viewport(), QPoint(0, 0)).y() };
+                std::printf("    %s: the tabs take %d to %d px, the editor area is %d px and shows %d px\n"
+                           , sub->widget()->metaObject()->className(), top, top + bar->height()
+                           , area->height(), area->viewport()->height());
+            }
         }
 
-        area->setMinimumHeight(0);
-        area->setMaximumHeight(QWIDGETSIZE_MAX);
+        if (rows != nullptr)
+        {
+            rows->setSizes(restore);
+        }
+
+        if (navi != nullptr)
+        {
+            navi->toggleView(true);
+        }
+
         QApplication::processEvents();
     }
 
