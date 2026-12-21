@@ -51,6 +51,7 @@ public:
         QString             type        { };        //!< The text of the priority column.
         QString             text        { };        //!< The text of the message column.
         QString             toolTip     { };        //!< The tooltip of every cell of the row.
+        QString             accessibleText  { };    //!< The text a screen reader says for the priority and message cells, or empty for their text.
         QIcon               icon        { };        //!< The icon of the priority column, may be null.
         QColor              color       { };        //!< The text colour of the priority column, may be invalid.
         QColor              background  { };        //!< The background of the row, may be invalid.
@@ -77,6 +78,17 @@ public:
      * \param   index   The place of the row under the log row, from 0.
      **/
     virtual sChildRow childRow(uint32_t rowId, int index) const = 0;
+
+    /**
+     * \brief   Returns the text a copy writes for one row the extension places under the log
+     *          row, or an empty string to copy the text of its cells.
+     * \param   rowId   The database id of the log row.
+     * \param   index   The place of the row under the log row, from 0.
+     **/
+    virtual QString childRowCopyText(uint32_t /*rowId*/, int /*index*/) const
+    {
+        return QString();
+    }
 
 private:
     IELogChildRows(const IELogChildRows&) = delete;

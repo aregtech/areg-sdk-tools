@@ -1734,7 +1734,7 @@ int main(int argc, char* argv[])
             QPoint at;
             QObject::connect(&probe, &SMGraphicsView::signalContextMenuRequested, &probe,
                              [&emitted, &at](const QPoint& pos) { emitted = true; at = pos; });
-            QContextMenuEvent ctx(QContextMenuEvent::Mouse, QPoint(10, 12));
+            QContextMenuEvent ctx(QContextMenuEvent::Mouse, QPoint(10, 12), probe.viewport()->mapToGlobal(QPoint(10, 12)));
             probe.contextMenuEvent(&ctx);
             CHECK(emitted);
             CHECK(at == QPoint(10, 12));         // the viewport position is forwarded verbatim

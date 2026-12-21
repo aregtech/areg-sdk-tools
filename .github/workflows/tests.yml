@@ -1,0 +1,214 @@
+# Builds the Lusan tests and runs them on Windows, Linux and macOS.
+#
+#   checks       every run: no internal reference in the tracked files, and the rule constants
+#                match the rule registry of the Areg SDK master branch. Needs no Qt.
+#   tests        every push to main and every pull request: the unit and widget tests
+#                (ctest labels unit and ui). Every night and by hand: all tests, the long
+#                runs included, and the unit and widget tests three more times in random order.
+#   sanitizers   every run: Linux, the unit and widget tests built with AddressSanitizer and
+#                UndefinedBehaviorSanitizer. A finding fails the job.
+#
+# The Areg SDK is fetched from its master branch, so the nightly run also catches a change
+# there that breaks Lusan. The widget tests run on the offscreen platform of Qt, so no display
+# is needed. A failed job uploads the test log and the pictures the tests saved.
+
+name: Test Lusan
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The nightly run and a push to main share the ref, so the event keeps them from cancelling
+# each other.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  QT_MODERN_VERSION: "6.8.1"
+  QT_MACOS_VERSION: "6.11.1"
+  # True for the runs that take everything: the nightly one and one started by hand.
+  FULL_RUN: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 0. The checks of the sources that need no build
+  # ---------------------------------------------------------------------------
+  checks:
+    name: Checks (internal references, rule constants)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Runs before the Areg SDK checkout, which would add its files to the scan.
+      - name: No internal reference in the tracked files
+        run: python3 tools/intern/check-internal-refs.py .
+
+      - name: Checkout Areg SDK master
+        uses: actions/checkout@v7
+        with:
+          repository: aregtech/areg-sdk
+          ref: master
+          path: areg-sdk
+
+      - name: Rule constants match the rule registry
+        run: python3 tools/intern/rules/rules.py --check --areg-root areg-sdk
+
+  # ---------------------------------------------------------------------------
+  # 1. The tests on the three systems
+  # ---------------------------------------------------------------------------
+  tests:
+    name: Tests (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows, MSVC 2022, Qt 6.8
+            os: windows-latest
+            qt_host: windows
+            qt_arch: win64_msvc2022_64
+            qt_version: "6.8.1"
+          - name: Linux, GCC, Qt 6.8
+            os: ubuntu-latest
+            qt_host: linux
+            qt_arch: linux_gcc_64
+            qt_version: "6.8.1"
+          - name: macOS, Apple Clang, Qt 6.11
+            os: macos-latest
+            qt_host: mac
+            qt_arch: clang_64
+            qt_version: "6.11.1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install build tools and X11/XCB dev libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build git fonts-dejavu-core \
+            libgl1-mesa-dev libglu1-mesa-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev \
+            libx11-dev libx11-xcb-dev libxext-dev libxfixes-dev libxi-dev libxrender-dev \
+            libxcb1-dev libxcb-cursor-dev libxcb-glx0-dev libxcb-keysyms1-dev libxcb-image0-dev \
+            libxcb-shm0-dev libxcb-icccm4-dev libxcb-sync-dev libxcb-xfixes0-dev \
+            libxcb-shape0-dev libxcb-randr0-dev libxcb-render-util0-dev \
+            libxcb-util-dev libxcb-xinerama0-dev libxcb-xkb-dev \
+            libfontconfig1-dev libfreetype6-dev
+
+      - name: Install Ninja
+        if: runner.os == 'macOS'
+        run: brew install ninja
+
+      - name: Install Qt (aqt)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ matrix.qt_version }}
+          host: ${{ matrix.qt_host }}
+          target: desktop
+          arch: ${{ matrix.qt_arch }}
+          cache: true
+
+      - name: Set up MSVC developer shell
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Configure
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DLUSAN_BUILD_TESTS=ON
+
+      - name: Build
+        run: cmake --build build -j 4
+
+      - name: Unit and widget tests
+        run: ctest --test-dir build -LE slow -j 4 --output-on-failure --timeout 1200
+
+      - name: Long runs
+        if: env.FULL_RUN == 'true'
+        run: ctest --test-dir build -L slow --output-on-failure --timeout 3600
+
+      - name: Unit and widget tests, three times in random order
+        if: env.FULL_RUN == 'true'
+        run: ctest --test-dir build -LE slow -j 4 --schedule-random --repeat until-fail:3 --output-on-failure --timeout 1200
+
+      - name: Upload the test log and pictures
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-output-${{ matrix.qt_host }}
+          path: |
+            build/Testing/Temporary/
+            build/*/*.png
+          if-no-files-found: ignore
+
+  # ---------------------------------------------------------------------------
+  # 2. Memory and undefined behaviour on Linux
+  # ---------------------------------------------------------------------------
+  sanitizers:
+    name: Sanitizers (Linux, GCC, Qt 6.8)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      ASAN_OPTIONS: detect_leaks=0:abort_on_error=1:strict_string_checks=1
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install build tools and X11/XCB dev libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build git fonts-dejavu-core \
+            libgl1-mesa-dev libglu1-mesa-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev \
+            libx11-dev libx11-xcb-dev libxext-dev libxfixes-dev libxi-dev libxrender-dev \
+            libxcb1-dev libxcb-cursor-dev libxcb-glx0-dev libxcb-keysyms1-dev libxcb-image0-dev \
+            libxcb-shm0-dev libxcb-icccm4-dev libxcb-sync-dev libxcb-xfixes0-dev \
+            libxcb-shape0-dev libxcb-randr0-dev libxcb-render-util0-dev \
+            libxcb-util-dev libxcb-xinerama0-dev libxcb-xkb-dev \
+            libfontconfig1-dev libfreetype6-dev
+
+      - name: Install Qt (aqt)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_MODERN_VERSION }}
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          cache: true
+
+      # Qt itself is not instrumented, so the check of dynamic types is left out.
+      - name: Configure
+        run: >
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DLUSAN_BUILD_TESTS=ON
+          "-DCMAKE_C_FLAGS=-fsanitize=address,undefined -fno-sanitize=vptr -fno-omit-frame-pointer"
+          "-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-sanitize=vptr -fno-omit-frame-pointer"
+          "-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined"
+          "-DCMAKE_SHARED_LINKER_FLAGS=-fsanitize=address,undefined"
+
+      - name: Build
+        run: cmake --build build -j 4
+
+      - name: Unit and widget tests
+        run: ctest --test-dir build -LE slow -j 2 --output-on-failure --timeout 2400
+
+      - name: Upload the test log
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-output-sanitizers
+          path: build/Testing/Temporary/
+          if-no-files-found: ignore

@@ -49,7 +49,7 @@
 
 #include "areg/base/DateTime.hpp"
 #include "areg/logging/LoggingDefs.hpp"
-#include "aregextend/db/LogSqliteDatabase.hpp"
+#include "areglogger/db/LogSqliteDatabase.hpp"
 
 #include <QAbstractProxyModel>
 #include <QAction>
@@ -123,7 +123,13 @@ namespace
             return row;
         }
 
+        QString childRowCopyText(uint32_t rowId, int index) const override
+        {
+            return ((rowId == mRowId) && (index == 1) ? mCopyText : QString());
+        }
+
         uint32_t    mRowId{ 0u };
+        QString     mCopyText{ };   //!< The copy text of the second row, empty to copy its cells.
     };
 
     //!< An extension that shows the markers itself.
@@ -144,7 +150,7 @@ namespace
     bool writeLogFile(const QString& path, int count = LogCount, const QStringList& texts = QStringList())
     {
         constexpr ITEM_ID Process{ 256 };
-        areg::ext::LogSqliteDatabase db;
+        areg::logger::LogSqliteDatabase db;
         if (db.connect(areg::String(path.toUtf8().constData()), areg::DatabaseRole::Recorder) == false)
             return false;
 
@@ -333,7 +339,7 @@ int main(int argc, char* argv[])
     }
 
     {
-        areg::ext::LogSqliteDatabase db;
+        areg::logger::LogSqliteDatabase db;
         CHECK(db.connect(areg::String(path.toUtf8().constData()), areg::DatabaseRole::Recorder));
         CHECK(db.add_marker(ids[1], areg::LogPriority::PrioMarker, "mia", "Same pattern as before") != 0u);
         CHECK(db.add_marker(ids[1], areg::LogPriority::PrioMarkerWarning, "avety", "Second retry") != 0u);
@@ -592,6 +598,13 @@ int main(int argc, char* argv[])
 
             CHECK(view->rowsText({ source, source + 1 }, false) == QStringLiteral("line\n    Note  first note\n    Note  second note\nline"));
             CHECK(view->rowsText({ source, source + 1 }, false, false) == QStringLiteral("line\nline"));
+
+            // A row with its own copy text is copied with that text, the other rows with their cells.
+            notes.mCopyText = QStringLiteral("[Note] second note, written by the extension");
+            CHECK(view->rowsText({ source, source + 1 }, false) == QStringLiteral("line\n    Note  first note\n    [Note] second note, written by the extension\nline"));
+            CHECK(model.index(source, message).data(LoggingModelBase::CopyTextRole).isValid() == false);
+            CHECK(table.model()->index(row + 2, message).data().toString() == QStringLiteral("second note"));
+            notes.mCopyText.clear();
 
             // The scrollbar marks sit where the table draws the rows, child rows counted.
             LogHitMap* map{ view->findChild<LogHitMap*>() };

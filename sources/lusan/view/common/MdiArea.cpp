@@ -23,6 +23,7 @@
 #include <QChildEvent>
 #include <QEvent>
 #include <QMdiSubWindow>
+#include <QMetaObject>
 #include <QPalette>
 #include <QSignalBlocker>
 #include <QVBoxLayout>
@@ -31,6 +32,8 @@
 
 MdiArea::MdiArea(QWidget* parent /*= nullptr*/)
     : QMdiArea(parent)
+    , mActivationOrder  ( )
+    , mMinimumQueued    ( false )
 {
     setSizeAdjustPolicy(QMdiArea::SizeAdjustPolicy::AdjustIgnored);
     setDocumentMode(true);
@@ -56,6 +59,33 @@ void MdiArea::changeEvent(QEvent* event)
         {
             applyThemeBackground();
         }
+        else if ((type == QEvent::Type::FontChange) || (type == QEvent::Type::StyleChange))
+        {
+            queueMinimumCheck();
+        }
+    }
+}
+
+QSize MdiArea::minimumSizeHint(void) const
+{
+    // The tab bar of the windows sits in the viewport margins, outside the room of the windows.
+    const QMargins margins{ viewportMargins() };
+    const int frame{ 2 * frameWidth() };
+    return QMdiArea::minimumSizeHint() + QSize(margins.left() + margins.right() + frame, margins.top() + margins.bottom() + frame);
+}
+
+void MdiArea::resizeEvent(QResizeEvent* event)
+{
+    QMdiArea::resizeEvent(event);
+    queueMinimumCheck();
+}
+
+void MdiArea::queueMinimumCheck(void)
+{
+    if (mMinimumQueued == false)
+    {
+        mMinimumQueued = true;
+        QMetaObject::invokeMethod(this, [this]() { mMinimumQueued = false; emit signalMinimumChanged(); }, Qt::ConnectionType::QueuedConnection);
     }
 }
 
@@ -66,6 +96,15 @@ inline void MdiArea::applyThemeBackground(void)
 
 bool MdiArea::viewportEvent(QEvent* event)
 {
+    if (event != nullptr)
+    {
+        const QEvent::Type type{ event->type() };
+        if ((type == QEvent::Type::ChildAdded) || (type == QEvent::Type::ChildRemoved) || (type == QEvent::Type::LayoutRequest))
+        {
+            queueMinimumCheck();
+        }
+    }
+
     if ((event == nullptr) || (event->type() != QEvent::Type::ChildRemoved))
         return QMdiArea::viewportEvent(event);
 

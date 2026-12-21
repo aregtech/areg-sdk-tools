@@ -296,10 +296,24 @@ void LogFlatRowsModel::_onRowsInserted(const QModelIndex& parent, int first, int
         const int place{ _placeOf(first) };
         const int start{ first + mBefore[static_cast<size_t>(place)] };
 
-        // The rows with children among the new ones, in order.
+        // The rows with children among the new ones, in order. The shorter list is walked.
         std::vector<std::pair<int, int>> found;
         const LoggingModelBase* logs{ mShown ? logModel() : nullptr };
-        if (logs != nullptr)
+        const int parents{ logs != nullptr ? logs->getChildParentCount() : 0 };
+        if (parents > added)
+        {
+            for (int row = first; row <= last; ++row)
+            {
+                const QModelIndex at{ source->index(row, 0) };
+                const uint32_t rowId{ at.data(LoggingModelBase::RowIdRole).toUInt() };
+                const int count{ (rowId != 0u) && (logs->findChildParentRow(rowId) >= 0) ? source->rowCount(at) : 0 };
+                if (count > 0)
+                {
+                    found.emplace_back(row, count);
+                }
+            }
+        }
+        else if (parents > 0)
         {
             for (const uint32_t rowId : logs->getChildParents())
             {

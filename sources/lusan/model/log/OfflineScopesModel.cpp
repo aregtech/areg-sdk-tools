@@ -27,8 +27,8 @@
 
 #include "lusan/data/log/ScopeNodes.hpp"
 #include "areg/base/CommonDefs.hpp"
-#include "aregextend/db/LogSqliteDatabase.hpp"
-#include "aregextend/db/SqliteStatement.hpp"
+#include "areglogger/db/LogSqliteDatabase.hpp"
+#include "areglogger/db/SqliteStatement.hpp"
 
 #include <QIcon>
 

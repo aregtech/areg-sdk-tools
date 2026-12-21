@@ -296,6 +296,12 @@ public:
     void watchDockFloating(ads::CDockWidget* dock);
 
     /**
+     * \brief   Sets the minimum height of the central dock area to what the editor area needs,
+     *          so no dock can squeeze the editor area past the page tabs of its windows.
+     **/
+    void updateEditorMinimum(void);
+
+    /**
      * \brief   Displays the dialog to pen log database files. Loads files and returns the path of the opened database.
      **/
     QString openLogFile();

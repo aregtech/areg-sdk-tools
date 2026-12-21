@@ -160,9 +160,9 @@ void LiveLogsModel::restartLogging(const QString& dbName /*= QString()*/)
 {
     beginResetModel();
     cleanLogs();
-    _resetWindowState(0u, areg::ext::LogSqliteDatabase::LogPosition{});
+    _resetWindowState(0u, areg::logger::LogSqliteDatabase::LogPosition{});
     mLastId    = 0u;
-    mLastPlace = areg::ext::LogSqliteDatabase::LogPosition{};
+    mLastPlace = areg::logger::LogSqliteDatabase::LogPosition{};
     const QString dbPath{ _releaseDatabase() };
     if (LogObserver::restart(dbName) == false)
     {
@@ -264,7 +264,7 @@ void LiveLogsModel::_receiveLogs(std::vector<areg::SharedBuffer>&& logs, std::ve
         {
             const areg::LogEntry* entry{ reinterpret_cast<const areg::LogEntry*>(logs[i].buffer()) };
             mLastId    = rowIds[i];
-            mLastPlace = areg::ext::LogSqliteDatabase::LogPosition{ entry != nullptr ? entry->logTimestamp : 0, mLastId };
+            mLastPlace = areg::logger::LogSqliteDatabase::LogPosition{ entry != nullptr ? entry->logTimestamp : 0, mLastId };
         }
     }
 
@@ -369,7 +369,7 @@ void LiveLogsModel::resumeFollowing()
     if (((mAtEnd == false) || (mTailLostId > newest)) && mDatabase.is_operable())
     {
         // The window does not reach the newest rows, so it is read again from the end of the file.
-        const sWindowRead read{ readRowsFrom(areg::ext::LogSqliteDatabase::LogPosition{}, true, LiveLogsModel::LIVE_LOG_CAPACITY, mFloorId) };
+        const sWindowRead read{ readRowsFrom(areg::logger::LogSqliteDatabase::LogPosition{}, true, LiveLogsModel::LIVE_LOG_CAPACITY, mFloorId) };
         mAtStart = (read.read < static_cast<int>(LiveLogsModel::LIVE_LOG_CAPACITY)) || (read.floored > 0);
         newest   = mRowIds.empty() ? mFloorId : *std::max_element(mRowIds.begin(), mRowIds.end());
     }
@@ -403,7 +403,7 @@ void LiveLogsModel::clearWindow()
     emit signalNewLogs(0u);
 }
 
-void LiveLogsModel::_resetWindowState(uint32_t floorId, const areg::ext::LogSqliteDatabase::LogPosition& floorPlace)
+void LiveLogsModel::_resetWindowState(uint32_t floorId, const areg::logger::LogSqliteDatabase::LogPosition& floorPlace)
 {
     mAtStart    = true;
     mAtEnd      = true;

@@ -302,7 +302,7 @@ private:
     /**
      * \brief   Forgets the parking and the edges of the window, for a new or emptied window.
      **/
-    void _resetWindowState(uint32_t floorId, const areg::ext::LogSqliteDatabase::LogPosition& floorPlace);
+    void _resetWindowState(uint32_t floorId, const areg::logger::LogSqliteDatabase::LogPosition& floorPlace);
 
 //////////////////////////////////////////////////////////////////////////
 // Member variable
@@ -325,9 +325,9 @@ private:
     bool                    mAtEnd;                 //!< True if the window ends at the newest row it knows of.
     uint32_t                mNewLogs;               //!< The logs received since the window was parked.
     uint32_t                mLastId;                //!< The greatest id of a received log.
-    areg::ext::LogSqliteDatabase::LogPosition mLastPlace;   //!< The place of the newest received log.
+    areg::logger::LogSqliteDatabase::LogPosition mLastPlace;   //!< The place of the newest received log.
     uint32_t                mFloorId;               //!< The rows up to this id were cleared and are not read back.
-    areg::ext::LogSqliteDatabase::LogPosition mFloorPlace;  //!< The place of the row of mFloorId.
+    areg::logger::LogSqliteDatabase::LogPosition mFloorPlace;  //!< The place of the row of mFloorId.
     uint32_t                mTailLostId;            //!< The greatest id of a log the parked tail let go.
     std::deque<areg::SharedBuffer>  mTailLogs;      //!< The newest logs received while parked.
     std::deque<uint32_t>    mTailIds;               //!< The ids of mTailLogs, in the same order.

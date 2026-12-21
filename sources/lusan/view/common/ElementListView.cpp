@@ -29,6 +29,7 @@
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QLocale>
 #include <QMenu>
 #include <QSignalBlocker>
 #include <QToolButton>
@@ -469,7 +470,9 @@ void ElementListView::arrangeRows(void)
         int                 place;
     };
 
-    QCollator collator;
+    // The C locale collates without the numeric mode, so English collates in its place.
+    const QLocale system{ };
+    QCollator collator(system.language() == QLocale::C ? QLocale(QLocale::English) : system);
     collator.setCaseSensitivity(Qt::CaseInsensitive);
     collator.setNumericMode(true);
 

@@ -107,6 +107,21 @@ namespace
             appendLogEntry(makeEntry(prio, rowId % 3u, text.constData()), rowId);
         }
 
+        //!< Appends logs with the database ids from first on, as one block.
+        void addRows(uint32_t first, uint32_t count)
+        {
+            std::vector<areg::SharedBuffer> logs;
+            std::vector<uint32_t> ids;
+            for (uint32_t id = first; id < first + count; ++id)
+            {
+                const QByteArray text{ QByteArray("log ") + QByteArray::number(id) };
+                logs.push_back(makeEntry(areg::LogPriority::PrioInfo, id % 3u, text.constData()));
+                ids.push_back(id);
+            }
+
+            appendLogBatch(std::move(logs), std::move(ids), mLoadGeneration);
+        }
+
         void dropOldest(uint32_t count)
         {
             evictOldest(count);
@@ -141,6 +156,7 @@ namespace
             row.time     = 1700000000000000ll;
             row.type     = QStringLiteral("type %1").arg(id);
             row.text     = QStringLiteral("child %1").arg(id);
+            row.accessibleText = (id % 2u) == 0u ? QStringLiteral("spoken child %1").arg(id) : QString();
             mRows[rowId].append(row);
         }
 
@@ -365,6 +381,15 @@ int main(int argc, char* argv[])
         CHECK(model.index(1, time, three).data().toString().isEmpty() == false);
         CHECK((module < 0) || model.index(1, module, three).data().toString().isEmpty());
         CHECK(child.data(Qt::ItemDataRole::UserRole).isValid() == false);
+
+        // A screen reader says the given text for the type and the message, and the shown text elsewhere.
+        const QString spoken{ rows.childRow(3u, 1).accessibleText };
+        CHECK(spoken.isEmpty() == false);
+        CHECK(model.index(1, prio, three).data(Qt::ItemDataRole::AccessibleTextRole).toString() == spoken);
+        CHECK(model.index(1, text, three).data(Qt::ItemDataRole::AccessibleTextRole).toString() == spoken);
+        CHECK(model.index(1, time, three).data(Qt::ItemDataRole::AccessibleTextRole).isValid() == false);
+        CHECK(model.index(0, prio, three).data(Qt::ItemDataRole::AccessibleTextRole).isValid() == false);
+        CHECK(three.data(Qt::ItemDataRole::AccessibleTextRole).isValid() == false);
 
         // The rail of the log row shows the most severe marker among its child rows.
         CHECK(three.data(LoggingModelBase::MarkerRole).toInt() == static_cast<int>(areg::LogPriority::PrioMarkerError));
@@ -634,6 +659,47 @@ int main(int argc, char* argv[])
         if (walk > 2000)
         {
             std::printf("  [WARN] mapping the rows took longer than expected\n");
+        }
+    }
+
+    std::printf("[flat] logs that arrive in blocks bring their child rows, in blocks smaller and larger than the number of log rows with them\n");
+    {
+        constexpr uint32_t Rows{ 100000u };
+        constexpr uint32_t Parents{ Rows / 100u };
+        TestLogModel model;
+        TestChildRows rows;
+        for (uint32_t id = 37u; id <= Rows; id += 100u)
+            rows.add(id, id * 10u);
+
+        model.addChildRows(rows);
+        LogViewerFilter filter(&model);
+        LogFlatRowsModel flat;
+        flat.setSourceModel(&filter);
+        SignalCopy copy(flat);
+
+        QElapsedTimer timer;
+        timer.start();
+        uint32_t next{ 1u };
+        for ( ; next <= Rows / 2u; next += 50u)
+            model.addRows(next, 50u);
+
+        const qint64 small{ timer.restart() };
+        CHECK(flatIsTree(flat, filter, copy));
+        CHECK(flat.childRowTotal() == static_cast<int>(Parents / 2u));
+
+        timer.restart();
+        for ( ; next <= Rows; next += 5000u)
+            model.addRows(next, 5000u);
+
+        const qint64 large{ timer.elapsed() };
+        CHECK(flatIsTree(flat, filter, copy));
+        CHECK(flat.childRowTotal() == static_cast<int>(Parents));
+        CHECK(flat.rowCount() == static_cast<int>(Rows + Parents));
+        std::printf("  %u logs with %u child rows: %u blocks of 50 in %lld ms, %u blocks of 5000 in %lld ms\n"
+                    , Rows, Parents, Rows / 100u, small, Rows / 10000u, large);
+        if (small > 1000)
+        {
+            std::printf("  [WARN] the small blocks took longer than expected\n");
         }
     }
 

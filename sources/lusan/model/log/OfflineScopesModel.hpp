@@ -30,7 +30,7 @@
 #include "areg/base/ArrayList.hpp"
 #include "areg/base/HashMap.hpp"
 #include "areg/base/OrderedMap.hpp"
-#include "aregextend/db/LogSqliteDatabase.hpp"
+#include "areglogger/db/LogSqliteDatabase.hpp"
 
 /************************************************************************
  * Dependencies
@@ -51,7 +51,7 @@ class OfflineScopesModel : public LoggingScopesModelBase
 //////////////////////////////////////////////////////////////////////////
 // Internal types and constants
 //////////////////////////////////////////////////////////////////////////
-    using sScopeFilter      = areg::ext::LogSqliteDatabase::ScopeFilter;
+    using sScopeFilter      = areg::logger::LogSqliteDatabase::ScopeFilter;
     using ListScopeFilter   = areg::ArrayList<sScopeFilter>;
     using ScopeFilters      = areg::HashMap<uint32_t, uint32_t>;
     using MapScopeFilter    = areg::OrderedMap<ITEM_ID, ScopeFilters>;

@@ -1952,6 +1952,10 @@ QString LogViewerBase::childRowText(const QModelIndex& index)
     if ((model == nullptr) || (LoggingModelBase::isChildRow(source) == false))
         return QString();
 
+    const QString copyText{ source.data(LoggingModelBase::CopyTextRole).toString() };
+    if (copyText.isEmpty() == false)
+        return copyText;
+
     QStringList parts;
     for (const LoggingModelBase::eColumn column : { LoggingModelBase::eColumn::LogColumnPriority
                                                   , LoggingModelBase::eColumn::LogColumnTimestamp

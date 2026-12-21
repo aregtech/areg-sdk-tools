@@ -28,8 +28,8 @@
 #include "lusan/view/log/LogTableView.hpp"
 #include "tests/common/UiTestEnv.hpp"
 
-#include "aregextend/db/LogSqliteDatabase.hpp"
-#include "aregextend/db/SqliteStatement.hpp"
+#include "areglogger/db/LogSqliteDatabase.hpp"
+#include "areglogger/db/SqliteStatement.hpp"
 
 #include <QAbstractProxyModel>
 #include <QApplication>
@@ -63,7 +63,7 @@ namespace
         }
     }
 
-    using LogDb = areg::ext::LogSqliteDatabase;
+    using LogDb = areg::logger::LogSqliteDatabase;
 
     //!< The time of the first log the test sends, after the row the log file writes when it opens.
     TIME64 gStart{ 0 };
@@ -118,8 +118,8 @@ namespace
             mOpen = mWriter.connect(areg::String(path.toStdString().c_str()), areg::DatabaseRole::Recorder);
             if (mOpen)
             {
-                areg::ext::SqliteStatement last(mWriter.database(), "SELECT IFNULL(MAX(id), 0), IFNULL(MAX(time_created), 0) FROM logs;");
-                const bool found{ last.next() == areg::ext::SqliteStatement::QueryResult::HasMore };
+                areg::logger::SqliteStatement last(mWriter.database(), "SELECT IFNULL(MAX(id), 0), IFNULL(MAX(time_created), 0) FROM logs;");
+                const bool found{ last.next() == areg::logger::SqliteStatement::QueryResult::HasMore };
                 mNext = (found ? static_cast<uint32_t>(last.as_int64(0)) : 0u) + 1u;
                 mLastTime = (found ? static_cast<TIME64>(last.as_int64(1)) : 0);
             }
@@ -331,9 +331,14 @@ int main(int argc, char* argv[])
         LiveLogViewer* live{ new LiveLogViewer(&window) };
         live->resize(1200, 600);
         live->show();
+        int opened{ 0 };
+        QObject::connect(live->getLoggingModel(), &LoggingModelBase::signalLogFileOpened, live, [&opened]() { ++opened; });
+        live->logDatabaseCreated(path);
         live->logDatabaseCreated(path);
         QApplication::processEvents();
 
+        // The window tells once that it opened the log file of the session.
+        CHECK(opened == 1);
         LiveLogsModel* model{ static_cast<LiveLogsModel*>(live->getLoggingModel()) };
         LogTableView* table{ static_cast<LogTableView*>(live->getLoggingTable()) };
         LogSessionBar* bar{ live->getSessionBar() };
