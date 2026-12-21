@@ -49,7 +49,7 @@
 
 #include "areg/base/DateTime.hpp"
 #include "areg/logging/LoggingDefs.hpp"
-#include "aregextend/db/LogSqliteDatabase.hpp"
+#include "areglogger/db/LogSqliteDatabase.hpp"
 
 #include <QAbstractProxyModel>
 #include <QAction>
@@ -150,7 +150,7 @@ namespace
     bool writeLogFile(const QString& path, int count = LogCount, const QStringList& texts = QStringList())
     {
         constexpr ITEM_ID Process{ 256 };
-        areg::ext::LogSqliteDatabase db;
+        areg::logger::LogSqliteDatabase db;
         if (db.connect(areg::String(path.toUtf8().constData()), areg::DatabaseRole::Recorder) == false)
             return false;
 
@@ -339,7 +339,7 @@ int main(int argc, char* argv[])
     }
 
     {
-        areg::ext::LogSqliteDatabase db;
+        areg::logger::LogSqliteDatabase db;
         CHECK(db.connect(areg::String(path.toUtf8().constData()), areg::DatabaseRole::Recorder));
         CHECK(db.add_marker(ids[1], areg::LogPriority::PrioMarker, "mia", "Same pattern as before") != 0u);
         CHECK(db.add_marker(ids[1], areg::LogPriority::PrioMarkerWarning, "avety", "Second retry") != 0u);

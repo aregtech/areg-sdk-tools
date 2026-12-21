@@ -34,9 +34,9 @@
 #include "tests/common/UiTestEnv.hpp"
 
 #include "areg/base/DateTime.hpp"
-#include "aregextend/db/LogSqliteDatabase.hpp"
-#include "aregextend/db/SqliteDatabase.hpp"
-#include "aregextend/db/SqliteStatement.hpp"
+#include "areglogger/db/LogSqliteDatabase.hpp"
+#include "areglogger/db/SqliteDatabase.hpp"
+#include "areglogger/db/SqliteStatement.hpp"
 
 #include <QApplication>
 #include <QDir>
@@ -167,7 +167,7 @@ namespace
 
         sWindowRead readFrom(bool backward, uint32_t count, uint32_t floorId)
         {
-            return readRowsFrom(areg::ext::LogSqliteDatabase::LogPosition{}, backward, count, floorId);
+            return readRowsFrom(areg::logger::LogSqliteDatabase::LogPosition{}, backward, count, floorId);
         }
 
         void setWindow(int32_t rows)
@@ -211,7 +211,7 @@ namespace
         return qGray(color.red(), color.green(), color.blue());
     }
 
-    using LogDb = areg::ext::LogSqliteDatabase;
+    using LogDb = areg::logger::LogSqliteDatabase;
 
     //!< One row of a log file in the order a viewer reads it.
     struct FileRow
@@ -288,11 +288,11 @@ namespace
     std::vector<FileRow> readFileRows(const QString& path)
     {
         std::vector<FileRow> result;
-        areg::ext::SqliteDatabase db;
+        areg::logger::SqliteDatabase db;
         if (db.connect(areg::String(path.toStdString().c_str()), areg::DatabaseRole::Viewer))
         {
-            areg::ext::SqliteStatement stmt(db, "SELECT id, scope_id, msg_prio, msg_log FROM logs ORDER BY time_created, id;");
-            while (stmt.next() == areg::ext::SqliteStatement::QueryResult::HasMore)
+            areg::logger::SqliteStatement stmt(db, "SELECT id, scope_id, msg_prio, msg_log FROM logs ORDER BY time_created, id;");
+            while (stmt.next() == areg::logger::SqliteStatement::QueryResult::HasMore)
             {
                 result.push_back(FileRow{ stmt.as_uint32(0), stmt.as_uint32(1), stmt.as_uint32(2), stmt.as_text(3).as_string() });
             }
@@ -308,11 +308,11 @@ namespace
     std::string queryText(const QString& path, const char* sql)
     {
         std::string result;
-        areg::ext::SqliteDatabase db;
+        areg::logger::SqliteDatabase db;
         if (db.connect(areg::String(path.toStdString().c_str()), areg::DatabaseRole::Viewer))
         {
-            areg::ext::SqliteStatement stmt(db, sql);
-            while (stmt.next() == areg::ext::SqliteStatement::QueryResult::HasMore)
+            areg::logger::SqliteStatement stmt(db, sql);
+            while (stmt.next() == areg::logger::SqliteStatement::QueryResult::HasMore)
             {
                 for (int32_t col = 0; col < stmt.column_count(); ++col)
                 {
@@ -1190,7 +1190,7 @@ int main(int argc, char* argv[])
         // The reading Lusan had before: LIMIT and OFFSET, no row id.
         LogDb before;
         before.connect(areg::String(windowFile.toStdString().c_str()), areg::DatabaseRole::Viewer);
-        areg::ext::SqliteStatement beforeStmt(before.database());
+        areg::logger::SqliteStatement beforeStmt(before.database());
 
         const auto measure = [&](TestLogModel& model, uint32_t count, const char* what, bool withOffset)
             {
@@ -1275,7 +1275,7 @@ int main(int argc, char* argv[])
         LogDb reader;
         reader.connect(areg::String(windowFile.toStdString().c_str()), areg::DatabaseRole::Viewer);
         reader.setup_filter_logs(areg::TARGET_ALL, areg::ArrayList<LogDb::ScopeFilter>{});
-        areg::ext::SqliteStatement stmt(reader.database());
+        areg::logger::SqliteStatement stmt(reader.database());
         for (int round = 0; round < 2; ++round)
         {
             uint32_t rowsNew{ 0u }, rowsOld{ 0u };

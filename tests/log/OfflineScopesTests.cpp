@@ -40,7 +40,7 @@
 #include "areg/base/DateTime.hpp"
 #include "areg/component/ServiceDefs.hpp"
 #include "areg/logging/LoggingDefs.hpp"
-#include "aregextend/db/LogSqliteDatabase.hpp"
+#include "areglogger/db/LogSqliteDatabase.hpp"
 
 #include <QApplication>
 #include <QDateTime>
@@ -88,7 +88,7 @@ namespace
     bool writeArchive(const QString& path)
     {
         constexpr ITEM_ID Process{ 256 };
-        areg::ext::LogSqliteDatabase db;
+        areg::logger::LogSqliteDatabase db;
         if (db.connect(areg::String(path.toUtf8().constData()), areg::DatabaseRole::Recorder) == false)
             return false;
 

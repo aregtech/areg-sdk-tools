@@ -28,8 +28,8 @@
 #include "lusan/view/log/LogTableView.hpp"
 #include "tests/common/UiTestEnv.hpp"
 
-#include "aregextend/db/LogSqliteDatabase.hpp"
-#include "aregextend/db/SqliteStatement.hpp"
+#include "areglogger/db/LogSqliteDatabase.hpp"
+#include "areglogger/db/SqliteStatement.hpp"
 
 #include <QAbstractProxyModel>
 #include <QApplication>
@@ -63,7 +63,7 @@ namespace
         }
     }
 
-    using LogDb = areg::ext::LogSqliteDatabase;
+    using LogDb = areg::logger::LogSqliteDatabase;
 
     //!< The time of the first log the test sends, after the row the log file writes when it opens.
     TIME64 gStart{ 0 };
@@ -118,8 +118,8 @@ namespace
             mOpen = mWriter.connect(areg::String(path.toStdString().c_str()), areg::DatabaseRole::Recorder);
             if (mOpen)
             {
-                areg::ext::SqliteStatement last(mWriter.database(), "SELECT IFNULL(MAX(id), 0), IFNULL(MAX(time_created), 0) FROM logs;");
-                const bool found{ last.next() == areg::ext::SqliteStatement::QueryResult::HasMore };
+                areg::logger::SqliteStatement last(mWriter.database(), "SELECT IFNULL(MAX(id), 0), IFNULL(MAX(time_created), 0) FROM logs;");
+                const bool found{ last.next() == areg::logger::SqliteStatement::QueryResult::HasMore };
                 mNext = (found ? static_cast<uint32_t>(last.as_int64(0)) : 0u) + 1u;
                 mLastTime = (found ? static_cast<TIME64>(last.as_int64(1)) : 0);
             }

@@ -70,7 +70,7 @@ void OfflineLogsModel::openDatabase(const QString& filePath, bool readOnly)
         }
         
         readMarkers();
-        mDatabase.setup_filter_logs(areg::TARGET_ALL, areg::ArrayList<areg::ext::LogSqliteDatabase::ScopeFilter>{});
+        mDatabase.setup_filter_logs(areg::TARGET_ALL, areg::ArrayList<areg::logger::LogSqliteDatabase::ScopeFilter>{});
         readLogsAsynchronous(OfflineLogsModel::DEFAULT_LOG_CHUNK);
     }
 }

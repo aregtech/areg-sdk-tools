@@ -33,8 +33,8 @@
 #include "areg/base/ThreadConsumer.hpp"
 #include "areg/component/ServiceDefs.hpp"
 #include "areg/logging/areg_log.h"
-#include "aregextend/db/LogSqliteDatabase.hpp"
-#include "aregextend/db/SqliteStatement.hpp"
+#include "areglogger/db/LogSqliteDatabase.hpp"
+#include "areglogger/db/SqliteStatement.hpp"
 
 #include <QHash>
 #include <QList>
@@ -99,7 +99,7 @@ public:
     static constexpr int    CopyTextRole    { Qt::ItemDataRole::UserRole + 8 };
 
     //!< A marker of a log row, as the log file keeps it.
-    using LogMarker     = areg::ext::LogSqliteDatabase::LogMarker;
+    using LogMarker     = areg::logger::LogSqliteDatabase::LogMarker;
 
     //!< The markers of the log rows, by the database id of the row, each list in the order set.
     using MapMarkers    = QHash<uint32_t, std::vector<LogMarker>>;
@@ -544,7 +544,7 @@ public:
      **/
     inline void setScopeFiler(ScopeLogViewerFilter* filter);
     
-    inline areg::ext::LogSqliteDatabase& getDatabase();
+    inline areg::logger::LogSqliteDatabase& getDatabase();
 
     /**
      * \brief   Returns the markers of the log row with the given database id, in the order
@@ -610,7 +610,7 @@ public:
      * \brief   Returns true if the index is a child row of a log row.
      **/
     static inline bool isChildRow(const QModelIndex& index);
-    inline const areg::ext::LogSqliteDatabase& getDatabase() const;
+    inline const areg::logger::LogSqliteDatabase& getDatabase() const;
 
 /************************************************************************
  * Signals
@@ -954,7 +954,7 @@ public:
      * \return  True if filters are applied successfully, false otherwise.
      **/
 
-    virtual bool applyFilters(uint32_t instId, const areg::ArrayList<areg::ext::LogSqliteDatabase::ScopeFilter>& filter);
+    virtual bool applyFilters(uint32_t instId, const areg::ArrayList<areg::logger::LogSqliteDatabase::ScopeFilter>& filter);
 
     /**
      * \brief   Resets the filters for the specified instance.
@@ -1030,7 +1030,7 @@ protected:
      * \param   count       The greatest number of rows to read.
      * \param   floorId     Rows with an id at or below it are left out. 0 leaves out none.
      **/
-    sWindowRead readRowsFrom(const areg::ext::LogSqliteDatabase::LogPosition& place, bool backward, uint32_t count, uint32_t floorId);
+    sWindowRead readRowsFrom(const areg::logger::LogSqliteDatabase::LogPosition& place, bool backward, uint32_t count, uint32_t floorId);
 
     /**
      * \brief   Returns the number of rows the current query reads from the database.
@@ -1044,7 +1044,7 @@ protected:
      * \param   backward    If true, reads the rows before the place, newest first.
      * \return  True if the statement is ready to be read.
      **/
-    bool setupWindowStatement(const areg::ext::LogSqliteDatabase::LogPosition& place, int32_t limit, bool backward);
+    bool setupWindowStatement(const areg::logger::LogSqliteDatabase::LogPosition& place, int32_t limit, bool backward);
 
     /**
      * \brief   Prepares the statement to read one window of rows starting at a row number.
@@ -1160,14 +1160,14 @@ private:
     void _moveWindowBack(uint32_t count);
 
     //!< Returns the keyset place of the loaded row.
-    inline areg::ext::LogSqliteDatabase::LogPosition _rowPlace(int row) const;
+    inline areg::logger::LogSqliteDatabase::LogPosition _rowPlace(int row) const;
 
 //////////////////////////////////////////////////////////////////////////
 // Member variables
 //////////////////////////////////////////////////////////////////////////
 protected:
-    areg::ext::LogSqliteDatabase       mDatabase;      //!< The SQLite database object to read log data.
-    areg::ext::SqliteStatement         mStatement;     //!< The SQLite statement to query log data.
+    areg::logger::LogSqliteDatabase       mDatabase;      //!< The SQLite database object to read log data.
+    areg::logger::SqliteStatement         mStatement;     //!< The SQLite statement to query log data.
     eLogging                mLoggingType;   //!< The type of logging, either live or offline.
     ListColumns             mActiveColumns; //!< The list of active columns.
     RootList                mRootList;      //!< The list of root nodes
@@ -1425,12 +1425,12 @@ inline void LoggingModelBase::cleanLogs()
     mRowIds.clear();
 }
 
-inline areg::ext::LogSqliteDatabase& LoggingModelBase::getDatabase()
+inline areg::logger::LogSqliteDatabase& LoggingModelBase::getDatabase()
 {
     return mDatabase;
 }
 
-inline const areg::ext::LogSqliteDatabase& LoggingModelBase::getDatabase() const
+inline const areg::logger::LogSqliteDatabase& LoggingModelBase::getDatabase() const
 {
     return mDatabase;
 }
@@ -1445,10 +1445,10 @@ inline int32_t LoggingModelBase::_windowSize() const
     return (mLogChunk > 0 ? mLogChunk : LoggingModelBase::READ_CHUNK_SIZE);
 }
 
-inline areg::ext::LogSqliteDatabase::LogPosition LoggingModelBase::_rowPlace(int row) const
+inline areg::logger::LogSqliteDatabase::LogPosition LoggingModelBase::_rowPlace(int row) const
 {
     const areg::LogEntry* entry{ getLogData(row) };
-    return areg::ext::LogSqliteDatabase::LogPosition{ entry != nullptr ? entry->logTimestamp : 0, getRowId(row) };
+    return areg::logger::LogSqliteDatabase::LogPosition{ entry != nullptr ? entry->logTimestamp : 0, getRowId(row) };
 }
 
 #endif // LUSAN_MODEL_LOG_LOGGINGMODELBASE_HPP

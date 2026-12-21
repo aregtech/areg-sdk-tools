@@ -1,13 +1,16 @@
 # Builds the Lusan tests and runs them on Windows, Linux and macOS.
 #
+#   checks       every run: no internal reference in the tracked files, and the rule constants
+#                match the rule registry of the Areg SDK master branch. Needs no Qt.
 #   tests        every push to main and every pull request: the unit and widget tests
 #                (ctest labels unit and ui). Every night and by hand: all tests, the long
 #                runs included, and the unit and widget tests three more times in random order.
-#   sanitizers   every night and by hand: Linux, the unit and widget tests built with
-#                AddressSanitizer and UndefinedBehaviorSanitizer. A finding fails the job.
+#   sanitizers   every run: Linux, the unit and widget tests built with AddressSanitizer and
+#                UndefinedBehaviorSanitizer. A finding fails the job.
 #
-# The widget tests run on the offscreen platform of Qt, so no display is needed. A failed job
-# uploads the test log and the pictures the tests saved.
+# The Areg SDK is fetched from its master branch, so the nightly run also catches a change
+# there that breaks Lusan. The widget tests run on the offscreen platform of Qt, so no display
+# is needed. A failed job uploads the test log and the pictures the tests saved.
 
 name: Test Lusan
 
@@ -23,8 +26,10 @@ on:
 permissions:
   contents: read
 
+# The nightly run and a push to main share the ref, so the event keeps them from cancelling
+# each other.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 env:
@@ -34,6 +39,31 @@ env:
   FULL_RUN: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
 
 jobs:
+  # ---------------------------------------------------------------------------
+  # 0. The checks of the sources that need no build
+  # ---------------------------------------------------------------------------
+  checks:
+    name: Checks (internal references, rule constants)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Runs before the Areg SDK checkout, which would add its files to the scan.
+      - name: No internal reference in the tracked files
+        run: python3 tools/intern/check-internal-refs.py .
+
+      - name: Checkout Areg SDK master
+        uses: actions/checkout@v7
+        with:
+          repository: aregtech/areg-sdk
+          ref: master
+          path: areg-sdk
+
+      - name: Rule constants match the rule registry
+        run: python3 tools/intern/rules/rules.py --check --areg-root areg-sdk
+
   # ---------------------------------------------------------------------------
   # 1. The tests on the three systems
   # ---------------------------------------------------------------------------
@@ -128,7 +158,6 @@ jobs:
   # ---------------------------------------------------------------------------
   sanitizers:
     name: Sanitizers (Linux, GCC, Qt 6.8)
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:

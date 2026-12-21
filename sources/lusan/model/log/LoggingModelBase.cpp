@@ -634,7 +634,7 @@ void LoggingModelBase::readMarkers()
     mDatabase.read_markers(markers);
     for (LogMarker& marker : markers)
     {
-        if (areg::ext::LogSqliteDatabase::is_marker_level(marker.level))
+        if (areg::logger::LogSqliteDatabase::is_marker_level(marker.level))
         {
             mMarkers[marker.masterId].push_back(std::move(marker));
         }
@@ -1138,8 +1138,8 @@ void LoggingModelBase::_readWindowAt(uint32_t startRow, int32_t windowSize)
     mWindowStart = startRow;
     if (setupWindowStatementAt(startRow, windowSize))
     {
-        areg::ext::LogSqliteDatabase::LogPosition last{};
-        areg::ext::LogSqliteDatabase::fill_log_window(mLogs, mStatement, windowSize, last, mRowIds);
+        areg::logger::LogSqliteDatabase::LogPosition last{};
+        areg::logger::LogSqliteDatabase::fill_log_window(mLogs, mStatement, windowSize, last, mRowIds);
     }
 
     mLogCount = static_cast<uint32_t>(mLogs.size());
@@ -1150,10 +1150,10 @@ void LoggingModelBase::_moveWindowForward(uint32_t count)
 {
     ListLogs logs;
     ListRowIds ids;
-    areg::ext::LogSqliteDatabase::LogPosition last{ _rowPlace(static_cast<int>(mLogs.size()) - 1) };
+    areg::logger::LogSqliteDatabase::LogPosition last{ _rowPlace(static_cast<int>(mLogs.size()) - 1) };
     if (setupWindowStatement(last, static_cast<int32_t>(count), false))
     {
-        areg::ext::LogSqliteDatabase::fill_log_window(logs, mStatement, static_cast<int32_t>(count), last, ids);
+        areg::logger::LogSqliteDatabase::fill_log_window(logs, mStatement, static_cast<int32_t>(count), last, ids);
     }
 
     const int read{ static_cast<int>(logs.size()) };
@@ -1180,10 +1180,10 @@ void LoggingModelBase::_moveWindowBack(uint32_t count)
 {
     ListLogs logs;
     ListRowIds ids;
-    areg::ext::LogSqliteDatabase::LogPosition first{ _rowPlace(0) };
+    areg::logger::LogSqliteDatabase::LogPosition first{ _rowPlace(0) };
     if (setupWindowStatement(first, static_cast<int32_t>(count), true))
     {
-        areg::ext::LogSqliteDatabase::fill_log_window(logs, mStatement, static_cast<int32_t>(count), first, ids);
+        areg::logger::LogSqliteDatabase::fill_log_window(logs, mStatement, static_cast<int32_t>(count), first, ids);
     }
 
     const int read{ static_cast<int>(logs.size()) };
@@ -1632,7 +1632,7 @@ uint32_t LoggingModelBase::countDatabaseLogs()
     return (readsFilteredLogs() ? mDatabase.count_filter_logs(areg::TARGET_ALL) : mDatabase.count_log_entries(areg::TARGET_ALL));
 }
 
-bool LoggingModelBase::setupWindowStatement(const areg::ext::LogSqliteDatabase::LogPosition& place, int32_t limit, bool backward)
+bool LoggingModelBase::setupWindowStatement(const areg::logger::LogSqliteDatabase::LogPosition& place, int32_t limit, bool backward)
 {
     if (readsFilteredLogs())
     {
@@ -1650,7 +1650,7 @@ bool LoggingModelBase::setupWindowStatementAt(uint32_t offset, int32_t limit)
                                 : mDatabase.setup_statement_read_window_at(mStatement, offset, limit));
 }
 
-bool LoggingModelBase::applyFilters(uint32_t instId, const areg::ArrayList<areg::ext::LogSqliteDatabase::ScopeFilter>& filter)
+bool LoggingModelBase::applyFilters(uint32_t instId, const areg::ArrayList<areg::logger::LogSqliteDatabase::ScopeFilter>& filter)
 {
     // The reading thread uses the filter tables, it is stopped before they change.
     _quitThread();
@@ -1925,10 +1925,10 @@ LoggingModelBase::sWindowRead LoggingModelBase::readRowsNextTo(bool before, uint
     _quitThread();
     ListLogs logs;
     ListRowIds ids;
-    areg::ext::LogSqliteDatabase::LogPosition place{ _rowPlace(before ? 0 : static_cast<int>(mLogs.size()) - 1) };
+    areg::logger::LogSqliteDatabase::LogPosition place{ _rowPlace(before ? 0 : static_cast<int>(mLogs.size()) - 1) };
     if (setupWindowStatement(place, static_cast<int32_t>(count), before))
     {
-        result.read = areg::ext::LogSqliteDatabase::fill_log_window(logs, mStatement, static_cast<int32_t>(count), place, ids);
+        result.read = areg::logger::LogSqliteDatabase::fill_log_window(logs, mStatement, static_cast<int32_t>(count), place, ids);
     }
 
     // Rows of equal time may already be loaded when the loaded rows are not in the order of the file.
@@ -2019,7 +2019,7 @@ LoggingModelBase::sWindowRead LoggingModelBase::readRowsNextTo(bool before, uint
     return result;
 }
 
-LoggingModelBase::sWindowRead LoggingModelBase::readRowsFrom(const areg::ext::LogSqliteDatabase::LogPosition& place, bool backward, uint32_t count, uint32_t floorId)
+LoggingModelBase::sWindowRead LoggingModelBase::readRowsFrom(const areg::logger::LogSqliteDatabase::LogPosition& place, bool backward, uint32_t count, uint32_t floorId)
 {
     sWindowRead result{};
     if (mDatabase.is_operable() == false)
@@ -2028,10 +2028,10 @@ LoggingModelBase::sWindowRead LoggingModelBase::readRowsFrom(const areg::ext::Lo
     _quitThread();
     ListLogs logs;
     ListRowIds ids;
-    areg::ext::LogSqliteDatabase::LogPosition last{ place };
+    areg::logger::LogSqliteDatabase::LogPosition last{ place };
     if ((count != 0u) && setupWindowStatement(place, static_cast<int32_t>(count), backward))
     {
-        result.read = areg::ext::LogSqliteDatabase::fill_log_window(logs, mStatement, static_cast<int32_t>(count), last, ids);
+        result.read = areg::logger::LogSqliteDatabase::fill_log_window(logs, mStatement, static_cast<int32_t>(count), last, ids);
     }
 
     std::size_t kept{ 0u };
@@ -2079,7 +2079,7 @@ void LoggingModelBase::on_run()
     const uint32_t generation{ mLoadGeneration };
     const int32_t  chunk{ _windowSize() };
     int32_t        readCount{ 0 };
-    areg::ext::LogSqliteDatabase::LogPosition place{};
+    areg::logger::LogSqliteDatabase::LogPosition place{};
 
     do
     {
@@ -2095,7 +2095,7 @@ void LoggingModelBase::on_run()
         std::vector<uint32_t> ids;
         batch.reserve(static_cast<size_t>(chunk));
         ids.reserve(static_cast<size_t>(chunk));
-        readCount = areg::ext::LogSqliteDatabase::fill_log_window(batch, mStatement, chunk, place, ids);
+        readCount = areg::logger::LogSqliteDatabase::fill_log_window(batch, mStatement, chunk, place, ids);
         if (readCount <= 0)
             break;
 

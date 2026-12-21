@@ -42,7 +42,7 @@
 #include "tests/common/UiTestEnv.hpp"
 
 #include "areg/logging/LoggingDefs.hpp"
-#include "aregextend/db/LogSqliteDatabase.hpp"
+#include "areglogger/db/LogSqliteDatabase.hpp"
 
 #include <QApplication>
 #include <QDir>
@@ -118,7 +118,7 @@ namespace
     //!< Writes a small archive of text logs, so a window has rows to select.
     bool writeArchive(const QString& path, int count)
     {
-        areg::ext::LogSqliteDatabase db;
+        areg::logger::LogSqliteDatabase db;
         if (db.connect(areg::String(path.toUtf8().constData()), areg::DatabaseRole::Recorder) == false)
         {
             return false;
