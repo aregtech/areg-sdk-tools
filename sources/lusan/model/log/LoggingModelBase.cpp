@@ -894,6 +894,12 @@ QVariant LoggingModelBase::_childData(const QModelIndex& index, int role) const
     if (owner == nullptr)
         return QVariant();
 
+    if (role == LoggingModelBase::CopyTextRole)
+    {
+        const QString text{ owner->childRowCopyText(rowId, place) };
+        return (text.isEmpty() ? QVariant() : QVariant(text));
+    }
+
     const IELogChildRows::sChildRow child{ owner->childRow(rowId, place) };
     switch (role)
     {

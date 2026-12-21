@@ -79,6 +79,17 @@ public:
      **/
     virtual sChildRow childRow(uint32_t rowId, int index) const = 0;
 
+    /**
+     * \brief   Returns the text a copy writes for one row the extension places under the log
+     *          row, or an empty string to copy the text of its cells.
+     * \param   rowId   The database id of the log row.
+     * \param   index   The place of the row under the log row, from 0.
+     **/
+    virtual QString childRowCopyText(uint32_t /*rowId*/, int /*index*/) const
+    {
+        return QString();
+    }
+
 private:
     IELogChildRows(const IELogChildRows&) = delete;
     IELogChildRows& operator = (const IELogChildRows&) = delete;

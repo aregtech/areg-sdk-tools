@@ -123,7 +123,13 @@ namespace
             return row;
         }
 
+        QString childRowCopyText(uint32_t rowId, int index) const override
+        {
+            return ((rowId == mRowId) && (index == 1) ? mCopyText : QString());
+        }
+
         uint32_t    mRowId{ 0u };
+        QString     mCopyText{ };   //!< The copy text of the second row, empty to copy its cells.
     };
 
     //!< An extension that shows the markers itself.
@@ -592,6 +598,13 @@ int main(int argc, char* argv[])
 
             CHECK(view->rowsText({ source, source + 1 }, false) == QStringLiteral("line\n    Note  first note\n    Note  second note\nline"));
             CHECK(view->rowsText({ source, source + 1 }, false, false) == QStringLiteral("line\nline"));
+
+            // A row with its own copy text is copied with that text, the other rows with their cells.
+            notes.mCopyText = QStringLiteral("[Note] second note, written by the extension");
+            CHECK(view->rowsText({ source, source + 1 }, false) == QStringLiteral("line\n    Note  first note\n    [Note] second note, written by the extension\nline"));
+            CHECK(model.index(source, message).data(LoggingModelBase::CopyTextRole).isValid() == false);
+            CHECK(table.model()->index(row + 2, message).data().toString() == QStringLiteral("second note"));
+            notes.mCopyText.clear();
 
             // The scrollbar marks sit where the table draws the rows, child rows counted.
             LogHitMap* map{ view->findChild<LogHitMap*>() };

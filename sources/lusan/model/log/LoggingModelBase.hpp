@@ -94,6 +94,10 @@ public:
     //!< Nothing on a log row, where the search reads the message of the log.
     static constexpr int    SearchTextRole  { Qt::ItemDataRole::UserRole + 7 };
 
+    //!< The role that answers the text a copy writes for a child row, as a string, if the
+    //!< extension gave one. Nothing on a log row.
+    static constexpr int    CopyTextRole    { Qt::ItemDataRole::UserRole + 8 };
+
     //!< A marker of a log row, as the log file keeps it.
     using LogMarker     = areg::ext::LogSqliteDatabase::LogMarker;
 
