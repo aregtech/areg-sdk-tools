@@ -271,6 +271,21 @@ uint64_t NELusanCommon::getTimestamp()
     return static_cast<uint64_t>(QDateTime::currentMSecsSinceEpoch());
 }
 
+QString NELusanCommon::toPersonName(const QString& name)
+{
+    QString result{ name.simplified() };
+    while (result.toUtf8().size() > NELusanCommon::PersonNameBytes)
+    {
+        result.chop(1);
+        if ((result.isEmpty() == false) && result.back().isHighSurrogate())
+        {
+            result.chop(1);
+        }
+    }
+
+    return result.trimmed();
+}
+
 int NELusanCommon::inputRowHeight(const QWidget& owner)
 {
     // Measured on the controls the input rows are built from, so the frame, the padding and

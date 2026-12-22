@@ -25,6 +25,8 @@
 #include "lusan/view/common/PendingEditWatcher.hpp"
 #include "lusan/view/common/WidgetHighlight.hpp"
 
+#include <QAbstractItemDelegate>
+#include <QApplication>
 #include <QCheckBox>
 #include <QEvent>
 #include <QFormLayout>
@@ -33,10 +35,14 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QToolButton>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 OverviewPage::OverviewPage(OverviewModel& model, const OverviewPageConfig& config, QWidget* parent /*= nullptr*/)
     : QScrollArea       (parent)
@@ -52,6 +58,11 @@ OverviewPage::OverviewPage(OverviewModel& model, const OverviewPageConfig& confi
     , mDescription      (nullptr)
     , mDeprecated       (nullptr)
     , mDeprecateHint    (nullptr)
+    , mAuthors          (nullptr)
+    , mAuthorAdd        (nullptr)
+    , mAuthorRemove     (nullptr)
+    , mAuthorUp         (nullptr)
+    , mAuthorDown       (nullptr)
     , mVersionValidator (0, 999999, this)
     , mCommitting       (false)
 {
@@ -150,6 +161,8 @@ void OverviewPage::buildUi(const OverviewPageConfig& config)
     mDeprecateHint->setEnabled(false);
     mForm->addRow(mDeprecated, mDeprecateHint);
 
+    mForm->addRow(tr("Authors:"), buildAuthorsCell(mDetails));
+
     columns->addWidget(mDetails, 1);
 
     QWidget* links = new QWidget(content);
@@ -165,6 +178,58 @@ void OverviewPage::buildUi(const OverviewPageConfig& config)
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setWidgetResizable(true);
     setWidget(content);
+}
+
+QWidget* OverviewPage::buildAuthorsCell(QWidget* parent)
+{
+    QWidget* cell = new QWidget(parent);
+    QGridLayout* grid = new QGridLayout(cell);
+    grid->setContentsMargins(0, 0, 0, 0);
+    grid->setHorizontalSpacing(4);
+    grid->setVerticalSpacing(2);
+
+    mAuthors = new QListWidget(cell);
+    mAuthors->setObjectName(QStringLiteral("overviewAuthors"));
+    mAuthors->setSelectionMode(QAbstractItemView::SingleSelection);
+    mAuthors->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
+    mAuthors->setToolTip(tr("Double-click a name to change it."));
+    mAuthors->setFixedHeight(mAuthors->fontMetrics().height() * 4 + 2 * mAuthors->frameWidth() + 8);
+
+    auto makeButton = [cell](const QString& name, const QString& text, const QString& tip) -> QToolButton*
+    {
+        QToolButton* button = new QToolButton(cell);
+        button->setObjectName(name);
+        button->setText(text);
+        button->setToolTip(tip);
+        button->setAutoRaise(true);
+        return button;
+    };
+
+    mAuthorAdd      = makeButton(QStringLiteral("overviewAuthorAdd")   , QStringLiteral("+")    , tr("Add a co-author"));
+    mAuthorRemove   = makeButton(QStringLiteral("overviewAuthorRemove"), QString(QChar(0x2212)), tr("Remove the selected name"));
+    mAuthorUp       = makeButton(QStringLiteral("overviewAuthorUp")    , QString(QChar(0x25B2)), tr("Move the selected name up"));
+    mAuthorDown     = makeButton(QStringLiteral("overviewAuthorDown")  , QString(QChar(0x25BC)), tr("Move the selected name down"));
+
+    QVBoxLayout* buttons = new QVBoxLayout();
+    buttons->setContentsMargins(0, 0, 0, 0);
+    buttons->setSpacing(0);
+    buttons->addWidget(mAuthorAdd);
+    buttons->addWidget(mAuthorRemove);
+    buttons->addWidget(mAuthorUp);
+    buttons->addWidget(mAuthorDown);
+    buttons->addStretch(1);
+
+    QLabel* hint = new QLabel(tr("The first name is the author, the others are co-authors. Your own name, set in "
+                                 "Tools %1 Options %1 User, is added when you save a change.").arg(QChar(0x2192)), cell);
+    hint->setObjectName(QStringLiteral("overviewAuthorsHint"));
+    hint->setWordWrap(true);
+    hint->setEnabled(false);
+
+    grid->addWidget(mAuthors, 0, 0);
+    grid->addLayout(buttons, 0, 1);
+    grid->addWidget(hint, 1, 0, 1, 2);
+    grid->setColumnStretch(0, 1);
+    return cell;
 }
 
 QWidget* OverviewPage::buildLinksPanel(const QList<OverviewPageLink>& links)
@@ -211,6 +276,14 @@ void OverviewPage::setupSignals(void)
     connect(mPatch          , &QLineEdit::editingFinished   , this, &OverviewPage::onVersionCommitted);
     connect(mDeprecated     , &QCheckBox::toggled           , this, &OverviewPage::onDeprecatedToggled);
     connect(mDeprecateHint  , &QLineEdit::editingFinished   , this, &OverviewPage::onDeprecateHintCommitted);
+    connect(mAuthorAdd      , &QToolButton::clicked         , this, &OverviewPage::onAuthorAdd);
+    connect(mAuthorRemove   , &QToolButton::clicked         , this, &OverviewPage::onAuthorRemove);
+    connect(mAuthorUp       , &QToolButton::clicked         , this, [this]() { onAuthorMove(-1); });
+    connect(mAuthorDown     , &QToolButton::clicked         , this, [this]() { onAuthorMove(1); });
+    connect(mAuthors        , &QListWidget::currentRowChanged, this, [this](int) { updateAuthorButtons(); });
+    // The editor of a name closes whether the text was typed, kept or dropped with Escape: the
+    // list is handed over in every case, so a blank row added and abandoned disappears.
+    connect(mAuthors->itemDelegate(), &QAbstractItemDelegate::closeEditor, this, [this]() { commitAuthors(); });
 
     connect(&mModel.getNotifier(), &DocModelNotifier::documentReloaded, this, &OverviewPage::onOverviewChanged);
     connect(&mModel.getNotifier(), &DocModelNotifier::elementChanged, this, [this](uint32_t id, eDocElementKind kind)
@@ -246,6 +319,89 @@ void OverviewPage::refreshAll(void)
     mDeprecated->setChecked(deprecated);
     mDeprecateHint->setEnabled(deprecated);
     mDeprecateHint->setText(deprecated ? mModel.getDeprecateHint() : QString());
+
+    refreshAuthors();
+}
+
+void OverviewPage::refreshAuthors(void)
+{
+    const QSignalBlocker blockAuthors(mAuthors);
+    const int row{ mAuthors->currentRow() };
+    mAuthors->clear();
+    for (const QString& name : mModel.getAuthors())
+    {
+        QListWidgetItem* item = new QListWidgetItem(name, mAuthors);
+        item->setFlags(item->flags() | Qt::ItemIsEditable);
+    }
+
+    if (mAuthors->count() > 0)
+    {
+        mAuthors->setCurrentRow(std::clamp(row, 0, mAuthors->count() - 1));
+    }
+
+    updateAuthorButtons();
+}
+
+void OverviewPage::commitAuthors(void)
+{
+    QStringList names;
+    for (int i = 0; i < mAuthors->count(); ++i)
+    {
+        names.append(mAuthors->item(i)->text());
+    }
+
+    mCommitting = true;
+    mModel.setAuthors(names);
+    mCommitting = false;
+
+    // The model cleans the names and leaves out the blank and repeated ones, so the list shows
+    // what was stored rather than what was typed.
+    if (OverviewDataSection::toAuthorList(names) != names)
+    {
+        refreshAuthors();
+    }
+}
+
+void OverviewPage::updateAuthorButtons(void)
+{
+    const int row{ mAuthors->currentRow() };
+    const int count{ mAuthors->count() };
+    mAuthorRemove->setEnabled(row >= 0);
+    mAuthorUp->setEnabled(row > 0);
+    mAuthorDown->setEnabled((row >= 0) && (row + 1 < count));
+}
+
+void OverviewPage::onAuthorAdd(void)
+{
+    QListWidgetItem* item = new QListWidgetItem(QString(), mAuthors);
+    item->setFlags(item->flags() | Qt::ItemIsEditable);
+    mAuthors->setCurrentItem(item);
+    mAuthors->editItem(item);
+}
+
+void OverviewPage::onAuthorRemove(void)
+{
+    const int row{ mAuthors->currentRow() };
+    if (row < 0)
+        return;
+
+    delete mAuthors->takeItem(row);
+    commitAuthors();
+    refreshAuthors();
+}
+
+void OverviewPage::onAuthorMove(int step)
+{
+    const int row{ mAuthors->currentRow() };
+    const int target{ row + step };
+    if ((row < 0) || (target < 0) || (target >= mAuthors->count()))
+        return;
+
+    QListWidgetItem* item = mAuthors->takeItem(row);
+    mAuthors->insertItem(target, item);
+    mAuthors->setCurrentRow(target);
+    commitAuthors();
+    updateAuthorButtons();
 }
 
 void OverviewPage::onNameEdited(const QString& text)
@@ -318,6 +474,14 @@ void OverviewPage::commitPendingEdits(void)
     onVersionCommitted();
     onDeprecateHintCommitted();
     commitDescription();
+
+    // A name still open for typing is handed over the way the view does when its editor closes.
+    QWidget* editor{ QApplication::focusWidget() };
+    if ((editor != nullptr) && (editor != mAuthors) && mAuthors->isAncestorOf(editor))
+    {
+        emit mAuthors->itemDelegate()->commitData(editor);
+        emit mAuthors->itemDelegate()->closeEditor(editor, QAbstractItemDelegate::NoHint);
+    }
 }
 
 bool OverviewPage::eventFilter(QObject* watched, QEvent* event)

@@ -26,6 +26,7 @@
 #include "areg/base/areg_macros.h"
 
 class QDialog;
+class QFormLayout;
 
 /**
  * \brief   The base class of option page in the application settings.
@@ -130,6 +131,22 @@ signals:
                                         , const OptionPageBase::sWorkspaceDir& delivery
                                         , const OptionPageBase::sWorkspaceDir& logs);
     
+//////////////////////////////////////////////////////////////////////////
+// Hidden calls
+//////////////////////////////////////////////////////////////////////////
+protected:
+
+    /**
+     * \brief   Adds a section title with the line under it, and returns the form to fill. The
+     *          page must be laid out by a QVBoxLayout.
+     **/
+    QFormLayout* addSection(const QString& title);
+
+    /**
+     * \brief   Adds a dimmed line under the section that was last added.
+     **/
+    void addHint(const QString& text);
+
 //////////////////////////////////////////////////////////////////////////
 // Hidden member variables
 //////////////////////////////////////////////////////////////////////////

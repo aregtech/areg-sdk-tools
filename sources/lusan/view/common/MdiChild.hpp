@@ -383,6 +383,13 @@ protected:
     void seedNameFromFile(const QString& filePath);
 
     /**
+     * \brief   Adds the name of the user at the end of the document's author list, as one undo
+     *          step, when a changed or a new document is saved. No name set, a name already
+     *          listed, or a document saved unchanged leave the list as it is.
+     **/
+    void stampAuthor(void);
+
+    /**
      * \brief   Writes the name into the document's overview and tells the open pages about it.
      *          Bypasses the undo history on purpose: naming a new document and naming a saved
      *          one are not edits the author made. An empty name is ignored.

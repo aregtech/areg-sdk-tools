@@ -40,6 +40,7 @@ list(APPEND LUSAN_SRC
     ${LUSAN}/view/common/OptionPageBase.cpp
     ${LUSAN}/view/common/LogRowsPreview.cpp
     ${LUSAN}/view/common/OptionPageDisplay.cpp
+    ${LUSAN}/view/common/OptionPageUser.cpp
     ${LUSAN}/view/common/OptionPageLogging.cpp
     ${LUSAN}/view/common/OptionPageProjectDirs.cpp
     ${LUSAN}/view/common/OptionPageWorkspace.cpp
@@ -99,6 +100,7 @@ list(APPEND LUSAN_HDR
     ${LUSAN}/view/common/OptionPageBase.hpp
     ${LUSAN}/view/common/LogRowsPreview.hpp
     ${LUSAN}/view/common/OptionPageDisplay.hpp
+    ${LUSAN}/view/common/OptionPageUser.hpp
     ${LUSAN}/view/common/OptionPageLogging.hpp
     ${LUSAN}/view/common/OptionPageProjectDirs.hpp
     ${LUSAN}/view/common/OptionPageWorkspace.hpp

@@ -18,6 +18,7 @@
  ************************************************************************/
 
 #include "lusan/model/common/OverviewModel.hpp"
+#include "lusan/common/NELusanCommon.hpp"
 
 namespace
 {
@@ -57,6 +58,11 @@ bool OverviewModel::getIsDeprecated(void) const
 const QString& OverviewModel::getDeprecateHint(void) const
 {
     return section().getDeprecateHint();
+}
+
+const QStringList& OverviewModel::getAuthors(void) const
+{
+    return section().getAuthors();
 }
 
 uint32_t OverviewModel::getOverviewId(void) const
@@ -133,4 +139,31 @@ void OverviewModel::setDeprecateHint(const QString& hint)
     pushProperty<QString>( [document]() { return document->getOverviewSection().getDeprecateHint(); }
                          , [document](const QString& value) { document->getOverviewSection().setDeprecateHint(value); }
                          , hint, QObject::tr("Set deprecation hint"));
+}
+
+void OverviewModel::setAuthors(const QStringList& authors)
+{
+    const QStringList next = OverviewDataSection::toAuthorList(authors);
+    if (next == getAuthors())
+        return;
+
+    IEDocumentModel* document = &mDocument;
+    pushProperty<QStringList>( [document]() { return document->getOverviewSection().getAuthors(); }
+                             , [document](const QStringList& value) { document->getOverviewSection().setAuthors(value); }
+                             , next, QObject::tr("Set authors"));
+}
+
+bool OverviewModel::addAuthor(const QString& name)
+{
+    QStringList next = getAuthors();
+    const QString clean{ NELusanCommon::toPersonName(name) };
+    if (clean.isEmpty() || next.contains(clean))
+        return false;
+
+    next.append(clean);
+    IEDocumentModel* document = &mDocument;
+    pushProperty<QStringList>( [document]() { return document->getOverviewSection().getAuthors(); }
+                             , [document](const QStringList& value) { document->getOverviewSection().setAuthors(value); }
+                             , next, QObject::tr("Add author"));
+    return true;
 }

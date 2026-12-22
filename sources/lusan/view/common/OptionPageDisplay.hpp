@@ -70,12 +70,6 @@ private:
     //!< Builds the controls of the page.
     void setupWidgets(void);
 
-    //!< Adds a section title with the line that closes it, and returns the form to fill.
-    QFormLayout* addSection(const QString& title);
-
-    //!< Adds a dimmed line under the section that was last added.
-    void addHint(const QString& text);
-
     //!< Fills the controls from the stored options.
     void refreshFromOptions(void);
 

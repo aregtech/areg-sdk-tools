@@ -59,6 +59,9 @@ public:
     bool getIsDeprecated(void) const;
     const QString& getDeprecateHint(void) const;
 
+    //!< The author, then the co-authors.
+    const QStringList& getAuthors(void) const;
+
     //!< The document ID of the Overview element, which every change notification carries.
     uint32_t getOverviewId(void) const;
 
@@ -79,6 +82,18 @@ public:
      **/
     void setIsDeprecated(bool isDeprecated);
     void setDeprecateHint(const QString& hint);
+
+    /**
+     * \brief   Replaces the author list in one undo step. Names are cleaned, blank and repeated
+     *          ones left out, as the section does.
+     **/
+    void setAuthors(const QStringList& authors);
+
+    /**
+     * \brief   Adds a person at the end of the author list, in one undo step.
+     * \return  Returns true when the name was added; false when it is blank or already listed.
+     **/
+    bool addAuthor(const QString& name);
 
 //////////////////////////////////////////////////////////////////////////
 // Hidden methods

@@ -21,8 +21,10 @@
 #include "lusan/app/LusanApplication.hpp"
 #include "lusan/app/NEAppThemes.hpp"
 #include "lusan/common/NELusanCommon.hpp"
+#include "lusan/data/common/OptionsManager.hpp"
 #include "lusan/data/common/OverviewDataSection.hpp"
 #include "lusan/model/common/IEDocumentModel.hpp"
+#include "lusan/model/common/OverviewModel.hpp"
 #include "lusan/view/common/MdiMainWindow.hpp"
 
 #include <QCloseEvent>
@@ -273,6 +275,7 @@ bool MdiChild::saveFile(const QString& fileName)
     bool saved { false };
     commitPendingEdits();
     seedNameFromFile(fileName);
+    stampAuthor();
     QGuiApplication::setOverrideCursor(Qt::WaitCursor);
     if (writeToFile(fileName) )
     {
@@ -302,6 +305,19 @@ void MdiChild::seedNameFromFile(const QString& filePath)
         return;     // the author named it, so the file name has nothing to say
 
     setDocumentName(NELusanCommon::toDocumentName(QFileInfo(filePath).completeBaseName()));
+}
+
+void MdiChild::stampAuthor(void)
+{
+    IEDocumentModel* model = documentModel();
+    if ((model == nullptr) || ((mIsModified == false) && (mIsUntitled == false)))
+        return;
+
+    const QString& name{ LusanApplication::getOptions().getUserName() };
+    if (name.isEmpty() == false)
+    {
+        OverviewModel(*model).addAuthor(name);
+    }
 }
 
 void MdiChild::setDocumentName(const QString& name)

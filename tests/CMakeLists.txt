@@ -172,6 +172,9 @@ lusan_add_test(extension_tests TARGET lusan_extension_tests LABEL ui SOURCE comm
 # The workspace tree and the open documents follow the files changed on disk.
 lusan_add_test(workspace_watch_tests TARGET lusan_workspace_watch_tests LABEL ui SOURCE common/WorkspaceWatchTests.cpp)
 
+# The authors of a document, the name of the user, and the Options pages that keep it.
+lusan_add_test(document_author_tests TARGET lusan_document_author_tests LABEL ui SOURCE common/DocumentAuthorTests.cpp)
+
 # ---------------------------------------------------------------------------
 # Long runs
 # ---------------------------------------------------------------------------
@@ -197,7 +200,7 @@ lusan_add_test(sm_perf TARGET lusan_sm_perf LABEL slow SOURCE sm/SMPerformanceTe
                ARGS ${CMAKE_CURRENT_BINARY_DIR}/perf)
 
 # These measure or wait for elapsed time, so nothing else runs beside them.
-set_tests_properties(sm_perf mdi_window_tests workspace_watch_tests PROPERTIES RUN_SERIAL TRUE)
+set_tests_properties(sm_perf mdi_window_tests workspace_watch_tests document_author_tests PROPERTIES RUN_SERIAL TRUE)
 
 # Edits an internal transition through the Internal tab, saves, reloads and takes pictures.
 # Not registered with ctest: it is run by hand on a real display, so the pictures carry text.
