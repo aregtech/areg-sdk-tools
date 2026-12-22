@@ -130,10 +130,13 @@ endfunction(lusan_place_offscreen_plugin)
 # ###########################################################################
 #
 # \brief    Compiles the Lusan sources once, for the application and for every test. Creates
-#           the static library `<target>_core` with all sources except the entry point, and the
+#           the library `<target>_core` with all sources except the entry point, and the
 #           object library `<target>_resources` with the compiled-in resources. Sets
 #           LUSAN_CORE_TARGET and LUSAN_RESOURCES_TARGET in the caller.
 # \param    target          The name of the application the libraries belong to.
+# \note     The core is a static library. With LUSAN_CORE_SHARED=ON it is a shared one, so the test
+#           programs of a sanitizer build do not hold a copy each. Not for Windows, the core
+#           exports no symbols, and not for a package, the library is not installed.
 # \note     The common Qt headers are precompiled. Configure with
 #           CMAKE_DISABLE_PRECOMPILE_HEADERS=ON to check that each file includes what it uses.
 #
@@ -146,7 +149,17 @@ function(lusan_add_core target)
     set(_core_sources ${LUSAN_SRC})
     list(REMOVE_ITEM _core_sources "${LUSAN_BASE}/lusan/app/main.cpp")
 
-    add_library(${_core} STATIC ${LUSAN_UI} ${LUSAN_HDR} ${_core_sources})
+    option(LUSAN_CORE_SHARED "Build the Lusan core as a shared library, for the tests" OFF)
+    if (LUSAN_CORE_SHARED AND WIN32)
+        message(FATAL_ERROR "LUSAN: LUSAN_CORE_SHARED is not supported on Windows")
+    endif()
+
+    set(_core_type STATIC)
+    if (LUSAN_CORE_SHARED)
+        set(_core_type SHARED)
+    endif()
+
+    add_library(${_core} ${_core_type} ${LUSAN_UI} ${LUSAN_HDR} ${_core_sources})
     target_include_directories(${_core} PUBLIC ${LUSAN_BASE} ${LUSAN_THIRDPARTY})
     target_link_libraries(${_core} PUBLIC
         Qt${QT_VERSION_MAJOR}::Widgets

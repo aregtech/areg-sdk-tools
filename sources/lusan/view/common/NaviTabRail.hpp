@@ -291,6 +291,7 @@ private:
     QRect               mChevronRect;       //!< The area of the collapse button at the rail foot.
     bool                mChevronHovered;    //!< True while the mouse rests on the collapse button.
     bool                mCollapsed;         //!< True while the panel shows the rail alone.
+    bool                mPressOpened;       //!< True if the last mouse press found the panel collapsed.
 };
 
 //////////////////////////////////////////////////////////////////////////

@@ -25,7 +25,6 @@
 #include "lusan/view/common/NaviOfflineLogsScopes.hpp"
 #include "lusan/view/common/NaviTabRail.hpp"
 
-#include <QElapsedTimer>
 #include <QHash>
 #include <QKeySequence>
 #include <QSize>
@@ -257,12 +256,6 @@ private:
      **/
     void updateRailSide(void);
 
-    /**
-     * \brief   True shortly after a click opened the panel, used to swallow the double-click
-     *          that the same gesture produces.
-     **/
-    bool justExpanded(void) const;
-
 private slots:
 
     /**
@@ -296,7 +289,6 @@ private:
     QHash<int, NavigationWindow*> mPanels;  //!< The hosted navigators by navigator type.
     bool                    mRailOrdered;   //!< False until the rail side is applied the first time.
     bool                    mCollapsed;     //!< True while only the rail is shown.
-    QElapsedTimer           mExpandStamp;   //!< Marks the last time a click opened the panel.
 };
 
 //////////////////////////////////////////////////////////////////////////

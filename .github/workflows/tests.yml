@@ -190,10 +190,11 @@ jobs:
           arch: linux_gcc_64
           cache: true
 
-      # Qt itself is not instrumented, so the check of dynamic types is left out.
+      # Qt itself is not instrumented, so the check of dynamic types is left out. The core is one
+      # shared library: a copy of the instrumented code in each test fills the disk of the runner.
       - name: Configure
         run: >
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DLUSAN_BUILD_TESTS=ON
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DLUSAN_BUILD_TESTS=ON -DLUSAN_CORE_SHARED=ON
           "-DCMAKE_C_FLAGS=-fsanitize=address,undefined -fno-sanitize=vptr -fno-omit-frame-pointer"
           "-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-sanitize=vptr -fno-omit-frame-pointer"
           "-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined"

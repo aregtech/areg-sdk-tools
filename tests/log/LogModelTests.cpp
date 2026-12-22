@@ -44,7 +44,6 @@
 #include <QColor>
 #include <QDateTime>
 #include <QPalette>
-#include <QElapsedTimer>
 #include <QSet>
 #include <QStyle>
 #include <QString>
@@ -355,28 +354,12 @@ namespace
         return true;
     }
 
-    //!< Waits until the model holds the given number of rows, or the time is out.
-    bool waitForModelRows(const LoggingModelBase& model, int rows, int timeoutMs)
+    //!< Waits until the model holds the given number of rows.
+    bool waitForModelRows(const LoggingModelBase& model, int rows)
     {
-        QElapsedTimer clock;
-        clock.start();
-        while ((model.rowCount() < rows) && (clock.elapsed() < timeoutMs))
-        {
-            QApplication::processEvents(QEventLoop::AllEvents, 20);
-        }
-
+        LusanTest::waitFor([&]() { return model.rowCount() >= rows; });
         QApplication::processEvents();
         return (model.rowCount() == rows);
-    }
-
-    //!< The median of the measured times, in milliseconds.
-    double medianMs(std::vector<qint64> nanos)
-    {
-        if (nanos.empty())
-            return 0.0;
-
-        std::sort(nanos.begin(), nanos.end());
-        return static_cast<double>(nanos[nanos.size() / 2u]) / 1000000.0;
     }
 }
 
@@ -825,68 +808,6 @@ int main(int argc, char* argv[])
         CHECK(halfAhead.hasSkew() == false);
     }
 
-    // The cost probe walks a table of a hundred thousand rows several times over. It is not
-    // part of the run the suite makes, and it is asked for by name.
-    if ((argc > 1) && (std::strcmp(argv[1], "--cost") == 0))
-    {
-        std::printf("[cost] what one filter change costs on a table that already holds rows\n");
-
-        constexpr int rows { 100000 };
-        constexpr int every{ 7 };
-
-        TestLogModel model;
-        std::vector<areg::SharedBuffer> entries;
-        entries.reserve(rows);
-        for (int i = 0; i < rows; ++i)
-        {
-            // "timeout" lands on every seventh row, "leading" on an unbroken block of the
-            // same size. The two keep the same number of rows and cost the same to test.
-            std::string text{ "connection " + std::to_string(i) };
-            text += ((i % every) == 0) ? " timeout while reading" : " established";
-            if (i < (rows / every))
-            {
-                text += " leading";
-            }
-
-            entries.push_back(makeEntry(areg::LogMessageType::MessageText
-                                       , (i % 5) == 0 ? areg::LogPriority::PrioError : areg::LogPriority::PrioInfo
-                                       , static_cast<ITEM_ID>(1 + (i % 4)), static_cast<ITEM_ID>(10 + (i % 9))
-                                       , static_cast<uint32_t>(100 + (i % 25)), 0u
-                                       , static_cast<TIME64>(1000000 + i), static_cast<TIME64>(1000000 + i)
-                                       , text.c_str()));
-        }
-
-        model.addEntries(std::move(entries));
-        LogViewerFilter filter(&model);
-        CHECK(filter.rowCount() == rows);
-
-        const LoggingModelBase::eColumn message{ LoggingModelBase::eColumn::LogColumnMessage };
-        QElapsedTimer clock;
-
-        // The row count is asked for inside the measure. A proxy that drops its mapping does
-        // the work on the first question put to it, and a timer stopped before that reads zero.
-        const auto measure = [&](const char* what, const QString& phrase) {
-                clock.start();
-                filter.setTextFilter(message, NELusanCommon::FilterString{ phrase, false, false, false });
-                const int kept{ filter.rowCount() };
-                const qint64 applied{ clock.elapsed() };
-
-                clock.start();
-                filter.setTextFilter(message, NELusanCommon::FilterString{ });
-                const int back{ filter.rowCount() };
-                const qint64 dropped{ clock.elapsed() };
-
-                std::printf("  %-22s kept %6d of %d | apply %6lld ms | drop %6lld ms\n"
-                           , what, kept, rows
-                           , static_cast<long long>(applied), static_cast<long long>(dropped));
-                CHECK(kept > 0);
-                CHECK(back == rows);
-            };
-
-        measure("scattered (every 7th)", QStringLiteral("timeout"));
-        measure("one unbroken block"   , QStringLiteral("leading"));
-    }
-
     std::printf("[select] the predicate the Isolate and the Select menus share\n");
     {
         //                                                           prio                          cookie thread scope session time
@@ -958,15 +879,9 @@ int main(int argc, char* argv[])
         CHECK(filter.rowCount() == 6);
     }
 
-    // LUSAN_LOG_PERF set: a file of 760 000 rows and the window times at rows 0, 100 000,
-    // 400 000 and 750 000. Otherwise a file of 20 000 rows.
-    const bool perfRun{ qEnvironmentVariableIsSet("LUSAN_LOG_PERF") };
     const QString windowFile{ tempFile("lusan-window-test.sqlog") };
-    const uint32_t fileRows{ perfRun ? 760000u : 20000u };
-    QElapsedTimer writeClock;
-    writeClock.start();
+    constexpr uint32_t fileRows{ 20000u };
     const bool fileWritten{ writeLogFile(windowFile, fileRows, false) };
-    std::printf("[windows] a log file of %u rows written in %lld ms\n", fileRows, static_cast<long long>(writeClock.elapsed()));
     CHECK(fileWritten);
     const std::vector<FileRow> fileAll{ readFileRows(windowFile) };
     CHECK(fileAll.size() > fileRows);
@@ -1163,7 +1078,7 @@ int main(int argc, char* argv[])
         OfflineLogsModel model;
         model.openDatabase(windowFile, true);
         const int all{ static_cast<int>(fileAll.size()) };
-        CHECK(waitForModelRows(model, all, 120000));
+        CHECK(waitForModelRows(model, all));
         bool idsMatch{ model.rowCount() == all };
         for (int row = 0; idsMatch && (row < all); ++row)
         {
@@ -1174,78 +1089,36 @@ int main(int argc, char* argv[])
         model.closeDatabase();
     }
 
-    std::printf("[windows] times of a window of 1000 rows, ms, medians (%s build)\n",
-#ifdef _DEBUG
-                "Debug"
-#else
-                "Release"
-#endif
-                );
+    std::printf("[windows] a window slides and jumps to the same rows, plain and filtered\n");
     {
         const uint32_t total{ static_cast<uint32_t>(fileAll.size()) };
-        const std::vector<uint32_t> places{ perfRun ? std::vector<uint32_t>{ 0u, 100000u, 400000u, 750000u }
-                                                    : std::vector<uint32_t>{ 0u, 2500u, 10000u, 18000u } };
-        QElapsedTimer clock;
-
-        // The reading Lusan had before: LIMIT and OFFSET, no row id.
-        LogDb before;
-        before.connect(areg::String(windowFile.toStdString().c_str()), areg::DatabaseRole::Viewer);
-        areg::logger::SqliteStatement beforeStmt(before.database());
-
-        const auto measure = [&](TestLogModel& model, uint32_t count, const char* what, bool withOffset)
+        const auto slides = [&](TestLogModel& model, uint32_t count)
             {
-                std::printf("  %-14s %10s %10s %10s %10s\n", what, "row", "next", "previous", "jump");
-                for (uint32_t share : places)
+                for (uint32_t share : { 0u, 2500u, 10000u, 18000u })
                 {
-                    const uint32_t place{ (count == total) ? share : static_cast<uint32_t>((static_cast<uint64_t>(share) * count) / total) };
+                    const uint32_t place{ static_cast<uint32_t>((static_cast<uint64_t>(share) * count) / total) };
                     if (place + 2000u > count)
                         continue;
 
-                    std::vector<qint64> next, previous, jump, offset;
-                    for (int i = 0; i < 15; ++i)
-                    {
-                        model.slideWindow(place);
-                        clock.start();
-                        model.slideWindow(place + 999u);
-                        next.push_back(clock.nsecsElapsed());
-                        clock.start();
-                        model.slideWindow(place);
-                        previous.push_back(clock.nsecsElapsed());
-                        if (model.mFiltered == false)
-                        {
-                            CHECK(windowMatches(model, fileAll, place));
-                        }
-                    }
+                    model.slideWindow(place);
+                    const uint32_t first{ model.getRowId(0) };
+                    model.slideWindow(place + 999u);
+                    CHECK(model.getWindowStart() == place + 999u);
+                    model.slideWindow(place);
+                    CHECK(model.getRowId(0) == first);
+                    CHECK(model.mFiltered || windowMatches(model, fileAll, place));
 
-                    for (int i = 0; i < 5; ++i)
-                    {
-                        model.slideWindow(place < count / 2u ? count : 0u);
-                        clock.start();
-                        model.slideWindow(place);
-                        jump.push_back(clock.nsecsElapsed());
-
-                        if (withOffset)
-                        {
-                            std::vector<areg::SharedBuffer> logs(1000u);
-                            clock.start();
-                            before.setup_statement_read_logs(beforeStmt, areg::TARGET_ALL, 1000, place);
-                            LogDb::fill_log_messages(logs, beforeStmt, 0u, 1000);
-                            beforeStmt.reset();
-                            offset.push_back(clock.nsecsElapsed());
-                        }
-                    }
-
-                    std::printf("  %-14s %10u %10.2f %10.2f %10.2f", what, place, medianMs(next), medianMs(previous), medianMs(jump));
-                    if (withOffset)
-                        std::printf("   before: OFFSET %.2f", medianMs(offset));
-                    std::printf("\n");
+                    model.slideWindow(place < count / 2u ? count : 0u);
+                    model.slideWindow(place);
+                    CHECK(model.getRowId(0) == first);
+                    CHECK(model.mFiltered || windowMatches(model, fileAll, place));
                 }
             };
 
         TestLogModel model;
         model.setWindow(1000);
         model.openDatabase(windowFile, true);
-        measure(model, total, "plain", true);
+        slides(model, total);
 
         areg::ArrayList<LogDb::ScopeFilter> half;
         half.add(LogDb::ScopeFilter{ 1u, static_cast<uint32_t>(areg::LogPriority::PrioScopeLogs) });
@@ -1256,64 +1129,39 @@ int main(int argc, char* argv[])
         model.applyFilters(areg::TARGET_ALL, half);
         model.dataReset();
         model.slideWindow(0u);
-        measure(model, model.getTotalLogCount(), "filter ~50%", false);
-
-        areg::ArrayList<LogDb::ScopeFilter> rare;
-        for (uint32_t scope = 1u; scope <= 4u; ++scope)
-        {
-            rare.add(LogDb::ScopeFilter{ scope, 0u });
-        }
-
-        model.applyFilters(areg::TARGET_ALL, rare);
-        model.dataReset();
-        model.slideWindow(0u);
-        std::printf("  filter ~1%% passes %u of %u rows\n", model.getTotalLogCount(), total);
-        measure(model, model.getTotalLogCount(), "filter ~1%", false);
+        CHECK(model.getTotalLogCount() < total);
+        slides(model, model.getTotalLogCount());
         model.closeDatabase();
 
-        // The offline load of the whole file: the keyset steps against the stream Lusan had before.
+        // The steps by key read as many rows as the stream of the whole file.
         LogDb reader;
         reader.connect(areg::String(windowFile.toStdString().c_str()), areg::DatabaseRole::Viewer);
         reader.setup_filter_logs(areg::TARGET_ALL, areg::ArrayList<LogDb::ScopeFilter>{});
         areg::logger::SqliteStatement stmt(reader.database());
-        for (int round = 0; round < 2; ++round)
+        uint32_t rowsByKey{ 0u };
+        uint32_t rowsByStream{ 0u };
+        LogDb::LogPosition place{};
+        for (int32_t read = 1000; read == 1000; )
         {
-            uint32_t rowsNew{ 0u }, rowsOld{ 0u };
-            qint64 firstNew{ 0 }, firstOld{ 0 };
-            clock.start();
-            LogDb::LogPosition place{};
-            for (int32_t read = 1000; read == 1000; )
-            {
-                std::vector<areg::SharedBuffer> logs;
-                std::vector<uint32_t> ids;
-                reader.setup_statement_read_filter_window(stmt, areg::TARGET_ALL, place, 1000);
-                read = LogDb::fill_log_window(logs, stmt, 1000, place, ids);
-                rowsNew += static_cast<uint32_t>(read);
-                firstNew = (firstNew == 0) ? clock.nsecsElapsed() : firstNew;
-            }
-
-            const qint64 allNew{ clock.nsecsElapsed() };
-            clock.start();
-            reader.setup_statement_read_filter_logs(stmt, areg::TARGET_ALL);
-            for (int32_t read = 1000; read == 1000; )
-            {
-                std::vector<areg::SharedBuffer> logs(1000u);
-                read = LogDb::fill_log_messages(logs, stmt, 0u, 1000);
-                rowsOld += static_cast<uint32_t>(read);
-                firstOld = (firstOld == 0) ? clock.nsecsElapsed() : firstOld;
-            }
-
-            const qint64 allOld{ clock.nsecsElapsed() };
-            stmt.reset();
-            std::printf("  offline load of %u rows: keyset %.0f ms (first 1000 in %.2f ms), before: stream of %u rows %.0f ms (first 1000 in %.2f ms)\n"
-                       , rowsNew, allNew / 1e6, firstNew / 1e6, rowsOld, allOld / 1e6, firstOld / 1e6);
-            CHECK(rowsNew == rowsOld);
+            std::vector<areg::SharedBuffer> logs;
+            std::vector<uint32_t> ids;
+            reader.setup_statement_read_filter_window(stmt, areg::TARGET_ALL, place, 1000);
+            read = LogDb::fill_log_window(logs, stmt, 1000, place, ids);
+            rowsByKey += static_cast<uint32_t>(read);
         }
 
+        reader.setup_statement_read_filter_logs(stmt, areg::TARGET_ALL);
+        for (int32_t read = 1000; read == 1000; )
+        {
+            std::vector<areg::SharedBuffer> logs(1000u);
+            read = LogDb::fill_log_messages(logs, stmt, 0u, 1000);
+            rowsByStream += static_cast<uint32_t>(read);
+        }
+
+        CHECK(rowsByKey == total);
+        CHECK(rowsByStream == total);
         stmt.finalize();
         reader.disconnect();
-        beforeStmt.finalize();
-        before.disconnect();
     }
 
     QFile::remove(windowFile);
@@ -1330,7 +1178,7 @@ int main(int argc, char* argv[])
 
         OfflineLogsModel model;
         model.openDatabase(path, true);
-        CHECK(waitForModelRows(model, static_cast<int>(rows.size()), 30000));
+        CHECK(waitForModelRows(model, static_cast<int>(rows.size())));
         CHECK(model.getRowId(0) == rows.front().id);
 
         model.slideWindow(1200u);
@@ -1348,7 +1196,7 @@ int main(int argc, char* argv[])
             passed += (row.scope != 3u) ? 1 : 0;
         }
 
-        CHECK(waitForModelRows(model, passed, 30000));
+        CHECK(waitForModelRows(model, passed));
         model.closeDatabase();
 
         CHECK(isPlainFile(path));

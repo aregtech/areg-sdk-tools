@@ -65,6 +65,12 @@ FetchContent_MakeAvailable(ads)
 set(LUSAN_ADS_TARGET "qtadvanceddocking-qt${QT_VERSION_MAJOR}")
 message(STATUS ">>> Fetched Qt-Advanced-Docking-System ${ADS_VERSION}; target '${LUSAN_ADS_TARGET}'")
 
+# Windows finds a library beside the executable. Building it there makes every program start,
+# also when the application itself is not built.
+if (WIN32 AND TARGET ${LUSAN_ADS_TARGET})
+    set_target_properties(${LUSAN_ADS_TARGET} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+endif()
+
 # ADS is vendored third-party code, its own build may warn.
 # Lusan targets keeping full compiler warnings.
 if (TARGET ${LUSAN_ADS_TARGET})

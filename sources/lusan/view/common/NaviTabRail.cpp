@@ -134,6 +134,7 @@ NaviTabRail::NaviTabRail(QWidget* parent)
     , mChevronRect      ( )
     , mChevronHovered   (false)
     , mCollapsed        (false)
+    , mPressOpened      (false)
 {
     setObjectName(QStringLiteral("naviTabRail"));
     setMouseTracking(true);
@@ -596,6 +597,7 @@ void NaviTabRail::mousePressEvent(QMouseEvent* event)
         return;
     }
 
+    mPressOpened = mCollapsed;
     const int index = indexAt(event->position().toPoint());
     if (index == CHEVRON_MARK)
     {
@@ -631,7 +633,12 @@ void NaviTabRail::mouseDoubleClickEvent(QMouseEvent* event)
     // the first click of the pair is still switching navigators.
     if ((event->button() == Qt::MouseButton::LeftButton) && (indexAt(event->position().toPoint()) == mCurrent) && (mCurrent >= 0))
     {
-        emit signalToggleCollapseRequested();
+        // The first click of the pair opened the panel, the second one does not close it again.
+        if (mPressOpened == false)
+        {
+            emit signalToggleCollapseRequested();
+        }
+
         event->accept();
     }
     else

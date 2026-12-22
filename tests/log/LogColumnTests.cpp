@@ -215,7 +215,7 @@ namespace
     {
         window.openFile(path);
         OfflineLogViewer* view{ nullptr };
-        LusanTest::waitFor([&]() { view = window.findChild<OfflineLogViewer*>(); return (view != nullptr) && (view->getLoggingModel()->rowCount() == RowCount); }, 30000);
+        LusanTest::waitFor([&]() { view = window.findChild<OfflineLogViewer*>(); return (view != nullptr) && (view->getLoggingModel()->rowCount() == RowCount); });
         return view;
     }
 

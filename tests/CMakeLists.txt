@@ -7,7 +7,9 @@
 # Every test carries one label:
 #   unit    documents, models and rules, no window; seconds for the whole group
 #   ui      real widgets and windows on the offscreen platform
-#   slow    long sweeps, screenshots and the responsiveness measurements
+#   slow    long sweeps and screenshots
+#
+# No test judges how fast the machine is. A test counts the work done, or waits for a state.
 #
 #   ctest --test-dir build -L unit -j 8     while working on a change
 #   ctest --test-dir build -LE slow -j 8    before handing a change over
@@ -154,7 +156,7 @@ lusan_add_test(live_window_tests TARGET lusan_live_window_tests LABEL ui SOURCE 
 # The markers a log file carries: the flag of a marked row and the markers in the tooltip.
 lusan_add_test(log_marker_tests TARGET lusan_log_marker_tests LABEL ui SOURCE log/LogMarkerTests.cpp)
 
-# The values the log column filters offer, and the time a filter change takes.
+# The values the log column filters offer, and the rows a filter change tests.
 lusan_add_test(log_filter_tests TARGET lusan_log_filter_tests LABEL ui SOURCE log/LogFilterTests.cpp)
 
 # The priorities picked in the offline scope panel and the logs shown for them.
@@ -195,12 +197,9 @@ lusan_add_test(sm_guard_sweep TARGET lusan_sm_guard_sweep LABEL slow SOURCE sm/S
 lusan_add_test(log_window_shots TARGET lusan_log_window_shots LABEL slow SOURCE log/LogWindowShots.cpp
                ARGS ${CMAKE_CURRENT_BINARY_DIR}/log-window-shots)
 
-# The time of the frequent interactions on a large generated document.
-lusan_add_test(sm_perf TARGET lusan_sm_perf LABEL slow SOURCE sm/SMPerformanceTests.cpp
-               ARGS ${CMAKE_CURRENT_BINARY_DIR}/perf)
-
-# These measure or wait for elapsed time, so nothing else runs beside them.
-set_tests_properties(sm_perf mdi_window_tests workspace_watch_tests document_author_tests PROPERTIES RUN_SERIAL TRUE)
+# The work the frequent interactions cause on a large generated document and on a small one.
+lusan_add_test(sm_large_document TARGET lusan_sm_large_document LABEL slow SOURCE sm/SMLargeDocumentTests.cpp
+               ARGS ${CMAKE_CURRENT_BINARY_DIR}/large-document)
 
 # Edits an internal transition through the Internal tab, saves, reloads and takes pictures.
 # Not registered with ctest: it is run by hand on a real display, so the pictures carry text.
