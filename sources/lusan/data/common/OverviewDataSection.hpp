@@ -26,6 +26,7 @@
 #include "lusan/common/VersionNumber.hpp"
 
 #include <QString>
+#include <QStringList>
 #include <QXmlStreamAttributes>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
@@ -33,7 +34,8 @@
 /**
  * \class   OverviewDataSection
  * \brief   The `Overview` element every document opens with: the name it declares, the version
- *          its author owns, the description, and the deprecation mark with its hint.
+ *          its author owns, the description, the deprecation mark with its hint, and the people
+ *          who wrote the document.
  *
  *          What a document says about itself beyond that -- the service category of an interface,
  *          the threading mode of a state machine -- is its own, and is carried by the document's
@@ -113,6 +115,30 @@ public:
     inline const QString& getDeprecateHint(void) const;
     inline void setDeprecateHint(const QString& hint);
 
+    /**
+     * \brief   The people who wrote the document: the author first, then the co-authors in the
+     *          order they joined. Empty when the document names nobody.
+     **/
+    inline const QStringList& getAuthors(void) const;
+
+    /**
+     * \brief   Replaces the author list. Each name is cleaned as \ref NELusanCommon::toPersonName
+     *          does; a blank name and a repeated one are left out.
+     **/
+    void setAuthors(const QStringList& authors);
+
+    /**
+     * \brief   Adds a person at the end of the author list.
+     * \return  Returns true when the name was added; false when it is blank or already listed.
+     **/
+    bool addAuthor(const QString& name);
+
+    /**
+     * \brief   Returns the names cleaned as \ref NELusanCommon::toPersonName does, without the
+     *          blank and the repeated ones, in their order.
+     **/
+    static QStringList toAuthorList(const QStringList& names);
+
 //////////////////////////////////////////////////////////////////////////
 // Member variables
 //////////////////////////////////////////////////////////////////////////
@@ -122,6 +148,7 @@ private:
     QString         mDescription;           //!< The description text.
     bool            mIsDeprecated;          //!< The flag marking the whole document deprecated.
     QString         mDeprecateHint;         //!< The hint shown when the document is deprecated.
+    QStringList     mAuthors;               //!< The author, then the co-authors.
     bool            mOmitEmptyDescription;  //!< Whether an empty description is left out of the file.
 };
 
@@ -187,6 +214,11 @@ inline const QString& OverviewDataSection::getDeprecateHint(void) const
 inline void OverviewDataSection::setDeprecateHint(const QString& hint)
 {
     mDeprecateHint = hint;
+}
+
+inline const QStringList& OverviewDataSection::getAuthors(void) const
+{
+    return mAuthors;
 }
 
 #endif  // LUSAN_DATA_COMMON_OVERVIEWDATASECTION_HPP

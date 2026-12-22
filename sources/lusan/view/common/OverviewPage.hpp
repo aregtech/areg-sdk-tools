@@ -40,7 +40,9 @@ class QFormLayout;
 class QGroupBox;
 class QLabel;
 class QLineEdit;
+class QListWidget;
 class QPlainTextEdit;
+class QToolButton;
 
 /**
  * \brief   One quick link of the Overview page: the page it opens, and what it says about it.
@@ -70,7 +72,8 @@ struct OverviewPageConfig
 /**
  * \class   OverviewPage
  * \brief   The Overview page: what the document says about itself -- its name, the version its
- *          author owns, the description, and the deprecation mark with its hint.
+ *          author owns, the description, the deprecation mark with its hint, and the people who
+ *          wrote it.
  *
  *          Every edit is committed through the model's undo commands, one step per committed
  *          edit rather than one per keystroke, and the fields are refilled from the model on
@@ -151,6 +154,12 @@ protected slots:
 
     //!< Refills the page when the document reports the Overview changed by other means.
     void onOverviewChanged(void);
+    //!< Adds an empty name at the end of the author list and opens it for typing.
+    void onAuthorAdd(void);
+    //!< Removes the selected name from the author list.
+    void onAuthorRemove(void);
+    //!< Moves the selected name one place up, or down with a positive step.
+    void onAuthorMove(int step);
 
 //////////////////////////////////////////////////////////////////////////
 // Hidden methods
@@ -177,6 +186,14 @@ private:
     void setupSignals(void);
     void commitDescription(void);
     void showNameValid(bool valid);
+    //!< Builds the cell of the Authors row: the list and its buttons.
+    QWidget* buildAuthorsCell(QWidget* parent);
+    //!< Fills the author list from the model, keeping the selected row.
+    void refreshAuthors(void);
+    //!< Hands the names in the list to the model as one undo step.
+    void commitAuthors(void);
+    //!< Enables the buttons that need a selected name.
+    void updateAuthorButtons(void);
 
 //////////////////////////////////////////////////////////////////////////
 // Member variables
@@ -193,6 +210,11 @@ private:
     QPlainTextEdit*     mDescription;
     QCheckBox*          mDeprecated;
     QLineEdit*          mDeprecateHint;
+    QListWidget*        mAuthors;           //!< The author, then the co-authors.
+    QToolButton*        mAuthorAdd;
+    QToolButton*        mAuthorRemove;
+    QToolButton*        mAuthorUp;
+    QToolButton*        mAuthorDown;
     QIntValidator       mVersionValidator;
     bool                mCommitting;        //!< True while a page edit is being pushed.
 

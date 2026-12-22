@@ -32,6 +32,7 @@
 class QAbstractButton;
 class OptionPageBase;
 class OptionPageDisplay;
+class OptionPageUser;
 class OptionPageProjectDirs;
 class OptionPageLogging;
 class OptionPageWorkspace;
@@ -61,10 +62,11 @@ public:
     enum class eOptionPage : int
     {
           PageUndefined     = -1//!< Undefined page, used for error checking
-        , PageProjectDirs   = 0 //!< Page for project directories settings
-        , PageWorkspace         //!< Page for workspace settings
+        , PageWorkspace     = 0 //!< Page for workspace settings
+        , PageProjectDirs       //!< Page for project directories settings
         , PageLogging           //!< Page for logging settings
         , PageDisplay           //!< Page for the settings that change how values are written
+        , PageUser              //!< Page for the settings of the person using the application
 
         , PageCount             //!< Total number of pages
     };
@@ -100,6 +102,11 @@ public:
      * \brief   Returns the pointer to display settings widget.
      **/
     inline OptionPageDisplay* getSettingDisplay();
+
+    /**
+     * \brief   Returns the pointer to user settings widget.
+     **/
+    inline OptionPageUser* getSettingUser();
 
     /**
      * \brief   Activates the page in the settings dialog.
@@ -168,6 +175,7 @@ private:
     OptionPageWorkspace*    mOptionPageWorkspace;           //!< The workspace settings.
     OptionPageLogging*      mOptionPageLogging;             //!< The log settings.
     OptionPageDisplay*      mOptionPageDisplay;             //!< The display settings.
+    OptionPageUser*         mOptionPageUser;                //!< The user settings.
     QList<OptionPageBase*>  mExtensionPages;                //!< The pages added by the extensions, listed after the others.
 
 //////////////////////////////////////////////////////////////////////////
@@ -199,6 +207,11 @@ inline OptionPageLogging * ProjectSettings::getSettingLog()
 inline OptionPageDisplay * ProjectSettings::getSettingDisplay()
 {
     return mOptionPageDisplay;
+}
+
+inline OptionPageUser * ProjectSettings::getSettingUser()
+{
+    return mOptionPageUser;
 }
 
 #endif // LUSAN_VIEW_COMMON_PROJECTSETTINGS_HPP

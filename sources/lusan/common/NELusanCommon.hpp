@@ -131,6 +131,18 @@ namespace NELusanCommon
     uint64_t getTimestamp();
 
     /**
+     * \brief   The most bytes the name of a person takes in UTF-8, as an author is written.
+     **/
+    constexpr int PersonNameBytes   { 63 };
+
+    /**
+     * \brief   Returns the name of a person on one line, with single spaces, cut at a whole
+     *          character so it takes at most \ref PersonNameBytes in UTF-8.
+     * \param   name    The name as typed.
+     **/
+    QString toPersonName(const QString& name);
+
+    /**
      * \brief   Stylesheet for QToolButton when it is checked.
      **/
     constexpr std::string_view  StyleToolbuttonChecked      {"QToolButton::checked{background-color: rgba(163, 183, 204, 80); border-radius: 6px; border: none;}"};
@@ -157,6 +169,7 @@ namespace NELusanCommon
     constexpr QLatin1StringView xmlElementTimeStamp        { "TimeStamp" };
     constexpr QLatin1StringView xmlElementLogWordWrap      { "LogWordWrap" };
     constexpr QLatin1StringView xmlElementLogWrapLines     { "LogWrapLines" };
+    constexpr QLatin1StringView xmlElementUserName         { "UserName" };
     constexpr QLatin1StringView xmlElementWorkspaceList    { "WorspaceList" };
     constexpr QLatin1StringView xmlElementWorkspace        { "Workspace" };
     constexpr QLatin1StringView xmlElementSettings         { "Settings" };

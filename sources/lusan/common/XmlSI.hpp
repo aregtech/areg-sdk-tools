@@ -41,6 +41,8 @@ namespace XmlSI
     constexpr QLatin1StringView xmlSIElementDataTypeList    { "DataTypeList" };
     constexpr QLatin1StringView xmlSIElementDeprecateHint   { "DeprecateHint" };
     constexpr QLatin1StringView xmlSIElementDescription     { "Description" };
+    constexpr QLatin1StringView xmlSIElementAuthorList      { "AuthorList" };
+    constexpr QLatin1StringView xmlSIElementAuthor          { "Author" };
     constexpr QLatin1StringView xmlSIElementEnumEntry       { "EnumEntry" };
     constexpr QLatin1StringView xmlSIElementField           { "Field" };
     constexpr QLatin1StringView xmlSIElementFieldList       { "FieldList" };

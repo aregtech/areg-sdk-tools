@@ -76,6 +76,7 @@ OptionsManager::OptionsManager()
     , mLogRowHeight ( OptionsManager::LogRowHeightDefault )
     , mLogWordWrap  ( false )
     , mLogWrapLines ( OptionsManager::LogWrapLinesDefault )
+    , mUserName     ( )
 {
 }
 
@@ -309,6 +310,11 @@ void OptionsManager::writeOptions()
                 xml.writeTextElement(NELusanCommon::xmlElementLogRowHeight, QString::number(mLogRowHeight));
                 xml.writeTextElement(NELusanCommon::xmlElementLogWordWrap, mLogWordWrap ? QStringLiteral("true") : QStringLiteral("false"));
                 xml.writeTextElement(NELusanCommon::xmlElementLogWrapLines, QString::number(mLogWrapLines));
+                if (mUserName.isEmpty() == false)
+                {
+                    xml.writeTextElement(NELusanCommon::xmlElementUserName, mUserName);
+                }
+
                 xml.writeStartElement(NELusanCommon::xmlElementWorkspaceList);
                 if (hasDefaultWorkspace())
                 {
@@ -492,6 +498,11 @@ void OptionsManager::_readOption(QXmlStreamReader& xml)
                 _readLogWrapLines(xml);
             }
             else
+            if (xmlName == NELusanCommon::xmlElementUserName)
+            {
+                _readUserName(xml);
+            }
+            else
             if (xmlName == NELusanCommon::xmlElementWorkspaceList)
             {
                 _readWorkspaceList(xml);
@@ -564,6 +575,24 @@ void OptionsManager::_readLogWrapLines(QXmlStreamReader& xml)
     bool valid{ false };
     const int lines{ xml.readElementText(QXmlStreamReader::IncludeChildElements).toInt(&valid) };
     setLogWrapLines(valid ? lines : OptionsManager::LogWrapLinesDefault);
+}
+
+void OptionsManager::_readUserName(QXmlStreamReader& xml)
+{
+    if (xml.name() != NELusanCommon::xmlElementUserName)
+        return;
+
+    mUserName = NELusanCommon::toPersonName(xml.readElementText(QXmlStreamReader::IncludeChildElements));
+}
+
+void OptionsManager::setUserName(const QString& name)
+{
+    const QString clean{ NELusanCommon::toPersonName(name) };
+    if (clean != mUserName)
+    {
+        mUserName = clean;
+        emit signalUserNameChanged(mUserName);
+    }
 }
 
 void OptionsManager::_readWorkspaceList(QXmlStreamReader& xml)

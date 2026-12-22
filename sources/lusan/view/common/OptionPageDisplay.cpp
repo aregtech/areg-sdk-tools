@@ -90,41 +90,6 @@ OptionPageDisplay::OptionPageDisplay(QDialog* parent)
     refreshFromOptions();
 }
 
-QFormLayout* OptionPageDisplay::addSection(const QString& title)
-{
-    QVBoxLayout* stack{ static_cast<QVBoxLayout *>(layout()) };
-
-    QLabel* caption = new QLabel(title, this);
-    QFont face{ caption->font() };
-    face.setBold(true);
-    caption->setFont(face);
-
-    QFrame* rule = new QFrame(this);
-    rule->setFrameShape(QFrame::Shape::HLine);
-    rule->setFrameShadow(QFrame::Shadow::Plain);
-    rule->setLineWidth(1);
-
-    stack->addSpacing(6);
-    stack->addWidget(caption, 0);
-    stack->addWidget(rule, 0);
-
-    QFormLayout* form = new QFormLayout();
-    form->setContentsMargins(0, 6, 0, 0);
-    form->setFieldGrowthPolicy(QFormLayout::FieldGrowthPolicy::FieldsStayAtSizeHint);
-    form->setLabelAlignment(Qt::AlignmentFlag::AlignRight | Qt::AlignmentFlag::AlignVCenter);
-    stack->addLayout(form);
-
-    return form;
-}
-
-void OptionPageDisplay::addHint(const QString& text)
-{
-    QLabel* hint = new QLabel(text, this);
-    hint->setWordWrap(true);
-    hint->setEnabled(false);
-    static_cast<QVBoxLayout *>(layout())->addWidget(hint, 0);
-}
-
 void OptionPageDisplay::setupWidgets(void)
 {
     setSizePolicy(QSizePolicy::Policy::Expanding, QSizePolicy::Policy::Expanding);

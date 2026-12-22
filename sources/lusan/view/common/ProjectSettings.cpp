@@ -23,6 +23,7 @@
 #include "lusan/view/common/OptionPageWorkspace.hpp"
 #include "lusan/view/common/OptionPageLogging.hpp"
 #include "lusan/view/common/OptionPageDisplay.hpp"
+#include "lusan/view/common/OptionPageUser.hpp"
 #include "lusan/view/common/MdiMainWindow.hpp"
 #include "lusan/ext/LusanExtensions.hpp"
 
@@ -42,6 +43,7 @@ ProjectSettings::ProjectSettings(MdiMainWindow* parent)
     , mOptionPageWorkspace  (new OptionPageWorkspace(this))
     , mOptionPageLogging    (new OptionPageLogging(this))
     , mOptionPageDisplay    (new OptionPageDisplay(this))
+    , mOptionPageUser       (new OptionPageUser(this))
     , mExtensionPages       ( )
 {
     mUi->setupUi(this);
@@ -114,12 +116,14 @@ void ProjectSettings::addSettings()
     mSettingsStackedWidget->addWidget(mOptionProjectDirs);
     mSettingsStackedWidget->addWidget(mOptionPageLogging);
     mSettingsStackedWidget->addWidget(mOptionPageDisplay);
+    mSettingsStackedWidget->addWidget(mOptionPageUser);
 
     QStringList settingsList;
     settingsList.append(tr("Workspaces"));
     settingsList.append(tr("Directories"));
     settingsList.append(tr("Log settings"));
     settingsList.append(tr("Display"));
+    settingsList.append(tr("User"));
 
     const QList<NELusanExt::sOptionPage> pages{ LusanExtensions::optionPages(*this) };
     for (const NELusanExt::sOptionPage& entry : pages)
@@ -141,6 +145,7 @@ void ProjectSettings::onButtonClicked(QAbstractButton* button)
         mOptionPageWorkspace->applyChanges();
         mOptionPageLogging->applyChanges();
         mOptionPageDisplay->applyChanges();
+        mOptionPageUser->applyChanges();
         for (OptionPageBase* page : mExtensionPages)
         {
             page->applyChanges();
@@ -162,6 +167,7 @@ void ProjectSettings::onAcceptClicked()
         mOptionPageWorkspace->applyChanges();
         mOptionPageLogging->applyChanges();
         mOptionPageDisplay->applyChanges();
+        mOptionPageUser->applyChanges();
         for (OptionPageBase* page : mExtensionPages)
         {
             page->applyChanges();

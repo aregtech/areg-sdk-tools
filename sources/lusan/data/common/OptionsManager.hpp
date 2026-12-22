@@ -82,6 +82,12 @@ signals:
      **/
     void signalWorkspaceDirectoriesChanged(const WorkspaceEntry& workspace, bool isActiveWorkspace);
 
+    /**
+     * \brief   The signal is triggered when the name of the user changed.
+     * \param   name    The new name, empty when the user removed it.
+     **/
+    void signalUserNameChanged(const QString& name);
+
 public:
     /**
      * \brief   Gets the active workspace key.
@@ -306,6 +312,18 @@ public:
      **/
     inline void setLogWrapLines(int lines);
 
+    /**
+     * \brief   Returns the name of the user, written as the author of the documents the user
+     *          saves. Empty when the user set no name.
+     **/
+    inline const QString& getUserName() const;
+
+    /**
+     * \brief   Sets the name of the user, cleaned as \ref NELusanCommon::toPersonName does.
+     *          An empty name removes it. Emits \ref signalUserNameChanged when it changed.
+     **/
+    void setUserName(const QString& name);
+
 private:
     /**
      * \brief   Reads the option list from an XML stream.
@@ -355,6 +373,11 @@ private:
     void _readLogWrapLines(QXmlStreamReader& xml);
 
     /**
+     * \brief   Reads the name of the user from XML.
+     **/
+    void _readUserName(QXmlStreamReader& xml);
+
+    /**
      * \brief   Reads the workspace list from an XML stream.
      * \param   xml         The XML stream reader.
      **/
@@ -398,6 +421,7 @@ private:
     int         mLogRowHeight;  //!< The height of one row of a log table.
     bool        mLogWordWrap;   //!< True when a log row breaks a long message over several lines.
     int         mLogWrapLines;  //!< The most lines one wrapped log row may take.
+    QString     mUserName;      //!< The name of the user, empty when not set.
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -462,6 +486,11 @@ inline bool OptionsManager::isLogWordWrap() const
 inline void OptionsManager::setLogWordWrap(bool wrap)
 {
     mLogWordWrap = wrap;
+}
+
+inline const QString& OptionsManager::getUserName() const
+{
+    return mUserName;
 }
 
 inline int OptionsManager::getLogWrapLines() const

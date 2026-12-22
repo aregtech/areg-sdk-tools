@@ -18,6 +18,7 @@
  ************************************************************************/
 
 #include "lusan/data/common/OverviewDataSection.hpp"
+#include "lusan/common/NELusanCommon.hpp"
 #include "lusan/common/XmlSI.hpp"
 
 OverviewDataSection::OverviewDataSection(bool omitEmptyDescription, ElementBase* parent)
@@ -27,6 +28,7 @@ OverviewDataSection::OverviewDataSection(bool omitEmptyDescription, ElementBase*
     , mDescription          ( )
     , mIsDeprecated         (false)
     , mDeprecateHint        ( )
+    , mAuthors              ( )
     , mOmitEmptyDescription (omitEmptyDescription)
 {
 }
@@ -38,6 +40,7 @@ OverviewDataSection::OverviewDataSection(uint32_t id, const QString& name, bool 
     , mDescription          ( )
     , mIsDeprecated         (false)
     , mDeprecateHint        ( )
+    , mAuthors              ( )
     , mOmitEmptyDescription (omitEmptyDescription)
 {
 }
@@ -60,6 +63,7 @@ bool OverviewDataSection::readFromXml(QXmlStreamReader& xml)
                     && (attributes.value(XmlSI::xmlSIAttributeIsDeprecated).toString().compare(XmlSI::xmlSIValueTrue, Qt::CaseInsensitive) == 0);
     mDescription.clear();
     mDeprecateHint.clear();
+    mAuthors.clear();
 
     readOwnAttributes(attributes);
 
@@ -72,6 +76,18 @@ bool OverviewDataSection::readFromXml(QXmlStreamReader& xml)
         else if (xml.name() == XmlSI::xmlSIElementDeprecateHint)
         {
             mDeprecateHint = xml.readElementText();
+        }
+        else if (xml.name() == XmlSI::xmlSIElementAuthorList)
+        {
+            while (xml.readNextStartElement())
+            {
+                if (xml.name() == XmlSI::xmlSIElementAuthor)
+                {
+                    addAuthor(xml.attributes().value(XmlSI::xmlSIAttributeName).toString());
+                }
+
+                xml.skipCurrentElement();
+            }
         }
         else
         {
@@ -96,7 +112,50 @@ void OverviewDataSection::writeToXml(QXmlStreamWriter& xml) const
     }
 
     writeTextElem(xml, XmlSI::xmlSIElementDescription, mDescription, mOmitEmptyDescription);
+    if (mAuthors.isEmpty() == false)
+    {
+        xml.writeStartElement(XmlSI::xmlSIElementAuthorList);
+        for (const QString& name : mAuthors)
+        {
+            xml.writeStartElement(XmlSI::xmlSIElementAuthor);
+            xml.writeAttribute(XmlSI::xmlSIAttributeName, name);
+            xml.writeEndElement();
+        }
+
+        xml.writeEndElement();
+    }
+
     xml.writeEndElement();
+}
+
+void OverviewDataSection::setAuthors(const QStringList& authors)
+{
+    mAuthors = toAuthorList(authors);
+}
+
+QStringList OverviewDataSection::toAuthorList(const QStringList& names)
+{
+    QStringList result;
+    for (const QString& name : names)
+    {
+        const QString clean{ NELusanCommon::toPersonName(name) };
+        if ((clean.isEmpty() == false) && (result.contains(clean) == false))
+        {
+            result.append(clean);
+        }
+    }
+
+    return result;
+}
+
+bool OverviewDataSection::addAuthor(const QString& name)
+{
+    const QString clean{ NELusanCommon::toPersonName(name) };
+    if (clean.isEmpty() || mAuthors.contains(clean))
+        return false;
+
+    mAuthors.append(clean);
+    return true;
 }
 
 void OverviewDataSection::readOwnAttributes(const QXmlStreamAttributes& /*attributes*/)
