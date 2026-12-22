@@ -142,7 +142,6 @@ NavigationDock::NavigationDock(MdiMainWindow* parent)
     , mPanels       ( )
     , mRailOrdered  (false)
     , mCollapsed    (false)
-    , mExpandStamp  ( )
 {
     mEmptyHint->setAlignment(Qt::AlignmentFlag::AlignCenter);
     mEmptyHint->setWordWrap(true);
@@ -186,14 +185,7 @@ NavigationDock::NavigationDock(MdiMainWindow* parent)
     });
 
     connect(mRail, &NaviTabRail::signalHidePanelRequested, this, &NavigationDock::signalCollapseRequested);
-    // A double-click that lands right after a click opened the panel is the second half of that
-    // gesture, not a request to close it again.
-    connect(mRail, &NaviTabRail::signalToggleCollapseRequested, this, [this]() {
-        if (justExpanded() == false)
-        {
-            setContentCollapsed(mCollapsed == false);
-        }
-    });
+    connect(mRail, &NaviTabRail::signalToggleCollapseRequested, this, [this]() { setContentCollapsed(mCollapsed == false); });
 
     connect(mRail, &NaviTabRail::signalItemVisibilityToggled, this, [this](int id, bool visible) {
         const NavigationDock::eNaviWindow navi{ static_cast<NavigationDock::eNaviWindow>(id) };
@@ -390,17 +382,11 @@ void NavigationDock::setContentCollapsed(bool collapsed)
     else
     {
         mStack->show();
-        mExpandStamp.start();
     }
 
     // The dock reads its floor from this widget, so the floor has to drop before the panel can.
     setMinimumWidth(collapsed ? mRail->width() : static_cast<int>(NELusanCommon::MIN_NAVI_WIDTH_ABS));
     emit signalContentCollapsed(collapsed);
-}
-
-bool NavigationDock::justExpanded(void) const
-{
-    return (mExpandStamp.isValid() && (mExpandStamp.elapsed() < 400));
 }
 
 void NavigationDock::setRailLabels(bool labels)

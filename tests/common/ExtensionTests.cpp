@@ -710,7 +710,7 @@ namespace
                 check(activated == QList<MdiChild*>{ offline }, "the window chosen again is told once as the active one");
             }
             QTableView* table{ offline != nullptr ? offline->getLoggingTable() : nullptr };
-            LusanTest::waitFor([table]() { return (table != nullptr) && (table->model()->rowCount() > 0); }, 30000);
+            LusanTest::waitFor([table]() { return (table != nullptr) && (table->model()->rowCount() > 0); });
             check((table != nullptr) && (table->model()->rowCount() > 0), "the log file shows its log");
             if ((table != nullptr) && (table->model()->rowCount() > 0))
             {

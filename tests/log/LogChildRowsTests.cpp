@@ -28,7 +28,6 @@
 #include "tests/common/UiTestEnv.hpp"
 
 #include <QApplication>
-#include <QElapsedTimer>
 #include <QHash>
 #include <QList>
 #include <QPersistentModelIndex>
@@ -188,6 +187,30 @@ namespace
         }
 
         QSet<uint32_t>  mRefused;
+    };
+
+    //!< Counts how often the flat list asks the filter about a log row.
+    class CountingFilter : public LogViewerFilter
+    {
+    public:
+        explicit CountingFilter(LoggingModelBase* model)
+            : LogViewerFilter(model)
+        {
+        }
+
+        QVariant data(const QModelIndex& index, int role) const override
+        {
+            mAsked += (role == LoggingModelBase::RowIdRole) ? 1 : 0;
+            return LogViewerFilter::data(index, role);
+        }
+
+        QModelIndex mapFromSource(const QModelIndex& index) const override
+        {
+            ++mAsked;
+            return LogViewerFilter::mapFromSource(index);
+        }
+
+        mutable qint64  mAsked  { 0 };
     };
 
     //!< The key of a row of the flat list: the database id of the log row and the id of the child row, 0 for the log row.
@@ -625,7 +648,7 @@ int main(int argc, char* argv[])
         CHECK(flatIsTree(flat, filter, copy));
     }
 
-    std::printf("[flat] a long list maps fast\n");
+    std::printf("[flat] a long list maps every row both ways\n");
     {
         constexpr uint32_t Rows{ 100000u };
         TestLogModel model;
@@ -636,13 +659,10 @@ int main(int argc, char* argv[])
         for (uint32_t id = 50u; id <= Rows; id += 100u)
             rows.add(id, id * 10u);
 
-        QElapsedTimer timer;
-        timer.start();
         model.addChildRows(rows);
         LogViewerFilter filter(&model);
         LogFlatRowsModel flat;
         flat.setSourceModel(&filter);
-        const qint64 build{ timer.restart() };
 
         CHECK(flat.rowCount() == static_cast<int>(Rows + (Rows / 100u)));
         int wrong{ 0 };
@@ -653,13 +673,7 @@ int main(int argc, char* argv[])
                 ++wrong;
         }
 
-        const qint64 walk{ timer.elapsed() };
         CHECK(wrong == 0);
-        std::printf("  %u rows, %u child rows: built in %lld ms, every row mapped both ways in %lld ms\n", Rows, Rows / 100u, build, walk);
-        if (walk > 2000)
-        {
-            std::printf("  [WARN] mapping the rows took longer than expected\n");
-        }
     }
 
     std::printf("[flat] logs that arrive in blocks bring their child rows, in blocks smaller and larger than the number of log rows with them\n");
@@ -672,35 +686,34 @@ int main(int argc, char* argv[])
             rows.add(id, id * 10u);
 
         model.addChildRows(rows);
-        LogViewerFilter filter(&model);
+        CountingFilter filter(&model);
         LogFlatRowsModel flat;
         flat.setSourceModel(&filter);
-        SignalCopy copy(flat);
 
-        QElapsedTimer timer;
-        timer.start();
+        // A second list over the same logs, for the check of its signals: reading rows is not counted.
+        LogViewerFilter checked(&model);
+        LogFlatRowsModel list;
+        list.setSourceModel(&checked);
+        SignalCopy copy(list);
         uint32_t next{ 1u };
         for ( ; next <= Rows / 2u; next += 50u)
             model.addRows(next, 50u);
 
-        const qint64 small{ timer.restart() };
-        CHECK(flatIsTree(flat, filter, copy));
+        // The shorter list is walked: here the 50 new rows, not the 1000 rows with child rows.
+        // A row costs at most two questions, its place and its parent.
+        CHECK(filter.mAsked <= 2 * static_cast<qint64>(Rows / 2u));
+        CHECK(flatIsTree(list, checked, copy));
         CHECK(flat.childRowTotal() == static_cast<int>(Parents / 2u));
 
-        timer.restart();
+        filter.mAsked = 0;
         for ( ; next <= Rows; next += 5000u)
             model.addRows(next, 5000u);
 
-        const qint64 large{ timer.elapsed() };
-        CHECK(flatIsTree(flat, filter, copy));
+        // Here the rows with child rows, once per block, not the 5000 new rows.
+        CHECK(filter.mAsked <= 2 * static_cast<qint64>(Parents) * (Rows / 10000u));
         CHECK(flat.childRowTotal() == static_cast<int>(Parents));
         CHECK(flat.rowCount() == static_cast<int>(Rows + Parents));
-        std::printf("  %u logs with %u child rows: %u blocks of 50 in %lld ms, %u blocks of 5000 in %lld ms\n"
-                    , Rows, Parents, Rows / 100u, small, Rows / 10000u, large);
-        if (small > 1000)
-        {
-            std::printf("  [WARN] the small blocks took longer than expected\n");
-        }
+        CHECK(flatIsTree(list, checked, copy));
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);

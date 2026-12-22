@@ -307,7 +307,7 @@ namespace
         QKeyEvent key(QEvent::KeyPress, Qt::Key_C, Qt::NoModifier, QStringLiteral("Cee"));
         QApplication::sendEvent(editor, &key);
         clickHeader(list);
-        check(LusanTest::waitFor([&]() { return list.rowOrder() == eOrder::Ascending; }, 30000), QStringLiteral("the list is sorted"));
+        check(LusanTest::waitFor([&]() { return list.rowOrder() == eOrder::Ascending; }), QStringLiteral("the list is sorted"));
         checkEqual(constantNames(model), QStringList{ "Cee", "item10", "Alpha", "Item2", "beta" }
                   , QStringLiteral("the text goes to the row that was edited and to no other"));
         checkEqual(names(list), QStringList{ "Alpha", "beta", "Cee", "Item2", "item10" }, QStringLiteral("the new name is sorted in"));

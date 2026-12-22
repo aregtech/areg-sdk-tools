@@ -70,7 +70,7 @@ namespace
     //!< Gives the window time to finish the queued layouts, validations and loads.
     void settle(int ms = 700)
     {
-        LusanTest::waitFor([]() { return false; }, ms);
+        LusanTest::letPass(ms);
     }
 
     void shoot(QWidget& widget, const QString& name)

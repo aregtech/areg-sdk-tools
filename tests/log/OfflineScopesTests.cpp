@@ -75,9 +75,6 @@ namespace
 
     using ePrio = areg::LogPriority;
 
-    //!< The time after which the rows are taken as never reaching the expected count.
-    constexpr int NeverMs{ 30000 };
-
     uint32_t bits(ePrio prio)
     {
         return static_cast<uint32_t>(prio);
@@ -144,7 +141,7 @@ namespace
             , scopes(nullptr)
         {
             window.openFile(path);
-            LusanTest::waitFor([&]() { view = window.findChild<OfflineLogViewer*>(); return (view != nullptr); }, NeverMs);
+            LusanTest::waitFor([&]() { view = window.findChild<OfflineLogViewer*>(); return (view != nullptr); });
             logs   = (view != nullptr) ? view->getLoggingModel() : nullptr;
             scopes = qobject_cast<LoggingScopesModelBase*>(navi.findChild<QTreeView*>()->model());
         }
@@ -222,7 +219,7 @@ namespace
 
         void expect(int count, const QString& what) const
         {
-            LusanTest::waitFor([&]() { return scopeLogs() == count; }, NeverMs);
+            LusanTest::waitFor([&]() { return scopeLogs() == count; });
             const int shown{ scopeLogs() };
             check(shown == count, QStringLiteral("%1: %2 logs shown, %3 expected").arg(what).arg(shown).arg(count));
         }
@@ -367,7 +364,7 @@ int main(int argc, char* argv[])
             check(archive.isReady() && (archive.navi.getLoggingModel() == archive.logs), QStringLiteral("the panel shows the logs of the window"));
             other.show();
             other.activateWindow();
-            LusanTest::waitFor([&]() { return window.isActiveWindow() == false; }, NeverMs);
+            LusanTest::waitFor([&]() { return window.isActiveWindow() == false; });
             check(window.isActiveWindow() == false, QStringLiteral("another window is active"));
         }
 
@@ -400,7 +397,7 @@ int main(int argc, char* argv[])
             });
         watch.start(20);
         emit qGuiApp->applicationStateChanged(Qt::ApplicationState::ApplicationActive);
-        LusanTest::waitFor([&asked]() { return asked; }, 1500);
+        LusanTest::letPass(1500);
         watch.stop();
         check(asked == false, QStringLiteral("no reload question for a log file"));
     }

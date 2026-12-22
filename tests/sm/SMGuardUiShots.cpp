@@ -49,13 +49,14 @@
 #include "lusan/view/sm/SMSignatureCard.hpp"
 #include "lusan/view/sm/NEGuardStyle.hpp"
 
+#include "tests/common/UiTestEnv.hpp"
+
 #include <QApplication>
 #include "lusan/view/sm/SMAccordion.hpp"
 #include <QClipboard>
 #include <QComboBox>
 #include <QTextDocument>
 #include <QDir>
-#include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QLabel>
@@ -114,12 +115,7 @@ namespace
     //!< Spins the event loop for \p ms (deferred rebuilds, debounce, delayed commits).
     void pump(int ms)
     {
-        QElapsedTimer timer;
-        timer.start();
-        while (timer.elapsed() < ms)
-        {
-            QApplication::processEvents(QEventLoop::AllEvents, 20);
-        }
+        LusanTest::letPass(ms);
     }
 
     //!< Sends a synthetic key press+release carrying \p text to \p w (drives the field's keys).

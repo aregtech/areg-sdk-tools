@@ -35,9 +35,9 @@
 
 #include <QByteArray>
 #include <QDir>
+#include <QDateTime>
 #include <QFile>
 #include <QString>
-#include <QThread>
 #include <QXmlStreamReader>
 #include <cstdio>
 #include <iterator>
@@ -898,7 +898,10 @@ namespace
         CHECK(created != nullptr);
         CHECK((created != nullptr) && created->writeToFile(docPath));
 
-        QThread::msleep(20);
+        // The document is older than the autosave, on a file system of any time resolution.
+        QFile document(docPath);
+        CHECK(document.open(QIODevice::ReadWrite) && document.setFileTime(QDateTime::currentDateTime().addSecs(-60), QFileDevice::FileModificationTime));
+        document.close();
 
         StateMachineData dirty;
         dirty.getOverview().setName("AutosaveMachine");

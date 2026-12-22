@@ -26,6 +26,8 @@
  *                 4. The live log window stops following the newest log as soon as the
  *                    user picks a row, and follows again when the end button is pressed.
  *                 5. Hiding a scope keeps the picked row and starts the search again.
+ *                 6. A double click on the current navigator opens a collapsed navigation panel
+ *                    and collapses an open one, however long the panel takes to open.
  *
  *  Usage: lusan_mdi_window_tests
  *
@@ -35,6 +37,8 @@
 #include "lusan/model/log/LoggingModelBase.hpp"
 #include "lusan/view/common/MdiChild.hpp"
 #include "lusan/view/common/MdiMainWindow.hpp"
+#include "lusan/view/common/NaviTabRail.hpp"
+#include "lusan/view/common/NavigationDock.hpp"
 #include "lusan/view/common/SearchLineEdit.hpp"
 #include "lusan/view/log/LiveLogViewer.hpp"
 #include "lusan/view/log/LogSessionBar.hpp"
@@ -47,7 +51,6 @@
 #include <QApplication>
 #include <QDir>
 #include <QDockWidget>
-#include <QElapsedTimer>
 #include <QHash>
 #include <QItemSelectionModel>
 #include <QLabel>
@@ -84,18 +87,10 @@ namespace
         }
     }
 
-    //!< The time the window layout is expected to take to settle.
-    constexpr int LayoutMs{ 1000 };
-
-    //!< The time after which a layout is taken as never reaching the expected state.
-    constexpr int NeverMs{ 30000 };
-
-    int gWarnings = 0;
-
-    //!< Checks that the layout reaches a state. Late is a warning, never is a failure.
+    //!< Checks that the layout reaches a state.
     void checkArrives(const std::function<bool()>& done, const char* what)
     {
-        check(LusanTest::arrives(done, what, LayoutMs, NeverMs, gWarnings), what);
+        check(LusanTest::waitFor(done), what);
     }
 
     //!< The tab bar a document window carries under its pages.
@@ -203,17 +198,6 @@ namespace
         }
     };
 
-    //!< Runs the event loop for the given time, so queued layout work lands.
-    void settle(int msec)
-    {
-        QElapsedTimer timer;
-        timer.start();
-        while (timer.elapsed() < msec)
-        {
-            QApplication::processEvents();
-        }
-    }
-
     //!< Drags the separator on the left edge of a dock by the given distance, as a mouse does.
     void dragDockEdge(QMainWindow& page, QDockWidget& dock, int distance)
     {
@@ -225,10 +209,10 @@ namespace
         QMouseEvent move(QEvent::Type::MouseMove, to, page.mapToGlobal(to), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(&page, &move);
         // The page moves the separator on a later event loop turn, not on the move itself.
-        LusanTest::waitFor([&]() { return dock.width() != before; }, NeverMs);
+        LusanTest::waitFor([&]() { return dock.width() != before; });
         QMouseEvent release(QEvent::Type::MouseButtonRelease, to, page.mapToGlobal(to), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
         QApplication::sendEvent(&page, &release);
-        settle(100);
+        LusanTest::letPass(100);
     }
 
     //!< Closes a document window without the question about unsaved changes.
@@ -244,10 +228,10 @@ namespace
         QApplication::processEvents();
     }
 
-    //!< Runs the loop until the table has rows, or until the wait is over.
-    bool waitForRows(QTableView& table, int msec)
+    //!< Runs the loop until the table has rows.
+    bool waitForRows(QTableView& table)
     {
-        return LusanTest::waitFor([&]() { return (table.model() != nullptr) && (table.model()->rowCount() > 0); }, msec);
+        return LusanTest::waitFor([&]() { return (table.model() != nullptr) && (table.model()->rowCount() > 0); });
     }
 }
 
@@ -393,7 +377,7 @@ int main(int argc, char* argv[])
 
             QDockWidget* dock{ fsm->findChild<QDockWidget*>(QStringLiteral("SMPropertiesDock")) };
             QMainWindow* page{ dock != nullptr ? qobject_cast<QMainWindow*>(dock->parentWidget()) : nullptr };
-            settle(500);
+            LusanTest::letPass(500);
             const bool docked{ (page != nullptr) && dock->isVisible() };
             if (docked)
             {
@@ -419,7 +403,7 @@ int main(int argc, char* argv[])
                     continue;
 
                 area->setActiveSubWindow(sub);
-                settle(100);
+                LusanTest::letPass(100);
                 bool unchanged{ true };
                 for (QMdiSubWindow* other : windows)
                 {
@@ -429,7 +413,7 @@ int main(int argc, char* argv[])
                 check(unchanged, "activating a document neither restores nor resizes another window");
 
                 area->setActiveSubWindow(fsm);
-                settle(100);
+                LusanTest::letPass(100);
                 checkArrives([&]() { return (docked == false) || (dock->width() == panelWidth); }, "the Properties panel keeps the width it was given");
             }
 
@@ -502,7 +486,7 @@ int main(int argc, char* argv[])
         {
             live.logModel()->openDatabase(archive, true);
             live.logModel()->readLogsAsynchronous();
-            check(waitForRows(*table, NeverMs), "the window shows the archived rows");
+            check(waitForRows(*table), "the window shows the archived rows");
 
             // The window opens holding the end of the log.
             check(bar->isFollowing(), "a new live window follows the newest log");
@@ -563,6 +547,35 @@ int main(int argc, char* argv[])
         QFile::remove(archive);
     }
 
-    std::printf("%d checks, %d failures, %d timing warnings\n", gChecks, gFailures, gWarnings);
+    std::printf("[navigation] a double click on the current navigator opens or collapses the panel once\n");
+    {
+        NavigationDock* dock{ window.findChild<NavigationDock*>() };
+        NaviTabRail* rail{ dock != nullptr ? dock->findChild<NaviTabRail*>() : nullptr };
+        check(rail != nullptr, "the navigation panel has its rail");
+        if (rail != nullptr)
+        {
+            const QPointF first(rail->width() / 2.0, rail->width() / 2.0);
+            const auto click = [rail, first](QEvent::Type type) {
+                    QMouseEvent event(type, first, rail->mapToGlobal(first), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+                    QApplication::sendEvent(rail, &event);
+                    QApplication::processEvents();
+                };
+
+            click(QEvent::Type::MouseButtonPress);
+            dock->setContentCollapsed(true);
+            click(QEvent::Type::MouseButtonPress);
+            check(dock->isContentCollapsed() == false, "the first click opens the panel");
+            LusanTest::letPass(1000);
+            click(QEvent::Type::MouseButtonDblClick);
+            check(dock->isContentCollapsed() == false, "the second click leaves the panel open, also when it is late");
+
+            click(QEvent::Type::MouseButtonPress);
+            click(QEvent::Type::MouseButtonDblClick);
+            check(dock->isContentCollapsed(), "a double click on an open panel collapses it");
+            dock->setContentCollapsed(false);
+        }
+    }
+
+    std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return (gFailures == 0 ? 0 : 1);
 }

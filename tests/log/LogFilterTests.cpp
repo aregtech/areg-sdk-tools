@@ -14,12 +14,9 @@
  *  \ingroup     Lusan - GUI Tool for Areg SDK
  *  \author      Artak Avetyan
  *  \brief       Checks the values the column filters offer, that a picked value stays picked,
- *               and the time a filter change takes on a large log.
+ *               and that a filter change on a large log tests each row at most once.
  *
- *  Usage: lusan_log_filter_tests [rows]
- *
- *  \note    A slow filter change prints a warning. It is never a failure, the time depends on
- *           the load of the machine.
+ *  Usage: lusan_log_filter_tests
  *
  ************************************************************************/
 
@@ -37,7 +34,6 @@
 #include "lusan/view/log/LogTableHeader.hpp"
 
 #include <QApplication>
-#include <QElapsedTimer>
 #include <QListWidget>
 #include <QStringList>
 #include <QTableView>
@@ -53,7 +49,6 @@ namespace
 {
     int gChecks = 0;
     int gFailures = 0;
-    int gWarnings = 0;
 
     void check(bool condition, const char* what)
     {
@@ -129,6 +124,22 @@ namespace
         }
     };
 
+    //!< Counts the log rows a filter tests.
+    template<class Filter>
+    class CountingFilter : public Filter
+    {
+    public:
+        using Filter::Filter;
+
+        bool filterAcceptsRow(int row, const QModelIndex& parent) const override
+        {
+            mTested += parent.isValid() ? 0 : 1;
+            return Filter::filterAcceptsRow(row, parent);
+        }
+
+        mutable int     mTested { 0 };
+    };
+
     //!< A table with the filter header of the log window over a log model.
     struct Window
     {
@@ -171,7 +182,7 @@ namespace
             QApplication::processEvents();
         }
 
-        LogViewerFilter filter;
+        CountingFilter<LogViewerFilter> filter;
         QTableView      table;
         LogTableHeader* header;
     };
@@ -330,14 +341,9 @@ int main(int argc, char* argv[])
         window.close<LogThreadIdComboFilter>();
     }
 
-    std::printf("[time] a filter change on a large log\n");
+    std::printf("[large] a filter change on a large log tests each row at most once\n");
     {
-        const int rows{ argc > 1 ? qMax(1000, std::atoi(argv[1])) : 60000 };
-#ifdef NDEBUG
-        constexpr int SlowMs{ 250 };
-#else   // NDEBUG
-        constexpr int SlowMs{ 1000 };
-#endif  // NDEBUG
+        constexpr int rows{ 60000 };
         constexpr areg::LogPriority prios[]{ areg::LogPriority::PrioDebug, areg::LogPriority::PrioInfo, areg::LogPriority::PrioWarning, areg::LogPriority::PrioError };
 
         TestLiveModel model;
@@ -352,23 +358,16 @@ int main(int argc, char* argv[])
 
         model.addEntries(std::move(logs));
         Window window(model);
-        LogViewerFilter& filter{ window.filter };
+        CountingFilter<LogViewerFilter>& filter{ window.filter };
         CHECK(filter.rowCount() == rows);
 
-        // The rows kept are counted inside the measure, the mapping is built when it is asked for.
-        const auto measure = [](const char* what, QAbstractItemModel& shown, int expected, const std::function<void()>& change) {
-                QElapsedTimer clock;
-                clock.start();
+        const auto measure = [](const char* what, auto& shown, int expected, const std::function<void()>& change) {
+                shown.mTested = 0;
                 change();
                 const int kept{ shown.rowCount() };
-                const qint64 elapsed{ clock.elapsed() };
                 check(kept == expected, what);
-                std::printf("  %-22s kept %7d, %5lld ms\n", what, kept, static_cast<long long>(elapsed));
-                if (elapsed > SlowMs)
-                {
-                    ++gWarnings;
-                    std::printf("  [WARN] %s: took %lld ms, expected within %d ms\n", what, static_cast<long long>(elapsed), SlowMs);
-                }
+                std::printf("  %-22s kept %7d, tested %7d\n", what, kept, shown.mTested);
+                CHECK(shown.mTested <= rows);
             };
 
         int errors{ 0 };
@@ -397,7 +396,7 @@ int main(int argc, char* argv[])
         measure("process hidden", filter, rows - ((rows + 3) / 4), [&]() { model.setScopesRefused(256u, everyOther, true, 0); });
         measure("process shown" , filter, rows  , [&]() { model.setScopesRefused(256u, everyOther, false, 0); });
 
-        ScopeLogViewerFilter output;
+        CountingFilter<ScopeLogViewerFilter> output;
         output.setScopeFilter(&model, 1u, 0u, 10u, 256u);
         output.filterData(ScopeLogViewerFilter::eDataFilter::NoFilter);
         CHECK(output.rowCount() == rows);
@@ -406,6 +405,6 @@ int main(int argc, char* argv[])
         output.setSourceModel(nullptr);
     }
 
-    std::printf("Checks: %d, Failures: %d, Warnings: %d\n", gChecks, gFailures, gWarnings);
+    std::printf("Checks: %d, Failures: %d\n", gChecks, gFailures);
     return (gFailures == 0 ? 0 : 1);
 }

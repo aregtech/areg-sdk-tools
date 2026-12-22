@@ -59,12 +59,13 @@
 
 #include <QTreeWidget>
 
+#include "tests/common/UiTestEnv.hpp"
+
 #include <QApplication>
 #include <QComboBox>
 #include "lusan/view/sm/SMAccordion.hpp"
 #include "lusan/view/sm/SMSectionChrome.hpp"
 #include <QDir>
-#include <QElapsedTimer>
 #include <QFile>
 #include <QLabel>
 #include <QLineEdit>
@@ -129,12 +130,7 @@ namespace
 
     void pump(int ms)
     {
-        QElapsedTimer timer;
-        timer.start();
-        while (timer.elapsed() < ms)
-        {
-            QApplication::processEvents(QEventLoop::AllEvents, 20);
-        }
+        LusanTest::letPass(ms);
     }
 
     void grab(QWidget* widget, const QString& dir, const char* name)

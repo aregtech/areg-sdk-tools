@@ -26,6 +26,7 @@
 #include <QElapsedTimer>
 #include <QString>
 #include <QThread>
+#include <QTimer>
 
 #include <cstdio>
 #include <functional>
@@ -89,19 +90,23 @@ namespace LusanTest
         silenceAbortDialog();
     }
 
+    //!< A wait this long is a hang, on a machine of any speed.
+    constexpr int   HangMs  { 300000 };
+
     /**
-     * \brief   Runs the event loop until the condition holds.
+     * \brief   Runs the event loop until the condition holds. The speed of the machine does not
+     *          matter: the wait ends with the condition, and only a hang makes it fail.
      * \param   done    The condition to wait for.
-     * \param   ms      The longest time to wait, in milliseconds.
-     * \return  True if the condition holds, false if the time is over.
+     * \param   hangMs  The time after which the condition is taken as never coming.
+     * \return  True if the condition holds.
      **/
-    inline bool waitFor(const std::function<bool()>& done, int ms)
+    inline bool waitFor(const std::function<bool()>& done, int hangMs = HangMs)
     {
         QElapsedTimer timer;
         timer.start();
         while (done() == false)
         {
-            if (timer.elapsed() > ms)
+            if (timer.elapsed() > hangMs)
                 return false;
 
             QApplication::processEvents(QEventLoop::AllEvents, 20);
@@ -112,28 +117,30 @@ namespace LusanTest
     }
 
     /**
-     * \brief   Waits for a result whose time depends on the load of the machine. A late result
-     *          prints a warning, only a result that never comes is a failure.
-     * \param   done        The condition to wait for.
-     * \param   what        The description printed with the warning.
-     * \param   expectedMs  The time the result is expected to take.
-     * \param   neverMs     The time after which the result is taken as never coming.
-     * \param   warnings    Incremented if the result was late.
-     * \return  True if the result came.
+     * \brief   Lets the timers of the application that are due within the given time fire, and
+     *          handles what they start. It waits for a timer of its own that is due after them, so
+     *          the order of the timers decides and not the speed of the machine.
+     * \param   ms      The longest delay of the timers to let fire, in milliseconds.
      **/
-    inline bool arrives(const std::function<bool()>& done, const char* what, int expectedMs, int neverMs, int& warnings)
+    inline void letPass(int ms)
     {
-        QElapsedTimer timer;
-        timer.start();
-        const bool arrived{ waitFor(done, neverMs) };
-        const long long elapsed{ static_cast<long long>(timer.elapsed()) };
-        if (arrived && (elapsed > expectedMs))
+        bool passed{ false };
+        QTimer last;
+        last.setSingleShot(true);
+        QObject::connect(&last, &QTimer::timeout, &last, [&passed]() { passed = true; });
+        last.start(ms);
+        while (passed == false)
         {
-            ++warnings;
-            std::printf("  [WARN] %s: took %lld ms, expected within %d ms\n", what, elapsed, expectedMs);
+            QApplication::processEvents(QEventLoop::AllEvents, 20);
+            QThread::msleep(1);
         }
 
-        return arrived;
+        // On a busy machine several timers are overdue at once, and one may start the next.
+        for (int round = 0; round < 5; ++round)
+        {
+            QApplication::sendPostedEvents();
+            QApplication::processEvents();
+        }
     }
 }
 

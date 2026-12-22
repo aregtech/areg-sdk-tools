@@ -35,7 +35,6 @@
 #include <QApplication>
 #include <QDateTime>
 #include <QDir>
-#include <QElapsedTimer>
 #include <QFile>
 #include <QLocale>
 #include <QScrollBar>
@@ -419,15 +418,11 @@ int main(int argc, char* argv[])
             CHECK(holdsRun(*model, first - block, model->getRowId(model->rowCount() - 1)));
             CHECK(model->rowCount() <= static_cast<int>(capacity));
 
-            QElapsedTimer clock;
-            clock.start();
+            const uint32_t before{ model->getRowId(0) };
             const int added{ model->readEarlierRows() };
-            const qint64 spent{ clock.elapsed() };
-            std::printf("[speed] %d rows read before a window of %d rows in %lld ms\n", added, model->rowCount(), static_cast<long long>(spent));
-            if (spent > 250)
-            {
-                std::printf("  [WARN] one block took %lld ms, more than 250 ms\n", static_cast<long long>(spent));
-            }
+            CHECK((added > 0) && (static_cast<uint32_t>(added) <= block));
+            CHECK(model->getRowId(0) == before - static_cast<uint32_t>(added));
+            CHECK(model->rowCount() <= static_cast<int>(capacity));
         }
 
         std::printf("[filter] with most rows filtered out, the edge reads until rows show\n");

@@ -41,7 +41,6 @@
 #include <QAbstractButton>
 #include <QApplication>
 #include <QDir>
-#include <QElapsedTimer>
 #include <QFile>
 #include <QFileDialog>
 #include <QImage>
@@ -53,7 +52,6 @@
 #include <QStandardPaths>
 #include <QTabBar>
 #include <QTemporaryDir>
-#include <QThread>
 #include <QTimer>
 #include <QTreeView>
 
@@ -75,26 +73,10 @@ namespace
         }
     }
 
-    //!< The time a change on disk is expected to take to reach the window.
-    constexpr int WaitMs{ 4000 };
-
-    //!< The time after which a change on disk is taken as never reaching the window.
-    constexpr int NeverMs{ 30000 };
-
-    int gWarnings = 0;
-
-    using LusanTest::waitFor;
-
-    void idle(int ms)
-    {
-        waitFor([]() { return false; }, ms);
-    }
-
-    //!< Checks that a change on disk reaches the window. Arriving later than WaitMs is a
-    //!< warning, never arriving is a failure.
+    //!< Checks that a change on disk reaches the window.
     void checkArrives(const std::function<bool()>& done, const char* what)
     {
-        check(LusanTest::arrives(done, what, WaitMs, NeverMs, gWarnings), what);
+        check(LusanTest::waitFor(done), what);
     }
 
     //!< Answers the prompts the checks provoke, and counts them.
@@ -274,7 +256,7 @@ int main(int argc, char* argv[])
     check((tree != nullptr) && (model != nullptr) && (area != nullptr), "the window carries the workspace tree and the editor area");
     if ((tree == nullptr) || (model == nullptr) || (area == nullptr))
     {
-        std::printf("%d checks, %d failures, %d warnings\n", gChecks, gFailures, gWarnings);
+        std::printf("%d checks, %d failures\n", gChecks, gFailures);
         return 1;
     }
 
@@ -301,7 +283,8 @@ int main(int argc, char* argv[])
         check(currentIs(fileF), "the selected file stays selected");
 
         check(writeFile(dirB + "/n.zzz", QByteArray()), "a file of an unknown kind is created on disk");
-        idle(WorkspaceWatcher::BatchIntervalMs * 4);
+        check(writeFile(dirB + "/o.siml", QByteArray()), "a file of a known kind is created after it");
+        checkArrives([&]() { return shows(dirB + "/o.siml"); }, "the file created later appears");
         check(shows(dirB + "/n.zzz") == false, "a filtered out file does not appear");
 
         check(QDir(dirA).mkdir(QStringLiteral("D")), "a folder is created on disk");
@@ -372,7 +355,9 @@ int main(int argc, char* argv[])
         check(QDir(root).rename(QStringLiteral("P"), QStringLiteral("P2")), "the folder of an open document can be renamed");
         checkArrives([&]() { return gResponder.prompts > 0; }, "the user is told the file is gone");
         check(gResponder.lastText.contains(QDir::toNativeSeparators(root + "/P/q.fsml"), Qt::CaseSensitivity::CaseInsensitive), "the message names the file with its path");
-        idle(1000);
+        check(writeFile(root + "/later.siml", QByteArray()), "a file is created after the folder is renamed");
+        checkArrives([&]() { return findPath(*model, tree->rootIndex(), root + "/later.siml").isValid(); }, "the later change reaches the tree");
+        LusanTest::letPass(1000);
         check(gResponder.prompts == 1, "the user is told once");
         check((child != nullptr) && child->isFileMissing() && child->isModified(), "a kept document is marked modified");
         check(hasUnsavedMark(tabIcon()), "a kept document carries the unsaved marker");
@@ -407,6 +392,6 @@ int main(int argc, char* argv[])
     area->closeAllSubWindows();
     QApplication::processEvents();
 
-    std::printf("%d checks, %d failures, %d warnings\n", gChecks, gFailures, gWarnings);
+    std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return (gFailures == 0 ? 0 : 1);
 }

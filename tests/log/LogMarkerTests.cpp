@@ -194,7 +194,7 @@ namespace
     {
         window.openFile(path);
         OfflineLogViewer* view{ nullptr };
-        LusanTest::waitFor([&]() { view = window.findChild<OfflineLogViewer*>(); return (view != nullptr) && (view->getLoggingModel()->rowCount() == rows); }, 30000);
+        LusanTest::waitFor([&]() { view = window.findChild<OfflineLogViewer*>(); return (view != nullptr) && (view->getLoggingModel()->rowCount() == rows); });
         return ((view != nullptr) && (view->getLoggingModel()->rowCount() == rows) ? view : nullptr);
     }
 
@@ -624,10 +624,10 @@ int main(int argc, char* argv[])
                 CHECK(pixel(lane, logLine) != red);
 
                 view->setChildRowsShown(false);
-                LusanTest::waitFor([&]() { return pixel(lane, logLine) == red; }, 5000);
+                LusanTest::waitFor([&]() { return pixel(lane, logLine) == red; });
                 CHECK(pixel(lane, logLine) == red);
                 view->setChildRowsShown(true);
-                LusanTest::waitFor([&]() { return pixel(lane, logLine) != red; }, 5000);
+                LusanTest::waitFor([&]() { return pixel(lane, logLine) != red; });
                 CHECK(pixel(lane, lineOf(table.rowOfId(ids[3]))) == red);
                 view->setRowMarks(LogHitMap::RowMarks{ });
             }
