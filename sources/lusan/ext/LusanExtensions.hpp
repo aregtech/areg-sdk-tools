@@ -27,6 +27,7 @@
 #include <QStringList>
 
 class IELusanExtension;
+class LogFilterBase;
 class LogViewerBase;
 class LusanApplication;
 class MdiMainWindow;
@@ -36,6 +37,7 @@ class QMenu;
 class QSettings;
 class QStatusBar;
 class QToolBar;
+class QWidget;
 
 /**
  * \class   LusanExtensions
@@ -114,6 +116,19 @@ public:
      * \brief   Lets every extension add entries to the menu of a log row.
      **/
     static void populateLogRowMenu(QMenu& menu, const NELusanExt::sLogRow& row);
+
+    /**
+     * \brief   Returns the first filter panel an extension gives the Duration column, or nullptr.
+     * \param   parent  The widget that becomes the parent of the panel.
+     **/
+    static LogFilterBase* createDurationFilter(QWidget& parent);
+
+    /**
+     * \brief   Returns the first test an extension gives for the text of the Duration filter, or
+     *          an empty function.
+     * \param   text    The text of the filter.
+     **/
+    static NELusanExt::LogTest durationFilterTest(const QString& text);
 
     /**
      * \brief   Returns the settings pages of every extension, in the order of the extensions.

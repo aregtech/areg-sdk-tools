@@ -18,6 +18,7 @@
  ************************************************************************/
 
 #include "lusan/common/DocSchemaReader.hpp"
+#include "lusan/common/NELusanCommon.hpp"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -234,7 +235,7 @@ QString DocSchemaReader::deliveryDirectory()
     // Asking for the executable's directory before there is an application is an error Qt
     // reports rather than answers, and a headless caller has no delivered copy to find anyway.
     return (QCoreApplication::instance() != nullptr)
-                ? QCoreApplication::applicationDirPath() + QStringLiteral("/schema")
+                ? NELusanCommon::getDeliveredPath(QStringLiteral("schema"))
                 : QString();
 }
 

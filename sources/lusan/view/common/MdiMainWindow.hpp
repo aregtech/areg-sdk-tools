@@ -337,6 +337,12 @@ public:
     NaviOfflineLogsScopes& getNaviOfflineScopes();
 
     /**
+     * \brief   Opens the Output Window and brings the tab of the given page forward.
+     * \param   page    The page of a tab of the Output Window.
+     **/
+    void showOutputPage(QWidget& page);
+
+    /**
      * \brief   Returns the Output Window for scopes logs.
      **/
     ScopeOutputViewer& getOutputScopeLogs();

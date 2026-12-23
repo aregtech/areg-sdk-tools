@@ -19,6 +19,7 @@
 #include "lusan/view/log/LogHeaderItem.hpp"
 #include "lusan/view/log/LogTableHeader.hpp"
 #include "lusan/view/log/LogFilterWidgets.hpp"
+#include "lusan/ext/LusanExtensions.hpp"
 
 /////////////////////////////////////////////////////////////
 // LogHeaderItem class implementation
@@ -61,7 +62,11 @@ LogHeaderItem::LogHeaderItem(LogTableHeader& header, int index)
 
     case LoggingModelBase::eColumn::LogColumnTimeDuration:
         mType   = eType::Text;
-        mWidget = new LogDurationEditFilter(&mHeader);
+        mWidget = LusanExtensions::createDurationFilter(mHeader);
+        if (mWidget == nullptr)
+        {
+            mWidget = new LogDurationEditFilter(&mHeader);
+        }
         break;
 
     case LoggingModelBase::eColumn::LogColumnMessage:

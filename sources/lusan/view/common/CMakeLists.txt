@@ -8,6 +8,7 @@ list(APPEND LUSAN_SRC
     ${LUSAN}/view/common/AttributePage.cpp
     ${LUSAN}/view/common/ConstantPage.cpp
     ${LUSAN}/view/common/DocValidationPanel.cpp
+    ${LUSAN}/view/common/NEDocIssueText.cpp
     ${LUSAN}/view/common/CppSyntaxHighlighter.cpp
     ${LUSAN}/view/common/DataTypeDetailsView.cpp
     ${LUSAN}/view/common/DataTypeFieldDetailsView.cpp
@@ -67,6 +68,7 @@ list(APPEND LUSAN_HDR
     ${LUSAN}/view/common/AttributePage.hpp
     ${LUSAN}/view/common/ConstantPage.hpp
     ${LUSAN}/view/common/DocValidationPanel.hpp
+    ${LUSAN}/view/common/NEDocIssueText.hpp
     ${LUSAN}/view/common/CppSyntaxHighlighter.hpp
     ${LUSAN}/view/common/DataTypeDetailsView.hpp
     ${LUSAN}/view/common/DataTypeFieldDetailsView.hpp

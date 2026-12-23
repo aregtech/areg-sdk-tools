@@ -18,11 +18,11 @@ BEGIN
     BEGIN
         BLOCK "040904B0"
         BEGIN
-            VALUE "CompanyName",      "Aregtech"
+            VALUE "CompanyName",      "@LUSAN_RC_PUBLISHER@"
             VALUE "FileDescription",  "@LUSAN_RC_DESCRIPTION@"
             VALUE "FileVersion",      "@PROJECT_VERSION@"
             VALUE "InternalName",     "@LUSAN_RC_NAME@"
-            VALUE "LegalCopyright",   "Copyright (C) @LUSAN_COPYRIGHT_YEARS@ Aregtech"
+            VALUE "LegalCopyright",   "Copyright (C) @LUSAN_COPYRIGHT_YEARS@ Artak Avetyan (Aregtech)"
             VALUE "OriginalFilename", "@LUSAN_RC_NAME@.exe"
             VALUE "ProductName",      "@LUSAN_RC_DESCRIPTION@"
             VALUE "ProductVersion",   "@PROJECT_VERSION@"

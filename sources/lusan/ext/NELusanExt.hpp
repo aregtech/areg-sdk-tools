@@ -22,6 +22,12 @@
 #include <QString>
 
 #include <cstdint>
+#include <functional>
+
+namespace areg
+{
+    struct LogEntry;
+}
 
 class LogViewerBase;
 class OptionPageBase;
@@ -72,6 +78,9 @@ namespace NELusanExt
         uint32_t        rowId   { 0u };         //!< The database id of the row, or 0 if the menu is not on a row.
         uint32_t        childId { 0u };         //!< The id an extension gave the child row the menu is on, or 0 on a log row.
     };
+
+    //!< Returns true if the log passes. Called for each log row, so it must be fast.
+    using LogTest = std::function<bool(const areg::LogEntry&)>;
 
     /**
      * \brief   A page an extension adds to the settings dialog.

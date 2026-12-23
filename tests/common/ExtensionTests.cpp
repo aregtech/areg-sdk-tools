@@ -26,6 +26,8 @@
  *                    extension supplies, and a page of the extension can refuse OK.
  *                 5. The pages of an extension are the last tabs of the Output Window and
  *                    live as long as the main window, which tells when a window becomes active.
+ *                 6. The filter panel and the row test of an extension replace those of the
+ *                    Duration column.
  *
  *  Usage: lusan_extension_tests
  *
@@ -41,10 +43,14 @@
 #include "lusan/view/common/OutputDock.hpp"
 #include "lusan/view/common/ProjectSettings.hpp"
 #include "lusan/view/log/LiveLogViewer.hpp"
+#include "lusan/view/log/LogFilterWidgets.hpp"
+#include "lusan/view/log/LogTableHeader.hpp"
 #include "lusan/view/log/LogViewerBase.hpp"
 #include "lusan/view/log/OfflineLogViewer.hpp"
 
+#include "lusan/model/log/LiveLogsModel.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
+#include "lusan/model/log/LogViewerFilter.hpp"
 
 #include "areg/base/DateTime.hpp"
 #include "areg/logging/LoggingDefs.hpp"
@@ -80,6 +86,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 namespace
 {
@@ -164,6 +171,51 @@ namespace
 
         int applied{ 0 };
         int warned{ 0 };
+    };
+
+    //!< A Duration filter that refuses every text but a number.
+    class TestDurationPanel : public LogTextFilterBase
+    {
+    public:
+        explicit TestDurationPanel(QWidget* parent)
+            : LogTextFilterBase(false, parent)
+        {
+        }
+
+    protected:
+        bool acceptsText(const QString& text) override
+        {
+            bool isNumber{ false };
+            text.toUInt(&isNumber);
+            return isNumber;
+        }
+    };
+
+    //!< A log model with three logs that last 10, 20 and 30 microseconds.
+    class ThreeLogsModel : public LiveLogsModel
+    {
+    public:
+        ThreeLogsModel()
+        {
+            std::vector<areg::SharedBuffer> logs;
+            for (uint32_t duration : { 10u, 20u, 30u })
+            {
+                areg::LogEntry entry{ };
+                entry.logMsgType     = areg::LogMessageType::MessageText;
+                entry.logMessagePrio = areg::LogPriority::PrioInfo;
+                entry.logDataType    = areg::LogDataType::Remote;
+                entry.logDuration    = duration;
+                areg::SharedBuffer buffer;
+                buffer.reserve(static_cast<uint32_t>(sizeof(areg::LogEntry)), false);
+                buffer.set_size_used(static_cast<uint32_t>(sizeof(areg::LogEntry)));
+                buffer.move_to_begin();
+                std::memcpy(buffer.buffer(), &entry, areg::log_entry_size(entry));
+                logs.push_back(buffer);
+            }
+
+            std::vector<uint32_t> ids(logs.size(), 0u);
+            appendLogBatch(std::move(logs), std::move(ids), mLoadGeneration);
+        }
     };
 
     //!< An extension that records every call and, when asked, adds one entry at each anchor.
@@ -284,6 +336,20 @@ namespace
             {
                 menu.addAction(RowEntry);
             }
+        }
+
+        LogFilterBase* createDurationFilter(QWidget& parent) override
+        {
+            return addEntries ? new TestDurationPanel(&parent) : nullptr;
+        }
+
+        NELusanExt::LogTest durationFilterTest(const QString& text) const override
+        {
+            if (addEntries == false)
+                return NELusanExt::LogTest();
+
+            const uint32_t wanted{ text.toUInt() };
+            return [wanted](const areg::LogEntry& log) { return log.logDuration == wanted; };
         }
 
         bool        addEntries{ false };
@@ -482,10 +548,14 @@ namespace
         check(MdiMainWindow::aboutText().startsWith(QStringLiteral("<b>Lusan</b>")), "without an edition the About box is headed by the application name");
         {
             const QString about{ MdiMainWindow::aboutText() };
-            check(NEAppEdition::copyright().contains(QStringLiteral("Aregtech")), "the copyright notice names the holder");
+            check(NEAppEdition::copyright().contains(QStringLiteral("Artak Avetyan")), "the copyright notice names the holder");
             check(about.contains(NEAppEdition::copyright().toHtmlEscaped()), "the About box shows the copyright notice");
             check(about.contains(NEAppEdition::license().toHtmlEscaped()) && (NEAppEdition::license().isEmpty() == false), "the About box names the license");
             check(about.contains(QStringLiteral("<a href=\"%1\">").arg(NEAppEdition::homepage())) && (NEAppEdition::homepage().isEmpty() == false), "the About box links the website");
+            check(about.contains(QStringLiteral("Qt %1").arg(QString::fromLatin1(qVersion()))) && about.contains(QStringLiteral("The Qt Company Ltd.")), "the About box names Qt with its version and copyright");
+            check(about.contains(QStringLiteral("Qt Advanced Docking System")) && about.contains(QStringLiteral("Uwe Kindler")), "the About box names the docking library with its copyright");
+            check(about.count(QStringLiteral("LGPL version")) == 2, "the About box names the license of both libraries");
+            check(about.contains(QStringLiteral("/licenses\"")), "the About box links the folder of the license texts");
         }
         check(LusanExtensions::optionPages(dialog).isEmpty(), "an empty registry adds no settings page");
 
@@ -755,6 +825,55 @@ namespace
         LusanExtensions::unregisterExtension(ext);
         check(journal == QStringList{ QStringLiteral("init:test"), QStringLiteral("down:test") }, "the extension was initialized and shut down once");
     }
+
+    void testDurationFilter(LusanApplication& app)
+    {
+        std::printf("the Duration column takes the filter of an extension\n");
+        ThreeLogsModel model;
+        const LoggingModelBase::eColumn column{ LoggingModelBase::eColumn::LogColumnTimeDuration };
+
+        // Without an extension the text is the shortest duration.
+        {
+            LogViewerFilter filter(&model);
+            filter.setTextFilter(column, QStringLiteral("20"), false, false, false);
+            check(filter.rowCount() == 2, "without an extension the text is the shortest duration");
+            QTableView table;
+            LogTableHeader header(&table, &model);
+            check(header.findChild<LogDurationEditFilter*>() != nullptr, "without an extension the column has the panel of the application");
+        }
+
+        QStringList journal;
+        TestExtension ext(QStringLiteral("duration"), 0, true, journal);
+        ext.addEntries = true;
+        LusanExtensions::registerExtension(ext);
+        LusanExtensions::initialize(app);
+        {
+            LogViewerFilter filter(&model);
+            filter.setTextFilter(column, QStringLiteral("20"), false, false, false);
+            check(filter.rowCount() == 1, "the test of the extension chooses the rows");
+            QTableView table;
+            LogTableHeader header(&table, &model);
+            TestDurationPanel* panel{ nullptr };
+            for (LogTextFilterBase* found : header.findChildren<LogTextFilterBase*>())
+            {
+                panel = (panel != nullptr ? panel : dynamic_cast<TestDurationPanel*>(found));
+            }
+
+            check(panel != nullptr, "the panel of the extension stands in the column");
+            check(header.findChild<LogDurationEditFilter*>() == nullptr, "the panel of the application is not created beside it");
+            if (panel != nullptr)
+            {
+                panel->setDataString(QStringLiteral("20"));
+                panel->setDataString(QStringLiteral("20x"));
+                check((panel->getSelectedData().size() == 1) && (panel->getSelectedData().first().text == QStringLiteral("20")), "a refused text leaves the last filter on");
+                panel->setDataString(QString());
+                check(panel->getSelectedData().isEmpty(), "an empty text drops the filter");
+            }
+        }
+
+        LusanExtensions::shutdown();
+        LusanExtensions::unregisterExtension(ext);
+    }
 }
 
 int main(int argc, char* argv[])
@@ -768,6 +887,7 @@ int main(int argc, char* argv[])
     testHelpMenu();
     testRegistry(app);
     testMainWindow(app);
+    testDurationFilter(app);
 
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return (gFailures == 0 ? 0 : 1);

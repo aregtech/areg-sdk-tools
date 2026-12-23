@@ -74,7 +74,7 @@ bool LogObserver::createLogObserver(FuncLogObserverStarted callbackStarted)
         // The observer model runs on the service manager, which is started with the first connection.
         if (areg::Application::is_servicing_ready() == false)
         {
-            areg::Application::setup(false, true, false, true, false, NELusanCommon::INIT_FILE.toStdString().c_str());
+            areg::Application::setup(false, true, false, true, false, NELusanCommon::toFrameworkPath(NELusanCommon::getInitFile()).c_str());
         }
 
         result = areg::ComponentLoader::load_component_model(LogObserver::LogobserverModel);
@@ -320,7 +320,7 @@ LogObserver::LogObserver(const areg::ComponentEntry & entry, areg::ComponentThre
     , LogObserverEventConsumer()
 
     , mLogClient    (LogCollectorClient::getInstance())
-    , mConfigFile   (NELusanCommon::INIT_FILE.toStdString())
+    , mConfigFile   (NELusanCommon::toFrameworkPath(NELusanCommon::getInitFile()))
     , mIsRunning    (false)
 {
 }

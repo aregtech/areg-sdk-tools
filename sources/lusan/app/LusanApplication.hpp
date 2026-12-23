@@ -55,6 +55,27 @@ public:
      * \brief   Destructor.
      **/
     virtual ~LusanApplication();
+
+    /**
+     * \brief   Returns the full paths of the existing files in the command line of the application.
+     * \param   arguments   The command line, the name of the program first.
+     **/
+    static QStringList filesToOpen(const QStringList& arguments);
+
+    /**
+     * \brief   Returns the files the application was asked to open and has not opened yet.
+     **/
+    inline const QStringList& getPendingFiles() const;
+
+protected:
+    /**
+     * \brief   Opens the files the system asks for, such as a double click on a document on macOS.
+     **/
+    bool event(QEvent* event) override;
+
+private:
+    //!< Opens the files the application was asked to open. Without a main window they wait for it.
+    void openPendingFiles();
     
 //////////////////////////////////////////////////////////////////////////
 // Static methods
@@ -221,10 +242,16 @@ private:
 private:
     static LusanApplication *   theApp;         //!< The singleton instance of the application.
     MdiMainWindow*              mMainWindow;    //!< Main window;
+    QStringList                 mPendingFiles;  //!< The files to open in the main window.
     OptionsManager              mOptions;       //!< The options manager.
     bool                        mIsRestarting;  //!< Flag to indicate if the application is restarting.
     bool                        mDefaultEnabled;//!< Flag to indicate if the default workspace is enabled.
     QString                     mSwitchRoot;    //!< The root of the workspace to activate on restart. Empty if none is requested.
 };
+
+inline const QStringList& LusanApplication::getPendingFiles() const
+{
+    return mPendingFiles;
+}
 
 #endif // LUSAN_APP_LUSANAPPLICATION_HPP

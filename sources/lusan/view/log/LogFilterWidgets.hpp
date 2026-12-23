@@ -321,9 +321,16 @@ public:
 protected:
 
     /**
+     * \brief   Called with each new text of the box. When it returns false, the column keeps
+     *          filtering by the last accepted text. An empty text always drops the filter.
+     * \param   text    The text of the box.
+     **/
+    virtual bool acceptsText(const QString& text);
+
+    /**
      * \brief   Returns the line edit widget used to display filter items.
      **/
-    inline QLineEdit* editWidget() const;
+    QLineEdit* editWidget() const;
 
 private:
 

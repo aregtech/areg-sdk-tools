@@ -233,7 +233,7 @@ endfunction(lusan_add_core)
 
 # ###########################################################################
 # function ...: lusan_add_application
-# usage ......: lusan_add_application(<target> [SOURCES ...] [HEADERS ...] [RESOURCES ...]
+# usage ......: lusan_add_application(<target> [PUBLISHER <name>] [SOURCES ...] [HEADERS ...] [RESOURCES ...]
 #                                              [TRANSLATIONS ...] [INCLUDES ...] [DEFINES ...]
 #                                              [LIBRARIES ...] [LICENSE_DIRS ...])
 # ###########################################################################
@@ -242,6 +242,7 @@ endfunction(lusan_add_core)
 #           links it, deploys the Qt and docking runtime beside it, copies the configuration,
 #           schemas and license notices, and adds the Linux desktop integration.
 # \param    target          The name of the executable target to create.
+# \param    PUBLISHER       The company name in the Windows file properties, the owner by default.
 # \param    SOURCES         Extra `.cpp` files compiled into the target.
 # \param    HEADERS         Extra headers listed with the target.
 # \param    RESOURCES       Extra `.qrc` files.
@@ -256,9 +257,12 @@ endfunction(lusan_add_core)
 #
 function(lusan_add_application target)
 
-    cmake_parse_arguments(LA "" ""
+    cmake_parse_arguments(LA "" "PUBLISHER"
                           "SOURCES;HEADERS;RESOURCES;TRANSLATIONS;INCLUDES;DEFINES;LIBRARIES;LICENSE_DIRS"
                           ${ARGN})
+    if (NOT LA_PUBLISHER)
+        set(LA_PUBLISHER "Artak Avetyan (Aregtech)")
+    endif()
 
     set(_translations   ${LUSAN_TRANS}  ${LA_TRANSLATIONS})
 
@@ -274,6 +278,7 @@ function(lusan_add_application target)
     if (WIN32)
         set(LUSAN_RC_ICON "${LUSAN_BASE}/lusan/res/logo/lusan.ico")
         set(LUSAN_RC_NAME "${target}")
+        set(LUSAN_RC_PUBLISHER "${LA_PUBLISHER}")
         set(LUSAN_RC_DESCRIPTION "Lusan ${LUSAN_EDITION}")
         set(_app_icon "${CMAKE_CURRENT_BINARY_DIR}/${target}.rc")
         configure_file("${LUSAN_BASE}/lusan/res/logo/lusan.rc.in" "${_app_icon}" @ONLY)
@@ -320,23 +325,41 @@ function(lusan_add_application target)
         aregDeployRuntime(${target})
     endif()
 
-    # copying log and router init files to 'bin/config'
+    # The folder of the delivered files: beside the executable, or the resources of the bundle.
+    if (APPLE)
+        set(_delivery_dir "$<TARGET_BUNDLE_CONTENT_DIR:${target}>/Resources")
+    else()
+        set(_delivery_dir "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+    endif()
+
+    # The logging configuration of the application.
     add_custom_command( TARGET ${target} POST_BUILD
-                        COMMAND ${CMAKE_COMMAND} -E copy ${LUSAN_BASE}/lusan/res/lusan.init ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/config/lusan.init
+                        COMMAND ${CMAKE_COMMAND} -E make_directory "${_delivery_dir}/config"
+                        COMMAND ${CMAKE_COMMAND} -E copy "${LUSAN_BASE}/lusan/res/lusan.init" "${_delivery_dir}/config/lusan.init"
                         VERBATIM)
 
     # Qt and ADS are LGPL and distributed as shared libraries, ship their license texts.
     foreach(_license_dir "${LUSAN_ROOT}/licenses" ${LA_LICENSE_DIRS})
         add_custom_command(TARGET ${target} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_directory "${_license_dir}" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/licenses"
+            COMMAND ${CMAKE_COMMAND} -E copy_directory "${_license_dir}" "${_delivery_dir}/licenses"
             COMMENT "Copying third-party license notices"
             VERBATIM)
     endforeach()
 
+    # The source code of the docking library goes with its binary, as its license asks for.
+    FetchContent_GetProperties(ads SOURCE_DIR _ads_dir)
+    set(_ads_source "${CMAKE_BINARY_DIR}/Qt-Advanced-Docking-System-source.tar.gz")
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E tar czf "${_ads_source}" src cmake CMakeLists.txt LICENSE gnu-lgpl-v2.1.md README.md
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_ads_source}" "${_delivery_dir}/licenses/Qt-Advanced-Docking-System-source.tar.gz"
+        WORKING_DIRECTORY "${_ads_dir}"
+        COMMENT "Packing the source code of the docking library"
+        VERBATIM)
+
     # The Apache license and its notice travel with any redistribution of these sources.
     add_custom_command(TARGET ${target} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${LUSAN_ROOT}/LICENSE" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/licenses/LICENSE"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${LUSAN_ROOT}/NOTICE"  "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/licenses/NOTICE"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${LUSAN_ROOT}/LICENSE" "${_delivery_dir}/licenses/LICENSE"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${LUSAN_ROOT}/NOTICE"  "${_delivery_dir}/licenses/NOTICE"
         VERBATIM)
 
     # The document schemas travel with the Areg SDK. An SDK built before they existed does not carry
@@ -344,7 +367,7 @@ function(lusan_add_application target)
     if (EXISTS "${LUSAN_AREG_SCHEMA_DIR}")
         message(STATUS ">>> Document schemas found at '${LUSAN_AREG_SCHEMA_DIR}', copying beside the executable")
         add_custom_command(TARGET ${target} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_directory "${LUSAN_AREG_SCHEMA_DIR}" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/schema"
+            COMMAND ${CMAKE_COMMAND} -E copy_directory "${LUSAN_AREG_SCHEMA_DIR}" "${_delivery_dir}/schema"
             COMMENT "Copying document schemas"
             VERBATIM)
     else()
@@ -368,19 +391,11 @@ function(lusan_add_application target)
             VERBATIM)
     endif()
 
-    # Qt for iOS sets MACOSX_BUNDLE_GUI_IDENTIFIER automatically since Qt 6.1.
-    # If you are developing for iOS or macOS you should consider setting an
-    # explicit, fixed bundle identifier manually though.
-    set(_bundle_id_option)
-    if(${QT_VERSION} VERSION_LESS 6.1.0)
-        set(_bundle_id_option MACOSX_BUNDLE_GUI_IDENTIFIER com.aregtech.${target})
-    endif()
-
     set_target_properties(${target} PROPERTIES
-        ${_bundle_id_option}
+        MACOSX_BUNDLE_GUI_IDENTIFIER tech.areg.${target}
         MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
         MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}
-        MACOSX_BUNDLE_COPYRIGHT "Copyright (C) ${LUSAN_COPYRIGHT_YEARS} Aregtech"
+        MACOSX_BUNDLE_COPYRIGHT "Copyright (C) ${LUSAN_COPYRIGHT_YEARS} Artak Avetyan (Aregtech)"
         MACOSX_BUNDLE_ICON_FILE lusan.icns
         MACOSX_BUNDLE TRUE
         WIN32_EXECUTABLE TRUE
@@ -428,7 +443,7 @@ function(lusan_add_application target)
         install(FILES "$<TARGET_SONAME_FILE:${LUSAN_ADS_TARGET}>" DESTINATION ${CMAKE_INSTALL_BINDIR})
         install(FILES "${LUSAN_BASE}/lusan/res/lusan.init" DESTINATION ${CMAKE_INSTALL_BINDIR}/config)
         install(DIRECTORY "${LUSAN_ROOT}/licenses" DESTINATION ${CMAKE_INSTALL_BINDIR})
-        install(FILES "${LUSAN_ROOT}/LICENSE" "${LUSAN_ROOT}/NOTICE" DESTINATION ${CMAKE_INSTALL_BINDIR}/licenses)
+        install(FILES "${LUSAN_ROOT}/LICENSE" "${LUSAN_ROOT}/NOTICE" "${_ads_source}" DESTINATION ${CMAKE_INSTALL_BINDIR}/licenses)
         foreach(_license_dir ${LA_LICENSE_DIRS})
             install(DIRECTORY "${_license_dir}" DESTINATION ${CMAKE_INSTALL_BINDIR})
         endforeach()

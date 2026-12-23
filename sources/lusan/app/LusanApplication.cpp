@@ -29,6 +29,9 @@
 #include "lusan/app/NEAppThemes.hpp"
 #include "lusan/ext/LusanExtensions.hpp"
 
+#include <QFileInfo>
+#include <QFileOpenEvent>
+#include <QTimer>
 #include <QDir>
 
 const QStringList   LusanApplication::ExternalExts
@@ -66,6 +69,7 @@ LusanApplication *  LusanApplication::theApp{nullptr};
 LusanApplication::LusanApplication(int& argc, char** argv)
     : QApplication      (argc, argv)
     , mMainWindow       (nullptr)
+    , mPendingFiles     (LusanApplication::filesToOpen(QCoreApplication::arguments()))
     , mOptions          ( )
     , mIsRestarting     (false)
     , mDefaultEnabled   (true)
@@ -78,6 +82,50 @@ LusanApplication::LusanApplication(int& argc, char** argv)
 LusanApplication::~LusanApplication()
 {
     LusanApplication::theApp = nullptr;
+}
+
+QStringList LusanApplication::filesToOpen(const QStringList& arguments)
+{
+    QStringList result;
+    for (const QString& argument : arguments.mid(1))
+    {
+        const QFileInfo file(argument);
+        if (file.isFile())
+        {
+            result.append(file.absoluteFilePath());
+        }
+    }
+
+    return result;
+}
+
+bool LusanApplication::event(QEvent* event)
+{
+    if (event->type() == QEvent::FileOpen)
+    {
+        const QString file{ static_cast<QFileOpenEvent*>(event)->file() };
+        if (file.isEmpty() == false)
+        {
+            mPendingFiles.append(file);
+            openPendingFiles();
+            return true;
+        }
+    }
+
+    return QApplication::event(event);
+}
+
+void LusanApplication::openPendingFiles()
+{
+    if (mMainWindow == nullptr)
+        return;
+
+    const QStringList files{ mPendingFiles };
+    mPendingFiles.clear();
+    for (const QString& file : files)
+    {
+        mMainWindow->openFile(file);
+    }
 }
 
 OptionsManager& LusanApplication::getOptions()
@@ -435,6 +483,7 @@ int LusanApplication::startupMainWindow(const WorkspaceEntry& curWorkspace)
     w.showMaximized();
     w.show();
     emit signalApplicationRunning();
+    QTimer::singleShot(0, this, &LusanApplication::openPendingFiles);
     int result = exec();
     mMainWindow = nullptr;
     return result;
