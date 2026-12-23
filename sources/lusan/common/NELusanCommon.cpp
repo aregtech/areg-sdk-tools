@@ -19,6 +19,10 @@
 
 #include "lusan/common/NELusanCommon.hpp"
 
+#include <QTemporaryFile>
+#include <QSaveFile>
+#include <QFile>
+#include <QCoreApplication>
 #include <QAbstractItemView>
 #include <QApplication>
 #include <QColor>
@@ -58,7 +62,7 @@ const QStringList NELusanCommon::FILTERS
 const QString    NELusanCommon::APPLICATION    { "lusan" };
 const QString    NELusanCommon::ORGANIZATION   { "Aregtech" };
 const QString    NELusanCommon::OPTIONS        { "lusan.opt" };
-const QString    NELusanCommon::INIT_FILE      { "./config/lusan.init" };
+const QString    NELusanCommon::INIT_FILE      { "config/lusan.init" };
 
 
 namespace
@@ -252,6 +256,46 @@ bool NELusanCommon::iconsForDarkTheme()
 QString NELusanCommon::getOptionsFile()
 {
     return getUserProfileFile(OPTIONS);
+}
+
+QString NELusanCommon::getDeliveredPath(const QString& name)
+{
+    const QDir folder(QCoreApplication::applicationDirPath());
+    const QString bundled{ folder.filePath(QStringLiteral("../Resources/") + name) };
+    return QDir::cleanPath(QFileInfo::exists(bundled) ? bundled : folder.filePath(name));
+}
+
+QString NELusanCommon::getInitFile()
+{
+    return getWritableInitFile(getDeliveredPath(INIT_FILE), getUserProfileFile(QFileInfo(INIT_FILE).fileName()));
+}
+
+QString NELusanCommon::getWritableInitFile(const QString& delivered, const QString& userCopy)
+{
+    // The permissions of a folder do not tell on every system whether a file can be created in it.
+    QTemporaryFile probe(QFileInfo(delivered).absolutePath() + QStringLiteral("/lusan-XXXXXX.tmp"));
+    if (probe.open())
+        return delivered;
+
+    QFile source(delivered);
+    if (source.open(QIODevice::ReadOnly) == false)
+        return delivered;
+
+    const QByteArray content{ source.readAll() };
+    QFile copy(userCopy);
+    const bool isSame{ copy.open(QIODevice::ReadOnly) && (copy.readAll() == content) };
+    copy.close();
+    if (isSame)
+        return userCopy;
+
+    QSaveFile target(userCopy);
+    const bool isCopied{ QDir().mkpath(QFileInfo(userCopy).absolutePath()) && target.open(QIODevice::WriteOnly) && (target.write(content) == content.size()) && target.commit() };
+    return (isCopied ? userCopy : delivered);
+}
+
+std::string NELusanCommon::toFrameworkPath(const QString& path)
+{
+    return QFile::encodeName(path).toStdString();
 }
 
 QString NELusanCommon::getUserProfileFile(const QString& fileName)

@@ -127,7 +127,7 @@ void OptionPageLogging::loadSettings()
     LogCollectorClient& client = LogCollectorClient::getInstance();
     if (client.is_initialized() == false)
     {
-        mObserverOwned = client.initialize(NELusanCommon::INIT_FILE.toStdString());
+        mObserverOwned = client.initialize(NELusanCommon::toFrameworkPath(NELusanCommon::getInitFile()));
     }
 
     WorkspaceEntry currentWorkspace{ LusanApplication::getActiveWorkspace() };

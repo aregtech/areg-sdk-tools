@@ -1,48 +1,77 @@
 # Third-Party Notices
 
+Lusan is delivered with the components below. Each one stays under its own license, and nothing
+in the license of Lusan limits the rights these licenses give you.
+
+| Component | License | Text in this folder |
+|---|---|---|
+| Qt 6 | LGPL-3.0 | `Qt-LGPLv3.txt`, `GPL-3.0.txt` |
+| Code of others inside Qt | different ones | `Qt-THIRD-PARTY-NOTICES.txt` |
+| Qt Advanced Docking System | LGPL-2.1 | `Qt-Advanced-Docking-System-LGPL-2.1.txt` |
+| ICU, in Linux packages only | Unicode license and others | `ICU-LICENSE.txt` |
+| Areg SDK | Apache-2.0 | `LICENSE` |
+| SQLite | public domain | none needed |
+| Microsoft Visual C++ runtime and Direct3D compiler, in Windows packages only | Microsoft Software License Terms | none, see below |
+
 ## Areg SDK
 
-Lusan is part of the Areg SDK project. Lusan itself and the Areg SDK
-components it links against -- the `areg` and `areglogger` libraries, the
-`aregextend` static library, `aregsqlite3`, and the `mtrouter`/`logcollector`
-services -- are all released under the same Apache License 2.0 (see the
-top-level `LICENSE` file). This is not a third-party dependency in the sense
-of the rest of this document: there is no license conflict to manage here,
-because everything in this group is the same license.
+- Project: https://github.com/aregtech/areg-sdk
+- The `areg`, `aregextend`, `areglogger` and `aregsqlite3` libraries, and the `mtrouter` and
+  `logcollector` programs where they are delivered.
+- License: Apache License 2.0, the same text as the `LICENSE` file of Lusan.
 
-The sections below cover the components Lusan uses that come from outside
-the Areg SDK project and carry their own, different licenses.
+## Qt 6
 
-## Qt 6 (Qt Core, Qt Gui, Qt Widgets)
-
-- License: GNU Lesser General Public License v3 (LGPLv3), or a commercial Qt
-  license.
-- Full text: `Qt-LGPLv3.txt` in this directory, or https://www.gnu.org/licenses/lgpl-3.0.txt
-- How Lusan uses it: dynamically linked (shared libraries), deployed next to
-  the `lusan` executable. Dynamic linking is what keeps this compatible with
-  the LGPLv3 terms without needing a commercial Qt license -- see
-  https://www.qt.io/licensing for the upstream terms.
+- Project: https://www.qt.io
 - Copyright (C) The Qt Company Ltd. and other contributors.
+- License: GNU Lesser General Public License version 3 (`Qt-LGPLv3.txt`). It adds permissions to the
+  GNU General Public License version 3 (`GPL-3.0.txt`).
+- Parts: Qt Core, Qt Gui, Qt Widgets, Qt Network, Qt SVG, and on Linux Qt D-Bus, Qt OpenGL and the
+  Qt Wayland client, with their plugins.
+- Use: unmodified shared libraries. Lusan is linked with them dynamically.
+- **Source code:** https://download.qt.io/archive/qt/, folder of the version, `single` or
+  `submodules`. **Help -> About Lusan** shows the version and links to its source code.
 
-## Qt Advanced Docking System (ADS)
+Qt and the Qt logo are trademarks of The Qt Company Ltd. Lusan is not a product of The Qt Company.
+
+## Qt Advanced Docking System 5.0.0
 
 - Project: https://github.com/githubuser0xFFFF/Qt-Advanced-Docking-System
-- License: GNU Lesser General Public License v2.1 (LGPL-2.1)
-- Full text: `Qt-Advanced-Docking-System-LGPL-2.1.txt` in this directory
-- How Lusan uses it: dynamically linked (shared library), deployed next to
-  the `lusan` executable for the same reason as Qt above -- LGPL-2.1 section
-  6 requires either a shared-library link, relinkable object files, or a
-  written offer for a statically-linked closed-source distribution; dynamic
-  linking is the mechanism Lusan relies on.
-- Copyright (C) the Qt Advanced Docking System contributors.
+- Copyright (C) 2017 Uwe Kindler
+- License: GNU Lesser General Public License version 2.1 or later
+  (`Qt-Advanced-Docking-System-LGPL-2.1.txt`).
+- Use: an unmodified shared library. Lusan is linked with it dynamically.
+- **Source code:** `Qt-Advanced-Docking-System-source.tar.gz` in this folder.
 
-## SQLite3
+## Your rights to Qt and the docking library
+
+You may change these libraries and use your own version with Lusan, and you may reverse engineer
+Lusan to debug such a change:
+
+1. Build the library from its source code, with the same major version and for the same compiler.
+2. Replace the file of the library in the folder of Lusan: beside the program on Windows, in `lib`
+   on Linux, in `Contents/Frameworks` of the application on macOS.
+3. On macOS sign the application again: `codesign --force --deep --sign - <application>`.
+
+Lusan does not check these files and starts with your version.
+
+## ICU
+
+- Project: https://icu.unicode.org
+- Copyright (C) 1991-2023 Unicode, Inc. and others.
+- Delivered in Linux packages only, because the Linux version of Qt uses it.
+
+## SQLite
 
 - Project: https://www.sqlite.org
-- License: Public domain.
+- The authors have placed the code in the public domain.
 
-## Distribution requirement
+## Microsoft libraries
 
-Any packaged or binary distribution of Lusan must include this directory, or
-otherwise make the license texts above and this notice available to
-recipients, alongside the deployed Qt and ADS shared libraries.
+Windows packages can contain the Visual C++ runtime (`msvcp140*.dll`, `vcruntime140*.dll`,
+`concrt140.dll`, `vccorlib140.dll`) and `d3dcompiler_47.dll`. Copyright (C) Microsoft Corporation. They
+are delivered unmodified, under the Microsoft Software License Terms.
+
+## If you pass Lusan on
+
+Keep this folder with every copy, complete and unchanged.

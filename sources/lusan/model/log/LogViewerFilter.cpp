@@ -19,6 +19,7 @@
 #include "lusan/model/log/LogViewerFilter.hpp"
 
 #include "areg/logging/LoggingDefs.hpp"
+#include "lusan/ext/LusanExtensions.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
 #include "lusan/model/log/IELogRowCondition.hpp"
 #include <QModelIndex>
@@ -99,9 +100,10 @@ void LogViewerFilter::setTextFilter(LoggingModelBase::eColumn column, const NELu
         switch (column)
         {
         case LoggingModelBase::eColumn::LogColumnTimeDuration:
-        {   
-            uint32_t duration = filter.text.toUInt();
-            mTextFilters[columnKey] = NELusanCommon::FilterList{ NELusanCommon::FilterData{filter.text, std::make_any<uint32_t>(duration), true} };
+        {
+            const NELusanExt::LogTest test{ LusanExtensions::durationFilterTest(filter.text) };
+            const NELusanCommon::AnyData data{ test ? NELusanCommon::AnyData(test) : NELusanCommon::AnyData(static_cast<uint32_t>(filter.text.toUInt())) };
+            mTextFilters[columnKey] = NELusanCommon::FilterList{ NELusanCommon::FilterData{filter.text, data, true} };
         }
         break;
         
@@ -472,7 +474,11 @@ inline bool LogViewerFilter::matchDuration(const areg::LogEntry* msg, const NELu
         return false;
 
     const uint32_t* duration = std::any_cast<uint32_t>(&filters[0].data);
-    return (duration != nullptr) && (msg->logDuration >= *duration);
+    if (duration != nullptr)
+        return (msg->logDuration >= *duration);
+
+    const NELusanExt::LogTest* test = std::any_cast<NELusanExt::LogTest>(&filters[0].data);
+    return (test != nullptr) && (*test)(*msg);
 }
 
 inline bool LogViewerFilter::matchMessage(const areg::LogEntry* msg, const NELusanCommon::FilterList& filters) const

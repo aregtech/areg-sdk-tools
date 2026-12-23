@@ -66,7 +66,7 @@ namespace NELusanCommon
     extern const QString    OPTIONS;
 
     /**
-     * \brief   The application profile initialization file name.
+     * \brief   The application profile initialization file, in the folder of the delivered files.
      **/
     extern const QString    INIT_FILE;
 
@@ -117,6 +117,33 @@ namespace NELusanCommon
      * \return  The user profile file path.
      **/
     QString getUserProfileFile(const QString& fileName);
+
+    /**
+     * \brief   Returns the full path of a file or folder delivered with the application: beside the
+     *          executable, or in the resources of the application bundle on macOS.
+     * \param   name    The name relative to the folder of the delivered files.
+     **/
+    QString getDeliveredPath(const QString& name);
+
+    /**
+     * \brief   Returns the initialization file to start the logging with. The settings the user saves
+     *          are written beside it, so it is a copy in the profile of the user when the folder of
+     *          the delivered file cannot be written.
+     **/
+    QString getInitFile();
+
+    /**
+     * \brief   Returns the initialization file to use for a delivered one.
+     * \param   delivered   The full path of the delivered file.
+     * \param   userCopy    The full path of the copy, updated when the delivered file has changed.
+     * \return  The delivered file if its folder can be written or no copy can be made, else the copy.
+     **/
+    QString getWritableInitFile(const QString& delivered, const QString& userCopy);
+
+    /**
+     * \brief   Converts a path to the encoding the framework opens files with.
+     **/
+    std::string toFrameworkPath(const QString& path);
 
     /**
      * \brief   Generates a unique ID.

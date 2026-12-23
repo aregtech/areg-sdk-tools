@@ -87,7 +87,7 @@ QString NEAppEdition::copyright(void)
 {
     QString years{ QString::fromLatin1(LUSAN_COPYRIGHT_YEARS) };
     years.replace(QLatin1Char('-'), QChar(0x2013));
-    return QString(QChar(0x00A9)) + QLatin1Char(' ') + years + QStringLiteral(" Aregtech");
+    return QString(QChar(0x00A9)) + QLatin1Char(' ') + years + QStringLiteral(" Artak Avetyan (Aregtech)");
 }
 
 QString NEAppEdition::homepage(void)

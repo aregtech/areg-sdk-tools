@@ -27,6 +27,7 @@
 #include <QStringList>
 
 class IELogColumn;
+class LogFilterBase;
 class LogViewerBase;
 class LusanApplication;
 class MdiMainWindow;
@@ -36,6 +37,7 @@ class QMenu;
 class QSettings;
 class QStatusBar;
 class QToolBar;
+class QWidget;
 
 /**
  * \class   IELusanExtension
@@ -163,6 +165,26 @@ public:
     virtual QList<IELogColumn*> logColumns()
     {
         return QList<IELogColumn*>();
+    }
+
+    /**
+     * \brief   Returns the filter panel of the Duration column, or nullptr to keep the panel of
+     *          the application. Called once for each log table.
+     * \param   parent  The widget the panel must be created with as the parent.
+     **/
+    virtual LogFilterBase* createDurationFilter(QWidget& /*parent*/)
+    {
+        return nullptr;
+    }
+
+    /**
+     * \brief   Returns the test of the logs for the text of the Duration filter, or an empty
+     *          function to let the application read the text as the shortest duration.
+     * \param   text    The text of the filter, never empty.
+     **/
+    virtual NELusanExt::LogTest durationFilterTest(const QString& /*text*/) const
+    {
+        return NELusanExt::LogTest();
     }
 
     /**

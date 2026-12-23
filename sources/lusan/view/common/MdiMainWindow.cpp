@@ -16,6 +16,7 @@
  *  \brief       Lusan application MdiMainWindow setup.
  *
  ************************************************************************/
+#include "lusan/common/NELusanCommon.hpp"
 #include "lusan/view/common/MdiMainWindow.hpp"
 
 #include "lusan/app/LusanApplication.hpp"
@@ -398,6 +399,12 @@ NaviLiveLogsScopes& MdiMainWindow::getNaviLiveScopes()
 NaviOfflineLogsScopes& MdiMainWindow::getNaviOfflineScopes()
 {
     return mNaviDock.getOfflineScopes();
+}
+
+void MdiMainWindow::showOutputPage(QWidget& page)
+{
+    showDock(mOutputDockWidget);
+    mOutputDock.getTabWidget().setCurrentWidget(&page);
 }
 
 ScopeOutputViewer& MdiMainWindow::getOutputScopeLogs()
@@ -1204,11 +1211,23 @@ QString MdiMainWindow::aboutText()
     text += QStringLiteral("</ul>");
 
     const QString homepage{ NEAppEdition::homepage().toHtmlEscaped() };
+    const QString licenses{ QUrl::fromLocalFile(NELusanCommon::getDeliveredPath(QStringLiteral("licenses"))).toString() };
     text += QStringLiteral("<p>%1<br>%2<br>%3<br>%4</p>")
                 .arg(NEAppEdition::copyright().toHtmlEscaped()
                    , tr("Licensed under the %1.").arg(NEAppEdition::license()).toHtmlEscaped()
-                   , tr("Third-party licenses are in the licenses folder next to the application.").toHtmlEscaped()
+                   , QStringLiteral("<a href=\"%1\">%2</a>").arg(licenses.toHtmlEscaped(), tr("License texts and third-party notices").toHtmlEscaped())
                    , QStringLiteral("<a href=\"%1\">%1</a>").arg(homepage));
+
+    // The copyright of the libraries under the LGPL is shown together with the one of the application.
+    const QString qtVersion{ QString::fromLatin1(qVersion()) };
+    const QString qtSource{ QStringLiteral("https://download.qt.io/archive/qt/%1/%2/").arg(qtVersion.section(QLatin1Char('.'), 0, 1), qtVersion) };
+    const QString copyright{ QChar(0x00A9) };
+    text += QStringLiteral("<p>%1<br>%2 (<a href=\"%3\">%4</a>)<br>%5</p>")
+                .arg(tr("This application uses these libraries under the GNU Lesser General Public License (LGPL):").toHtmlEscaped()
+                   , tr("Qt %1, LGPL version 3, %2 The Qt Company Ltd. and other contributors").arg(qtVersion, copyright).toHtmlEscaped()
+                   , qtSource
+                   , tr("source code").toHtmlEscaped()
+                   , tr("Qt Advanced Docking System, LGPL version 2.1, %1 2017 Uwe Kindler").arg(copyright).toHtmlEscaped());
     return text;
 }
 

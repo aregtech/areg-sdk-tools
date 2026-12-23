@@ -189,6 +189,32 @@ void LusanExtensions::populateLogRowMenu(QMenu& menu, const NELusanExt::sLogRow&
     _forEachActive([&](IELusanExtension& extension) { extension.populateLogRowMenu(menu, row); });
 }
 
+LogFilterBase* LusanExtensions::createDurationFilter(QWidget& parent)
+{
+    LogFilterBase* result{ nullptr };
+    _forEachActive([&](IELusanExtension& extension) {
+        if (result == nullptr)
+        {
+            result = extension.createDurationFilter(parent);
+        }
+    });
+
+    return result;
+}
+
+NELusanExt::LogTest LusanExtensions::durationFilterTest(const QString& text)
+{
+    NELusanExt::LogTest result;
+    _forEachActive([&](IELusanExtension& extension) {
+        if (!result)
+        {
+            result = extension.durationFilterTest(text);
+        }
+    });
+
+    return result;
+}
+
 QList<NELusanExt::sOptionPage> LusanExtensions::optionPages(QDialog& dialog)
 {
     QList<NELusanExt::sOptionPage> result;

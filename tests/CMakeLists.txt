@@ -168,6 +168,9 @@ lusan_add_test(list_sort_tests TARGET lusan_list_sort_tests LABEL ui SOURCE comm
 # The guarantees the main window gives its document and log windows.
 lusan_add_test(mdi_window_tests TARGET lusan_mdi_window_tests LABEL ui SOURCE common/MdiWindowTests.cpp)
 
+# The files delivered with the application, in a folder that can be written or not.
+lusan_add_test(delivered_files_tests TARGET lusan_delivered_files_tests LABEL unit SOURCE common/DeliveredFilesTests.cpp)
+
 # The extension registry and the anchors of the main window.
 lusan_add_test(extension_tests TARGET lusan_extension_tests LABEL ui SOURCE common/ExtensionTests.cpp)
 

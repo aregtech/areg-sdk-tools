@@ -24,6 +24,7 @@
 #include "lusan/model/common/DocRules.hpp"
 #include "lusan/model/common/DocValidationController.hpp"
 #include "lusan/model/common/IEDocumentModel.hpp"
+#include "lusan/view/common/NEDocIssueText.hpp"
 
 #include <QAction>
 #include <QAbstractItemView>
@@ -36,7 +37,6 @@
 #include <QHeaderView>
 #include <QTreeWidget>
 #include <QStringList>
-#include <QStyle>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -71,36 +71,6 @@ namespace
 
     using eSev = DocIssue::eSeverity;
 
-    //!< The band a reported id was written in, which the rule text is keyed by along with the number.
-    DocRules::eBand bandOf(int ruleId)
-    {
-        if (ruleId >= DocRuleChecks::INFORMATION_RULE_BASE)
-            return DocRules::BandInformation;
-        else if (ruleId >= DocRuleChecks::WARNING_RULE_BASE)
-            return DocRules::BandWarning;
-        else
-            return DocRules::BandError;
-    }
-
-    QString severityWord(eSev severity)
-    {
-        switch (severity)
-        {
-        case eSev::Error:   return QObject::tr("Error");
-        case eSev::Warning: return QObject::tr("Warning");
-        default:            return QObject::tr("Info");
-        }
-    }
-
-    QIcon severityIcon(eSev severity)
-    {
-        // A standard icon per severity: the row conveys severity by icon and word, not color alone.
-        QStyle::StandardPixmap pixmap = QStyle::SP_MessageBoxInformation;
-        if (severity == eSev::Error)        pixmap = QStyle::SP_MessageBoxCritical;
-        else if (severity == eSev::Warning) pixmap = QStyle::SP_MessageBoxWarning;
-        return QApplication::style()->standardIcon(pixmap);
-    }
-
     //!< One unified row, whatever engine produced it, ordered by severity then discovery.
     struct Row
     {
@@ -112,53 +82,6 @@ namespace
         eDocElementKind kind;
         int             rule;       //!< The check that produced it, for the field-level landing.
     };
-
-    //!< A short, human-readable label for the owning page of a finding, used when the document
-    //!< itself has nothing finer to say about the element.
-    QString kindLabel(eDocElementKind kind)
-    {
-        switch (kind)
-        {
-        case eDocElementKind::State:      return QObject::tr("State");
-        case eDocElementKind::Transition: return QObject::tr("Transition");
-        case eDocElementKind::Condition:  return QObject::tr("Condition");
-        case eDocElementKind::Operation:  return QObject::tr("Operation");
-        case eDocElementKind::Method:     return QObject::tr("Method");
-        case eDocElementKind::Event:      return QObject::tr("Event");
-        case eDocElementKind::Timer:      return QObject::tr("Timer");
-        case eDocElementKind::Attribute:  return QObject::tr("Attribute");
-        case eDocElementKind::Constant:   return QObject::tr("Constant");
-        case eDocElementKind::DataType:   return QObject::tr("Data type");
-        case eDocElementKind::Include:    return QObject::tr("Include");
-        case eDocElementKind::Import:     return QObject::tr("Import");
-        case eDocElementKind::Overview:   return QObject::tr("Overview");
-        default:                          return QObject::tr("Document");
-        }
-    }
-
-    /**
-     * Names the element a finding blames, so the row says where before it says what. The check
-     * may already carry its own location; failing that the document is asked to name the element,
-     * and failing that the kind is the answer -- those messages quote the name themselves.
-     **/
-    QString whereLabel(const IEDocumentModel& document, uint32_t elementId, eDocElementKind kind, const QString& fallback)
-    {
-        if (fallback.isEmpty() == false)
-        {
-            return fallback;
-        }
-
-        if (elementId != 0)
-        {
-            const QString described = document.describeElement(elementId, kind);
-            if (described.isEmpty() == false)
-            {
-                return described;
-            }
-        }
-
-        return kindLabel(kind);
-    }
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -550,7 +473,7 @@ void DocValidationPanel::rebuild()
         {
             Row row;
             row.severity  = issue.severity;
-            row.where     = whereLabel(document, issue.elementId, issue.kind, issue.location);
+            row.where     = NEDocIssueText::where(document, issue);
             row.text      = issue.message;
             row.detail    = issue.detail;
             row.elementId = issue.elementId;
@@ -596,8 +519,8 @@ void DocValidationPanel::rebuild()
         for (const Row& row : rows)
         {
             QTreeWidgetItem* item = (root != nullptr) ? new QTreeWidgetItem(root) : new QTreeWidgetItem(mList);
-            item->setIcon(ColumnSeverity, severityIcon(row.severity));
-            item->setText(ColumnSeverity, severityWord(row.severity));
+            item->setIcon(ColumnSeverity, NEDocIssueText::severityIcon(row.severity));
+            item->setText(ColumnSeverity, NEDocIssueText::severityWord(row.severity));
             item->setText(ColumnWhere, row.where);
             item->setText(ColumnMessage, row.text);
             item->setText(ColumnDetail, row.detail);
@@ -616,8 +539,7 @@ void DocValidationPanel::rebuild()
 
             // What to change, from the rule the finding was reported under. A rule with nothing
             // to say adds no row rather than an empty one.
-            const QString advice = QString::fromUtf8(
-                DocRules::fixOf(DocRuleChecks::bareRule(row.rule), bandOf(row.rule)));
+            const QString advice = NEDocIssueText::advice(row.rule);
             if (advice.isEmpty() == false)
             {
                 QTreeWidgetItem* help = new QTreeWidgetItem(item);

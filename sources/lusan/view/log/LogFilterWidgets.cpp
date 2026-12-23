@@ -647,6 +647,11 @@ void LogTextFilterBase::showFilter()
     }
 }
 
+bool LogTextFilterBase::acceptsText(const QString& /*text*/)
+{
+    return true;
+}
+
 QLineEdit* LogTextFilterBase::editWidget() const
 {
     return static_cast<QLineEdit *>(mWidget);
@@ -654,6 +659,9 @@ QLineEdit* LogTextFilterBase::editWidget() const
 
 inline void LogTextFilterBase::_doSignalFilterChanged(const QString& text, bool isCaseSensitive, bool isWholeWord, bool isWildCard)
 {
+    if ((acceptsText(text) == false) && (text.isEmpty() == false))
+        return;
+
     if (text.isEmpty())
     {
         mData.clear();

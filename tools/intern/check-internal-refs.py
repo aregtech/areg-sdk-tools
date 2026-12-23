@@ -28,6 +28,8 @@ PATTERNS = [
     r'\.claude/',
 ]
 RX = re.compile('|'.join(PATTERNS))
+# Generated from the notices of Qt, not written here.
+SKIP_FILE = 'licenses/Qt-THIRD-PARTY-NOTICES.txt'
 SKIP_EXT = ('.png', '.ico', '.icns', '.svg', '.jpg', '.gif', '.zip', '.ttf', '.qm')
 # Lines that use the same shapes for something real.
 ALLOW = re.compile(r'Qt::Key_|0x[0-9A-Fa-f]+|/W[0-4]\b|Local8Bit|RFC \d+|"S\d+"|\bS\d+\b"|-->|\{"|\["')
@@ -35,7 +37,7 @@ ALLOW = re.compile(r'Qt::Key_|0x[0-9A-Fa-f]+|/W[0-4]\b|Local8Bit|RFC \d+|"S\d+"|
 files = subprocess.check_output(['git', '-C', ROOT, 'ls-files', '--cached', '--others', '--exclude-standard'], text=True).split('\n')
 found = 0
 for rel in files:
-    if not rel or rel == SELF or rel.lower().endswith(SKIP_EXT):
+    if not rel or rel == SELF or rel == SKIP_FILE or rel.lower().endswith(SKIP_EXT):
         continue
     if rel.startswith('thirdparty/') or '/thirdparty/' in rel:
         continue
