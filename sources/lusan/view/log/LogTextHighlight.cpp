@@ -263,10 +263,9 @@ void LogTextHighlight::_paintMarkedText(QPainter* painter, const QStyleOptionVie
 
     lines.endLayout();
     const int top{ QStyle::alignedRect(Qt::LayoutDirection::LeftToRight, ground.displayAlignment, lines.boundingRect().size().toSize(), box).top() };
-    const bool isSelected{ (ground.state & QStyle::StateFlag::State_Selected) != 0 };
-    painter->save();
-    painter->setClipRect(option.rect, Qt::ClipOperation::IntersectClip);
-    painter->setPen(ground.palette.color(isSelected ? QPalette::ColorRole::HighlightedText : QPalette::ColorRole::Text));
+    const QChar separator(QChar::SpecialCharacter::LineSeparator);
+    QString result;
+    QList<QTextLayout::FormatRange> ranges;
     for (int i = 0; i < lines.lineCount(); ++i)
     {
         const QTextLine line{ lines.lineAt(i) };
@@ -283,7 +282,7 @@ void LogTextHighlight::_paintMarkedText(QPainter* painter, const QStyleOptionVie
             const QChar ellipsis(0x2026);
             if (isLast)
             {
-                part.chop(part.endsWith(QChar(QChar::SpecialCharacter::LineSeparator)) ? 1 : 0);
+                part.chop(part.endsWith(separator) ? 1 : 0);
                 part += ellipsis;
             }
 
@@ -291,7 +290,6 @@ void LogTextHighlight::_paintMarkedText(QPainter* painter, const QStyleOptionVie
             shown = static_cast<int>(part.length()) - (part.endsWith(ellipsis) ? 1 : 0);
         }
 
-        QList<QTextLayout::FormatRange> ranges;
         for (const QTextLayout::FormatRange& mark : marks)
         {
             const int from{ qMax(mark.start - line.textStart(), 0) };
@@ -299,24 +297,40 @@ void LogTextHighlight::_paintMarkedText(QPainter* painter, const QStyleOptionVie
             if (from < to)
             {
                 ranges.append(mark);
-                ranges.last().start  = from;
+                ranges.last().start  = static_cast<int>(result.length()) + from;
                 ranges.last().length = to - from;
             }
         }
 
-        QTextLayout drawn(part, ground.font);
-        QTextOption single;
-        single.setWrapMode(QTextOption::WrapMode::ManualWrap);
-        drawn.setTextOption(single);
-        drawn.setFormats(ranges);
-        drawn.beginLayout();
-        drawn.createLine().setLineWidth(box.width());
-        drawn.endLayout();
-        drawn.draw(painter, QPointF(box.left(), top + line.y()));
+        result += part;
+        if ((isTooWide || isLast) && (i + 1 < lines.lineCount()) && (result.endsWith(separator) == false))
+        {
+            result += separator;
+        }
+
         if ((bottom >= box.bottom()) || (i == last))
             break;
     }
 
+    // The table breaks the shortened text into lines once more, which can move a line.
+    QTextLayout drawn(result, ground.font);
+    drawn.setTextOption(shape);
+    drawn.setFormats(ranges);
+    used = 0.0;
+    drawn.beginLayout();
+    for (QTextLine line = drawn.createLine(); line.isValid(); line = drawn.createLine())
+    {
+        line.setLineWidth(box.width());
+        line.setPosition(QPointF(0.0, used));
+        used += line.height();
+    }
+
+    drawn.endLayout();
+    const bool isSelected{ (ground.state & QStyle::StateFlag::State_Selected) != 0 };
+    painter->save();
+    painter->setClipRect(option.rect, Qt::ClipOperation::IntersectClip);
+    painter->setPen(ground.palette.color(isSelected ? QPalette::ColorRole::HighlightedText : QPalette::ColorRole::Text));
+    drawn.draw(painter, QPointF(box.left(), top));
     painter->restore();
 }
 

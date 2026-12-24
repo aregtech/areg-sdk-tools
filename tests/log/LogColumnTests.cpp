@@ -42,11 +42,15 @@
 #include <QApplication>
 #include <QBrush>
 #include <QColor>
+#include <QFontDatabase>
+#include <QFontInfo>
+#include <QFontMetrics>
 #include <QImage>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QStandardPaths>
+#include <QStyle>
 #include <QStyleOptionViewItem>
 #include <QTableView>
 #include <QTemporaryDir>
@@ -173,6 +177,24 @@ namespace
 
     //!< A message with short words, a long one and a line break.
     constexpr char MessageText[]{ "line one and averylongsingleword to wrap\nnext line" };
+
+    //!< Tells whether the letters of a font change their shape where a mark begins, as in handwriting.
+    bool joinsLetters(const QFont& font, const QList<QTextLayout::FormatRange>& marks)
+    {
+        const auto drawnWith{ [&font](const QList<QTextLayout::FormatRange>& formats) {
+                QImage result(QFontMetrics(font).horizontalAdvance(QString::fromLatin1(MessageText)) + 40, QFontMetrics(font).height() * 2, QImage::Format::Format_RGB32);
+                result.fill(Qt::GlobalColor::white);
+                QTextLayout layout(QString::fromLatin1(MessageText).section(QChar('\n'), 0, 0), font);
+                layout.setFormats(formats);
+                layout.beginLayout();
+                layout.createLine().setLineWidth(result.width());
+                layout.endLayout();
+                QPainter painter(&result);
+                layout.draw(&painter, QPointF(10, 5));
+                return result;
+            } };
+        return (drawnWith(marks) != drawnWith({ }));
+    }
 
     //!< Writes a log file with one process and a few logs.
     bool writeLogFile(const QString& path)
@@ -519,7 +541,68 @@ int main(int argc, char* argv[])
                     table->setRowHeight(second, height);
                 }
 
+                // The same holds in every font, small and large: the two of the application and some of the system.
+                const QFont usual{ table->font() };
+                QStringList families{ QFontInfo(usual).family(), QFontInfo(QApplication::font()).family() };
+                const QStringList known{ QFontDatabase::families() };
+                for (int i = 0; i < known.size(); i += qMax(1, static_cast<int>(known.size()) / 8))
+                {
+                    families.append(known[i]);
+                }
+
+                families.removeDuplicates();
+                const QList<QTextLayout::FormatRange> uncolored{ marked.text };
+                const auto cellOf{ [table, second, colText]() {
+                        const QRect cell{ table->visualRect(table->model()->index(second, colText)) };
+                        QImage result(cell.size(), QImage::Format::Format_ARGB32_Premultiplied);
+                        result.fill(Qt::GlobalColor::white);
+                        table->viewport()->render(&result, QPoint(), QRegion(cell));
+                        return result;
+                    } };
+                for (const QString& family : families)
+                {
+                    for (double size : { 7.0, 12.0, 20.0 })
+                    {
+                        QFont font(family);
+                        font.setPointSizeF(size);
+                        if (joinsLetters(font, uncolored))
+                            continue;
+
+                        table->setFont(font);
+                        const QFontMetrics metrics(font);
+                        const int line{ metrics.lineSpacing() };
+
+                        // The first column has room for a short word, in many fonts not for an ellipsis.
+                        const int air{ 2 * (table->style()->pixelMetric(QStyle::PixelMetric::PM_FocusFrameHMargin, nullptr, table) + 1) };
+                        const QList<int> columns{ metrics.horizontalAdvance(QStringLiteral("to")) + air + 1, metrics.horizontalAdvance(QStringLiteral("line o")) + air
+                                                , metrics.horizontalAdvance(QStringLiteral("line one and a")) + air };
+                        int differs{ 0 };
+                        for (int step = 0; step < columns.size() * 2; ++step)
+                        {
+                            const int column{ columns[step / 2] };
+                            emit bar->signalWordWrapToggled((step % 2) != 0);
+                            table->setColumnWidth(colText, column);
+                            for (int height : { line + 3, line + 4, (line * 3) / 2, line * 2 + 4, line * 9 })
+                            {
+                                table->setRowHeight(second, height);
+                                view->setRowMarker(nullptr);
+                                const QImage byTable{ cellOf() };
+                                view->setRowMarker(marker);
+                                if (cellOf() != byTable)
+                                {
+                                    ++differs;
+                                    std::printf("  differs: font '%s' %.1f pt, wrap %d, column %d, row %d\n", qPrintable(family), size, step % 2, column, height);
+                                }
+                            }
+                        }
+
+                        CHECK(differs == 0);
+                    }
+                }
+
+                table->setFont(usual);
                 emit bar->signalWordWrapToggled(false);
+                table->setRowHeight(second, oneLine);
                 table->setColumnWidth(colText, width);
                 table->setCurrentIndex(QModelIndex());
                 QApplication::processEvents();
