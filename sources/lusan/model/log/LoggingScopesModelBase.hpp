@@ -214,6 +214,22 @@ public:
      **/
     Qt::CheckState targetShownState(ITEM_ID target) const;
 
+    //!< The hidden entries of the tree: the name of a process and the paths of its hidden groups
+    //!< and scopes. An empty path is the whole process.
+    using HiddenNodes = QMap<QString, QStringList>;
+
+    /**
+     * \brief   Returns the hidden entries of every process. A hidden group stands for all under it.
+     **/
+    HiddenNodes hiddenNodes(void) const;
+
+    /**
+     * \brief   Hides exactly the given entries for the whole log and shows all others. The log
+     *          window filters its rows once.
+     * \param   hidden  The entries to hide. An entry the tree does not have is ignored.
+     **/
+    void setHiddenNodes(const HiddenNodes& hidden);
+
     /**
      * \brief   Returns true if at least one scope of any process is hidden.
      **/
@@ -371,8 +387,15 @@ private:
      * \brief   Passes the scopes under the node to the logging model as refused or allowed.
      * \param   node    The node whose leafs changed their shown state.
      * \param   refuse  True when the node was just hidden.
+     * \param   whole   True to refuse the rows of the whole log, also those already in a live window.
      **/
-    void _refuseScopesOf(ScopeNodeBase* node, bool refuse);
+    void _refuseScopesOf(ScopeNodeBase* node, bool refuse, bool whole = false);
+
+    //!< Adds the paths of the hidden entries under the node.
+    static void _collectHidden(const ScopeNodeBase& node, QStringList& paths);
+
+    //!< Hides the entries under the node that have one of the paths.
+    void _hideNodes(ScopeNodeBase& node, const QSet<QString>& paths);
 
 protected:
 

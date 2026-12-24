@@ -179,6 +179,11 @@ public:
      **/
     QString priorityFilterName(void) const;
 
+    /**
+     * \brief   Returns the same words for any set of priorities of viewPriorityMask().
+     **/
+    static QString priorityFilterName(uint16_t mask);
+
     //!< Returns the button that moves the table to its first row.
     inline QToolButton* ctrlMoveTop(void) const;
 
@@ -249,6 +254,12 @@ public:
      *          leading cell and the scope lines come back.
      **/
     void resetPriorityFilter(void);
+
+    /**
+     * \brief   Sets the priorities the table draws, and reports the change.
+     * \param   mask    A value of viewPriorityMask(), zero for every priority.
+     **/
+    void setViewPriorityMask(uint16_t mask);
 
     /**
      * \brief   Draws the time the archive spans. Offline mode only.

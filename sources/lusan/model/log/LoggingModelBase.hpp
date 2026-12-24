@@ -640,6 +640,11 @@ public:
     bool hasRefusedScopes(void) const;
 
     /**
+     * \brief   Returns the scopes that are refused now, by the process they belong to.
+     **/
+    QHash<ITEM_ID, QSet<uint32_t>> refusedScopes(void) const;
+
+    /**
      * \brief   Lets every refused scope back in.
      **/
     void clearRefusedScopes(void);

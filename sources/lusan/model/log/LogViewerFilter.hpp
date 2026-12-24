@@ -85,6 +85,23 @@ public:
         ITEM_ID                     thread      { 0 };  //!< The thread the row came from.
         uint32_t                    scopeId     { 0 };  //!< The scope that wrote the row.
         uint32_t                    sessionId   { 0 };  //!< The run of that scope.
+        NELusanCommon::sLogOwner    owner       { };    //!< The names of the process and the thread. If set, they are used instead of the IDs.
+    };
+
+    /**
+     * rief   While the object exists, a changed filter does not ask the rows. They are asked
+     *          once when the last object is gone.
+     **/
+    class Hold
+    {
+    public:
+        explicit Hold(LogViewerFilter& filter);
+        ~Hold(void);
+
+    private:
+        LogViewerFilter&    mFilter;    //!< The filter that waits.
+
+        Q_DISABLE_COPY_MOVE(Hold)
     };
 
     //!< The role that answers whether the row is only in the table because the search
@@ -252,7 +269,11 @@ protected:
         // The mapping is dropped and built again in one pass. Asking the proxy to work out
         // the difference instead walks the kept rows run by run, and a log filter keeps rows
         // that are spread over the whole table, which makes that path quadratic.
-        invalidate();
+        mIsLate = (mHolds != 0);
+        if (mIsLate == false)
+        {
+            invalidate();
+        }
     }
 
     /**
@@ -398,6 +419,8 @@ protected:
     LogViewerFilter::sIsolation             mIsolation;     //!< The process, thread, scope or scope call the table is narrowed to
     uint16_t                                mViewPriority;  //!< The priorities the table draws, zero for every one of them
     QList<IELogRowCondition*>               mConditions;    //!< The conditions of extensions the rows must pass
+    int                                     mHolds;         //!< The number of objects that hold the filter
+    bool                                    mIsLate;        //!< True if a filter changed while it was held
 
 //////////////////////////////////////////////////////////////////////////
 // Forbidden call

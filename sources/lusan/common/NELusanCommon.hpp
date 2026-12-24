@@ -467,6 +467,24 @@ namespace NELusanCommon
         bool    isWholeWord     {false};    //!< Indicates if the filter matches whole words only
         bool    isWildCard      {false};    //!< Indicates if the filter uses wildcards
     };
+
+    //!< A process, or a thread of a process, by name. As the data of a filter value it finds every
+    //!< run of the process, while an ID belongs to one run. An empty name fits every name.
+    struct sLogOwner
+    {
+        QByteArray  process { };    //!< The name of the process, as the logs carry it.
+        QByteArray  thread  { };    //!< The name of the thread, as the logs carry it.
+
+        inline bool isEmpty(void) const
+        {
+            return process.isEmpty() && thread.isEmpty();
+        }
+
+        inline bool matches(const char* logProcess, const char* logThread) const
+        {
+            return (process.isEmpty() || (process == logProcess)) && (thread.isEmpty() || (thread == logThread));
+        }
+    };
     
     
     /**

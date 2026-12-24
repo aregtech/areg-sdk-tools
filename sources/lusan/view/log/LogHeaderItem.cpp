@@ -250,6 +250,20 @@ void LogHeaderItem::setFilterData(const std::vector<areg::String>& data, const N
     }
 }
 
+void LogHeaderItem::setPicked(const QList<NELusanCommon::FilterData>& picked)
+{
+    if ((mType == eType::Combo) && (mWidget != nullptr))
+    {
+        // The priorities are always the same, and a picked mask needs all of them in the list.
+        if (mColumn == LoggingModelBase::eColumn::LogColumnPriority)
+        {
+            mHeader.fillFilterData(mColumn);
+        }
+
+        static_cast<LogComboFilterBase*>(mWidget)->setPicked(picked);
+    }
+}
+
 void LogHeaderItem::resetFilter()
 {
     if (mWidget != nullptr)

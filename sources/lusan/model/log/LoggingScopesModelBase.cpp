@@ -410,7 +410,7 @@ Qt::ItemFlags LoggingScopesModelBase::flags(const QModelIndex& index) const
     }
 }
 
-void LoggingScopesModelBase::_refuseScopesOf(ScopeNodeBase* node, bool refuse)
+void LoggingScopesModelBase::_refuseScopesOf(ScopeNodeBase* node, bool refuse, bool whole /*= false*/)
 {
     if ((node == nullptr) || (mLoggingModel == nullptr))
         return;
@@ -437,7 +437,7 @@ void LoggingScopesModelBase::_refuseScopesOf(ScopeNodeBase* node, bool refuse)
 
     // A live session refuses from this moment on. An archive has no moment left to wait for,
     // so the refusal covers the whole file.
-    const TIME64 since{ isLiveSession() ? static_cast<TIME64>(areg::DateTime::now()) : 0 };
+    const TIME64 since{ isLiveSession() && (whole == false) ? static_cast<TIME64>(areg::DateTime::now()) : 0 };
     mLoggingModel->setScopesRefused(static_cast<ScopeRoot *>(treeRoot)->getRootId(), scopeIds, refuse, since);
 }
 
@@ -586,6 +586,113 @@ Qt::CheckState LoggingScopesModelBase::targetShownState(ITEM_ID target) const
     }
 
     return Qt::CheckState::Checked;
+}
+
+LoggingScopesModelBase::HiddenNodes LoggingScopesModelBase::hiddenNodes(void) const
+{
+    HiddenNodes result;
+    const int roots{ rowCount(mRootIndex) };
+    for (int row = 0; row < roots; ++row)
+    {
+        const ScopeNodeBase* root{ static_cast<const ScopeNodeBase*>(index(row, LoggingScopesModelBase::ColumnShow, mRootIndex).internalPointer()) };
+        if (root == nullptr)
+            continue;
+
+        QStringList paths;
+        if (root->shownState() == Qt::CheckState::Unchecked)
+            paths.append(QString());
+        else
+            _collectHidden(*root, paths);
+
+        // Two runs of one process have one name.
+        if (paths.isEmpty() == false)
+        {
+            QStringList& all{ result[root->getNodeName()] };
+            all.append(paths);
+            all.removeDuplicates();
+            all.sort();
+        }
+    }
+
+    return result;
+}
+
+void LoggingScopesModelBase::setHiddenNodes(const HiddenNodes& hidden)
+{
+    const int roots{ rowCount(mRootIndex) };
+    if (roots == 0)
+        return;
+
+    {
+        const QSignalBlocker quiet(mLoggingModel);
+        if (mLoggingModel != nullptr)
+        {
+            mLoggingModel->clearRefusedScopes();
+        }
+
+        for (int row = 0; row < roots; ++row)
+        {
+            ScopeNodeBase* root{ static_cast<ScopeNodeBase*>(this->index(row, LoggingScopesModelBase::ColumnShow, mRootIndex).internalPointer()) };
+            if (root == nullptr)
+                continue;
+
+            root->setShownRecursive(true);
+            const QStringList paths{ hidden.value(root->getNodeName()) };
+            if (paths.contains(QString()))
+            {
+                root->setShownRecursive(false);
+                _refuseScopesOf(root, true, true);
+            }
+            else if (paths.isEmpty() == false)
+            {
+                _hideNodes(*root, QSet<QString>(paths.cbegin(), paths.cend()));
+            }
+        }
+    }
+
+    _notifyBranchChanged(mRootIndex);
+    emit dataChanged(this->index(0, LoggingScopesModelBase::ColumnShow, mRootIndex), this->index(roots - 1, LoggingScopesModelBase::ColumnCount - 1, mRootIndex));
+    if (mLoggingModel != nullptr)
+    {
+        emit mLoggingModel->signalRefusedScopesChanged();
+    }
+}
+
+void LoggingScopesModelBase::_collectHidden(const ScopeNodeBase& node, QStringList& paths)
+{
+    std::vector<ScopeNodeBase*> children;
+    node.getChildren(children);
+    for (const ScopeNodeBase* child : children)
+    {
+        const Qt::CheckState state{ child->shownState() };
+        if (state == Qt::CheckState::Unchecked)
+            paths.append(child->makePath());
+        else if (state == Qt::CheckState::PartiallyChecked)
+            _collectHidden(*child, paths);
+    }
+}
+
+void LoggingScopesModelBase::_hideNodes(ScopeNodeBase& node, const QSet<QString>& paths)
+{
+    std::vector<ScopeNodeBase*> children;
+    node.getChildren(children);
+    for (ScopeNodeBase* child : children)
+    {
+        if (paths.contains(child->makePath()))
+        {
+            child->setShownRecursive(false);
+            _refuseScopesOf(child, true, true);
+        }
+        else if (child->isLeaf() == false)
+        {
+            _hideNodes(*child, paths);
+        }
+    }
+
+    if (node.isLeaf() == false)
+    {
+        static_cast<ScopeNode&>(node).refreshShownState();
+    }
 }
 
 bool LoggingScopesModelBase::hasHiddenScopes(void) const

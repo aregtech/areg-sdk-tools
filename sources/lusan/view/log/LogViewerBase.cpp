@@ -587,6 +587,127 @@ void LogViewerBase::_updateChips()
     }
 
     mSessionBar->ctrlChips()->setChips(chips);
+    emit signalFiltersChanged();
+}
+
+LogViewerBase::sViewFilters LogViewerBase::viewFilters(void) const
+{
+    LogViewerBase::sViewFilters result;
+    if ((mFilter == nullptr) || (mHeader == nullptr) || (mSessionBar == nullptr))
+        return result;
+
+    for (const LoggingModelBase::eColumn column : LoggingModelBase::allColumns())
+    {
+        const LogHeaderItem* item{ mHeader->getHeaderItem(column) };
+        const NELusanCommon::FilterList data{ (item != nullptr) && item->isFiltered() ? item->getFilterData() : NELusanCommon::FilterList() };
+        if (data.isEmpty())
+            continue;
+
+        if (item->isPhrase())
+        {
+            const NELusanCommon::FilterString* phrase{ std::any_cast<NELusanCommon::FilterString>(&data.first().data) };
+            result.phrases.insert(column, phrase != nullptr ? *phrase : NELusanCommon::FilterString{ data.first().text });
+        }
+        else
+        {
+            result.picked.insert(column, data);
+        }
+    }
+
+    result.priority      = mSessionBar->viewPriorityMask();
+    result.isolation     = mFilter->isolation();
+    result.isolationText = mFilter->hasIsolation() ? mIsolationText : QString();
+    const LoggingScopesModelBase* scopes{ _scopesOfWindow() };
+    if (scopes != nullptr)
+    {
+        result.hidden = scopes->hiddenNodes();
+    }
+
+    return result;
+}
+
+bool LogViewerBase::setViewFilters(const LogViewerBase::sViewFilters& filters)
+{
+    if ((mFilter == nullptr) || (mHeader == nullptr) || (mSessionBar == nullptr) || (mLogTable == nullptr))
+        return false;
+
+    const QModelIndex current{ mLogTable->currentIndex() };
+    const bool isCurrentShown{ current.isValid() && mLogTable->viewport()->rect().intersects(mLogTable->visualRect(current)) };
+    const int place{ _filterRow(isCurrentShown ? current.row() : mLogTable->rowAt(0)) };
+    const int sourceRow{ place >= 0 ? mFilter->mapToSource(mFilter->index(place, 0, QModelIndex())).row() : -1 };
+    LoggingScopesModelBase* scopes{ _scopesOfWindow() };
+    _resetSearchResult();
+    {
+        const LogViewerFilter::Hold hold(*mFilter);
+        for (const LoggingModelBase::eColumn column : LoggingModelBase::allColumns())
+        {
+            LogHeaderItem* item{ mHeader->getHeaderItem(column) };
+            if ((item == nullptr) || (item->canPopupFilter() == false))
+                continue;
+
+            if (filters.phrases.contains(column) && item->isPhrase())
+                item->setFilterData(filters.phrases.value(column));
+            else if (filters.picked.contains(column) && (item->isPhrase() == false))
+                item->setPicked(filters.picked.value(column));
+            else
+                item->resetFilter();
+        }
+
+        mFilter->clearRowConditions();
+        mFilter->setIsolation(filters.isolation);
+        mIsolationText = filters.isolationText;
+        mSessionBar->setViewPriorityMask(filters.priority);
+        if ((scopes != nullptr) && (mLogModel->hasRefusedScopes() || (scopes->hiddenNodes() != filters.hidden)))
+        {
+            scopes->setHiddenNodes(filters.hidden);
+        }
+    }
+
+    mSessionBar->hideNotice(LogSessionBar::eNotice::NoticeRevealed);
+    _scrollNear(sourceRow);
+    _updateChips();
+    _updateCounters();
+    return (scopes != nullptr);
+}
+
+bool LogViewerBase::setHiddenNodes(const LoggingScopesModelBase::HiddenNodes& hidden)
+{
+    LoggingScopesModelBase* scopes{ _scopesOfWindow() };
+    if (scopes != nullptr)
+    {
+        scopes->setHiddenNodes(hidden);
+    }
+
+    return (scopes != nullptr);
+}
+
+void LogViewerBase::_scrollNear(int sourceRow)
+{
+    const int count{ mFilter->rowCount(QModelIndex()) };
+    if ((sourceRow < 0) || (count == 0))
+        return;
+
+    if (mSessionBar->isFollowing())
+    {
+        scrollFollowing();
+        return;
+    }
+
+    // The table keeps the order of the log, so the first row at or after the place is searched by halves.
+    int from{ 0 };
+    int to{ count };
+    while (from < to)
+    {
+        const int middle{ from + (to - from) / 2 };
+        if (mFilter->mapToSource(mFilter->index(middle, 0, QModelIndex())).row() < sourceRow)
+            from = middle + 1;
+        else
+            to = middle;
+    }
+
+    mFollowScroll = true;
+    mLogTable->scrollTo(_tableIndex(mFilter->index(qMin(from, count - 1), qMax(0, mLogTable->currentIndex().column()))), QAbstractItemView::PositionAtCenter);
+    mFollowScroll = false;
 }
 
 void LogViewerBase::_dropChip(const LogFilterChips::sChip& chip)

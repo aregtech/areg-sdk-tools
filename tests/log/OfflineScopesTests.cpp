@@ -29,6 +29,7 @@
 
 #include "lusan/app/LusanApplication.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
+#include "lusan/model/log/LogViewerFilter.hpp"
 #include "lusan/model/log/LoggingScopesModelBase.hpp"
 #include "lusan/view/common/MdiMainWindow.hpp"
 #include "lusan/view/common/NaviOfflineLogsScopes.hpp"
@@ -318,6 +319,44 @@ int main(int argc, char* argv[])
         check(archive.view->setSourcesShown({ { Process, true } }) && (archive.scopeRow() >= 0), QStringLiteral("the rows are back"));
         check(archive.scopes->hasHiddenScopes() == false, QStringLiteral("every scope is shown again"));
         check(archive.view->setSourcesShown({ { Process + 1, false } }) == false, QStringLiteral("an unknown process is refused"));
+    });
+
+    run("all filters of the window read and set at once", [](Archive& archive)
+    {
+        using eColumn = LoggingModelBase::eColumn;
+        int changes{ 0 };
+        QObject::connect(archive.view, &LogViewerBase::signalFiltersChanged, archive.view, [&changes]() { ++changes; });
+        const LogViewerBase::sViewFilters none{ archive.view->viewFilters() };
+        check(none.picked.isEmpty() && none.phrases.isEmpty() && (none.priority == 0) && none.hidden.isEmpty(), QStringLiteral("a new window has no filters"));
+
+        check(archive.logs->refusedScopes().isEmpty(), QStringLiteral("no scope is hidden"));
+        archive.scopes->setScopeShown(archive.scope(), false);
+        check(archive.logs->refusedScopes().value(256).size() == 1, QStringLiteral("one scope of the process is hidden"));
+        const LogViewerBase::sViewFilters scope{ archive.view->viewFilters() };
+        check((scope.hidden.size() == 1) && (scope.hidden.value(QStringLiteral("app")).size() == 1), QStringLiteral("the hidden scope is listed under its process"));
+
+        LogViewerBase::sViewFilters all{ scope };
+        all.phrases.insert(eColumn::LogColumnMessage, NELusanCommon::FilterString{ QStringLiteral("LINE"), false, false, false });
+        all.picked.insert(eColumn::LogColumnSource, NELusanCommon::FilterList{ NELusanCommon::FilterData{ QStringLiteral("app"), std::make_any<NELusanCommon::sLogOwner>(NELusanCommon::sLogOwner{ "app", "" }), true } });
+        all.priority = static_cast<uint16_t>(bits(ePrio::PrioError) | bits(ePrio::PrioFatal));
+        const auto rows{ [&archive]() { return archive.view->getViewFilter()->rowCount(); } };
+        check(archive.view->setViewFilters(all), QStringLiteral("the window sets the filters"));
+        check(changes > 0, QStringLiteral("the window reports the change"));
+        check(rows() == 1, QStringLiteral("the error of the shown scope is left: %1").arg(rows()));
+
+        const LogViewerBase::sViewFilters back{ archive.view->viewFilters() };
+        check((back.hidden == all.hidden) && (back.priority == all.priority), QStringLiteral("scopes and priority are read back"));
+        check(back.phrases.value(eColumn::LogColumnMessage).text == QStringLiteral("LINE"), QStringLiteral("the text is read back"));
+        check(back.picked.value(eColumn::LogColumnSource).size() == 1, QStringLiteral("the process is read back"));
+
+        check(archive.view->setHiddenNodes({ { QStringLiteral("app"), { QString() } } }), QStringLiteral("the window hides a whole process"));
+        check(archive.view->sourceShownState(256) == Qt::CheckState::Unchecked, QStringLiteral("the process is hidden"));
+        check(archive.view->setHiddenNodes({ { QStringLiteral("other"), { QString() } } }), QStringLiteral("a process that is not in the log is no error"));
+        check(archive.scopes->hasHiddenScopes() == false, QStringLiteral("every scope is shown"));
+
+        check(archive.view->setViewFilters(LogViewerBase::sViewFilters()), QStringLiteral("the window drops all filters"));
+        check(rows() == archive.logs->rowCount(), QStringLiteral("every row is back"));
+        check(archive.view->getViewFilter()->hasWindowFilters() == false, QStringLiteral("no filter is left"));
     });
 
     run("the menu of a log row", [](Archive& archive)

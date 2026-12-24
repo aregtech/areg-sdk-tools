@@ -34,11 +34,27 @@ LogViewerFilter::LogViewerFilter(LoggingModelBase* model)
     , mIsolation            ( )
     , mViewPriority         (0)
     , mConditions           ( )
+    , mHolds                (0)
+    , mIsLate               (false)
 {
     setSourceModel(model);
     if (model != nullptr)
     {
         connect(model, &LoggingModelBase::signalRefusedScopesChanged, this, [this]() { invalidateRowFilter(); });
+    }
+}
+
+LogViewerFilter::Hold::Hold(LogViewerFilter& filter)
+    : mFilter   (filter)
+{
+    ++ mFilter.mHolds;
+}
+
+LogViewerFilter::Hold::~Hold(void)
+{
+    if ((-- mFilter.mHolds == 0) && mFilter.mIsLate)
+    {
+        mFilter.invalidateRowFilter();
     }
 }
 
@@ -451,6 +467,11 @@ inline bool LogViewerFilter::matchSources(const areg::LogEntry* msg, const NELus
         {
             return true;
         }
+
+        if (const NELusanCommon::sLogOwner* owner = std::any_cast<NELusanCommon::sLogOwner>(&f.data); (owner != nullptr) && owner->matches(msg->logModule, msg->logThread))
+        {
+            return true;
+        }
     }
 
     return false;
@@ -461,6 +482,11 @@ inline bool LogViewerFilter::matchThreads(const areg::LogEntry* msg, const NELus
     for (const auto& f : filters)
     {
         if (const ITEM_ID* value = std::any_cast<ITEM_ID>(&f.data); (value != nullptr) && (*value == msg->logThreadId))
+        {
+            return true;
+        }
+
+        if (const NELusanCommon::sLogOwner* owner = std::any_cast<NELusanCommon::sLogOwner>(&f.data); (owner != nullptr) && owner->matches(msg->logModule, msg->logThread))
         {
             return true;
         }
@@ -539,13 +565,15 @@ bool LogViewerFilter::matchesIsolation(const LogViewerFilter::sIsolation& isolat
         return true;
     else if (entry == nullptr)
         return false;
-    else if (entry->logCookie != isolation.cookie)
+
+    const bool isNamed{ isolation.owner.isEmpty() == false };
+    if (isNamed ? (isolation.owner.matches(entry->logModule, entry->logThread) == false) : (entry->logCookie != isolation.cookie))
         return false;
 
     switch (isolation.kind)
     {
     case LogViewerFilter::eIsolation::IsolationThread:
-        return (entry->logThreadId == isolation.thread);
+        return isNamed || (entry->logThreadId == isolation.thread);
 
     case LogViewerFilter::eIsolation::IsolationScope:
         return (entry->logScopeId == isolation.scopeId);

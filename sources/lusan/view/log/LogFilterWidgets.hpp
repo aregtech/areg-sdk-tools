@@ -225,7 +225,21 @@ public:
      **/
     bool pickValue(const NELusanCommon::AnyData& value, bool exclude);
 
+    /**
+     * rief   Picks exactly the given values and reports the change once. A value the list does
+     *          not hold is added to it.
+     * param   picked  The values to pick. An empty list drops the filter of the column.
+     **/
+    void setPicked(const QList<NELusanCommon::FilterData>& picked);
+
 protected:
+
+    /**
+     * rief   Returns true if the entry of the list is a part of the picked value.
+     * param   entry   The value of the entry.
+     * param   picked  The value to pick.
+     **/
+    virtual bool isPartOf(const NELusanCommon::AnyData& entry, const NELusanCommon::AnyData& picked) const;
 
     /**
      * \brief   Returns the entry the list shows for one value of the column.
@@ -351,6 +365,12 @@ public:
      * \brief   Returns the picked priorities merged into one mask.
      **/
     QList<NELusanCommon::FilterData> getSelectedData() const override;
+
+protected:
+    /**
+     * rief   Returns true if the picked mask has the priority of the entry.
+     **/
+    bool isPartOf(const NELusanCommon::AnyData& entry, const NELusanCommon::AnyData& picked) const override;
 };
 
 //////////////////////////////////////////////////////////////////////////

@@ -1608,6 +1608,23 @@ bool LoggingModelBase::hasRefusedScopes(void) const
     return false;
 }
 
+QHash<ITEM_ID, QSet<uint32_t>> LoggingModelBase::refusedScopes(void) const
+{
+    QHash<ITEM_ID, QSet<uint32_t>> result;
+    for (auto process = mRefused.cbegin(); process != mRefused.cend(); ++process)
+    {
+        for (auto scope = process.value().cbegin(); scope != process.value().cend(); ++scope)
+        {
+            if ((scope.value().isEmpty() == false) && (scope.value().last().to == 0))
+            {
+                result[process.key()].insert(scope.key());
+            }
+        }
+    }
+
+    return result;
+}
+
 void LoggingModelBase::clearRefusedScopes(void)
 {
     if (mRefused.isEmpty())
