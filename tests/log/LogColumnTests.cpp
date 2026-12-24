@@ -446,6 +446,89 @@ int main(int argc, char* argv[])
                 CHECK(table->viewport()->grab().toImage() == plain);
             }
 
+            std::printf("[marks] the marked part of a message has its colour, the row its tint, and the rest stays\n");
+            {
+                const auto countOf{ [table](const QImage& image, int row, int column, const QColor& color) {
+                        const QRect cell{ table->visualRect(table->model()->index(row, column)).intersected(image.rect()) };
+                        int result{ 0 };
+                        for (int y = cell.top(); y <= cell.bottom(); ++y)
+                        {
+                            for (int x = cell.left(); x <= cell.right(); ++x)
+                            {
+                                result += (QColor(image.pixel(x, y)) == color ? 1 : 0);
+                            }
+                        }
+                        return result;
+                    } };
+                const QColor ground(10, 90, 250);
+                LogTextHighlight::sRowMarks none;
+                LogTextHighlight::sRowMarks marked;
+                QTextLayout::FormatRange range;
+                range.start  = 1;
+                range.length = 2;
+                range.format.setBackground(ground);
+                marked.text.append(range);
+                const auto marker{ [&](const areg::LogEntry& entry) -> const LogTextHighlight::sRowMarks& { return (entry.logTimestamp == 1001 ? marked : none); } };
+                table->setCurrentIndex(QModelIndex());
+                const QImage plain{ table->viewport()->grab().toImage() };
+                view->setRowMarker(marker);
+                const QImage drawn{ table->viewport()->grab().toImage() };
+                int second{ 0 };
+                while ((second < RowCount) && (model->getLogData(static_cast<uint32_t>(second))->logTimestamp != 1001))
+                {
+                    ++second;
+                }
+
+                CHECK((second > 0) && (second < RowCount - 1));
+                CHECK(countOf(plain, second, colText, ground) == 0);
+                CHECK((countOf(drawn, second, colText, ground) > 20) && (countOf(drawn, second - 1, colText, ground) == 0) && (countOf(drawn, second + 1, colText, ground) == 0));
+                const QRect other{ table->visualRect(table->model()->index(second - 1, 0)).united(table->visualRect(table->model()->index(second - 1, colText))) };
+                CHECK(drawn.copy(other) == plain.copy(other));
+
+                // A mark without a colour draws the message as the table does: in one line, cut and wrapped.
+                const QTextCharFormat colored{ marked.text[0].format };
+                marked.text[0].format = QTextCharFormat();
+                LogSessionBar* bar{ view->findChild<LogSessionBar*>() };
+                CHECK(bar != nullptr);
+                const int width{ table->columnWidth(colText) };
+                for (int step = 0; step < 4; ++step)
+                {
+                    table->setColumnWidth(colText, (step % 2) == 0 ? width : (step == 1 ? 20 : 40));
+                    emit bar->signalWordWrapToggled(step > 1);
+                    QApplication::processEvents();
+                    table->selectRow(step == 0 ? second : second + 1);
+                    view->setRowMarker(nullptr);
+                    const QImage byTable{ table->viewport()->grab().toImage() };
+                    view->setRowMarker(marker);
+                    const QImage byMark{ table->viewport()->grab().toImage() };
+                    CHECK(byMark == byTable);
+                }
+
+                emit bar->signalWordWrapToggled(false);
+                table->setColumnWidth(colText, width);
+                table->setCurrentIndex(QModelIndex());
+                QApplication::processEvents();
+                marked.text[0].format = colored;
+                view->setRowMarker(nullptr);
+                const QImage base{ table->viewport()->grab().toImage() };
+                const QRect otherRow{ table->visualRect(table->model()->index(second - 1, 0)).united(table->visualRect(table->model()->index(second - 1, colText))) };
+                view->setRowMarker(marker);
+
+                // A mark behind the end of the text draws nothing.
+                marked.text[0].start = 400;
+                CHECK(countOf(table->viewport()->grab().toImage(), second, colText, ground) == 0);
+
+                marked.text.clear();
+                marked.row = QColor(250, 40, 40);
+                const QImage tinted{ table->viewport()->grab().toImage() };
+                const QPoint corner{ table->visualRect(table->model()->index(second, colText)).topRight() + QPoint(-4, 3) };
+                CHECK(tinted.rect().contains(corner) && (tinted.pixel(corner) != base.pixel(corner)));
+                CHECK(tinted.copy(otherRow) == base.copy(otherRow));
+
+                view->setRowMarker(nullptr);
+                CHECK(table->viewport()->grab().toImage() == base);
+            }
+
             std::printf("[bar] an added control gets its place and gives it back\n");
             {
                 LogSessionBar* bar{ view->getSessionBar() };

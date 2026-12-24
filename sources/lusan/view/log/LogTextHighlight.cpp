@@ -47,6 +47,7 @@ LogTextHighlight::LogTextHighlight(const LogSearchModel::sFoundPos& foundPos, QO
     , mWordWrap (false)
     , mMaxLines (4)
     , mSourceColor( )
+    , mRowMarker  ( )
 {
 }
 
@@ -83,6 +84,13 @@ void LogTextHighlight::initStyleOption(QStyleOptionViewItem* option, const QMode
 
 void LogTextHighlight::paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const
 {
+    bool isMessage{ false };
+    const sRowMarks* marks{ _rowMarksOf(index, isMessage) };
+    if ((marks != nullptr) && marks->row.isValid())
+    {
+        painter->fillRect(option.rect, NELogPalette::withOpacity(marks->row, NELogPalette::eLogOpacity::OpacityTint));
+    }
+
     const QColor color{ _sourceColorOf(index) };
     if (color.isValid() == false)
     {
@@ -113,6 +121,22 @@ QColor LogTextHighlight::_sourceColorOf(const QModelIndex& index) const
     return (entry != nullptr ? mSourceColor(entry->logCookie) : QColor());
 }
 
+const LogTextHighlight::sRowMarks* LogTextHighlight::_rowMarksOf(const QModelIndex& index, bool& isMessage) const
+{
+    isMessage = false;
+    if (mRowMarker == nullptr)
+        return nullptr;
+
+    const QModelIndex source{ LoggingModelBase::toLogModelIndex(index) };
+    const LoggingModelBase* model{ LoggingModelBase::isChildRow(source) ? nullptr : qobject_cast<const LoggingModelBase*>(source.model()) };
+    const areg::LogEntry* entry{ model != nullptr ? model->getLogData(static_cast<uint32_t>(source.row())) : nullptr };
+    if (entry == nullptr)
+        return nullptr;
+
+    isMessage = (model->fromIndexToColumn(source.column()) == LoggingModelBase::eColumn::LogColumnMessage);
+    return &mRowMarker(*entry);
+}
+
 void LogTextHighlight::_paintCell(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const
 {
     _paintAnalyzed(painter, option, index);
@@ -131,9 +155,31 @@ void LogTextHighlight::_paintCell(QPainter* painter, const QStyleOptionViewItem&
     const int foundColumn = static_cast<int>(mFoundPos.colFound);
     int child{ -1 };
     const int row{ LogTextHighlight::searchRowOf(index, child) };
-    if ((static_cast<int>(mFoundPos.rowFound) != row) || (mFoundPos.childFound != child) ||
-        ((foundColumn >= 0) && (foundColumn != index.column())) ||
-        (mFoundPos.posStart < 0) || (mFoundPos.posEnd <= mFoundPos.posStart))
+    const bool isHit{ (static_cast<int>(mFoundPos.rowFound) == row) && (mFoundPos.childFound == child) &&
+                      ((foundColumn < 0) || (foundColumn == index.column())) &&
+                      (mFoundPos.posStart >= 0) && (mFoundPos.posEnd > mFoundPos.posStart) };
+
+    bool isMessage{ false };
+    const sRowMarks* marks{ _rowMarksOf(index, isMessage) };
+    if (isMessage && (marks != nullptr) && (marks->text.isEmpty() == false))
+    {
+        QList<QTextLayout::FormatRange> ranges{ marks->text };
+        if (isHit)
+        {
+            // A later range is drawn over an earlier one.
+            QTextLayout::FormatRange hit;
+            hit.start  = mFoundPos.posStart;
+            hit.length = mFoundPos.posEnd - mFoundPos.posStart;
+            hit.format.setBackground(NELogPalette::markColor(NELogPalette::eLogMarkRole::MarkSearchHit));
+            hit.format.setForeground(NELogPalette::markColor(NELogPalette::eLogMarkRole::MarkSearchHitText));
+            ranges.append(hit);
+        }
+
+        _paintMarkedText(painter, option, index, ranges);
+        return;
+    }
+
+    if (isHit == false)
     {
         QStyledItemDelegate::paint(painter, cell, index);
         return;
@@ -176,6 +222,64 @@ void LogTextHighlight::_paintCell(QPainter* painter, const QStyleOptionViewItem&
     const qreal top{ mWordWrap ? static_cast<qreal>(cell.rect.top() + 1)
                                : cell.rect.top() + ((cell.rect.height() - used) / 2.0) + 1.0 };
     layout.draw(painter, QPointF(cell.rect.left() + 2, top));
+    painter->restore();
+}
+
+void LogTextHighlight::_paintMarkedText(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index, const QList<QTextLayout::FormatRange>& marks) const
+{
+    QStyleOptionViewItem ground{ option };
+    initStyleOption(&ground, index);
+    const QStyle* style{ ground.widget != nullptr ? ground.widget->style() : QApplication::style() };
+    const int margin{ style->pixelMetric(QStyle::PixelMetric::PM_FocusFrameHMargin, nullptr, ground.widget) + 1 };
+    const QRect box{ style->subElementRect(QStyle::SubElement::SE_ItemViewItemText, &ground, ground.widget).adjusted(margin, 0, -margin, 0) };
+
+    // A line break keeps its place in the text, so the marks still fit.
+    QString text{ ground.text };
+    text.replace(QChar('\n'), QChar(QChar::SpecialCharacter::LineSeparator));
+    int shown{ static_cast<int>(text.length()) };
+    if (mWordWrap == false)
+    {
+        const QString cut{ ground.fontMetrics.elidedText(text, Qt::TextElideMode::ElideRight, box.width()) };
+        shown = (cut == text ? shown : static_cast<int>(cut.length()) - 1);
+        text  = cut;
+    }
+
+    ground.text.clear();
+    ground.features &= ~QStyleOptionViewItem::ViewItemFeature::HasDisplay;
+    style->drawControl(QStyle::ControlElement::CE_ItemViewItem, &ground, painter, ground.widget);
+
+    QList<QTextLayout::FormatRange> ranges;
+    for (const QTextLayout::FormatRange& mark : marks)
+    {
+        if (mark.start < shown)
+        {
+            ranges.append(mark);
+            ranges.last().length = qMin(mark.length, shown - mark.start);
+        }
+    }
+
+    QTextLayout layout(text, ground.font);
+    QTextOption shape;
+    shape.setWrapMode(mWordWrap ? QTextOption::WrapMode::WrapAtWordBoundaryOrAnywhere : QTextOption::WrapMode::NoWrap);
+    layout.setTextOption(shape);
+    layout.setFormats(ranges);
+    qreal used{ 0.0 };
+    layout.beginLayout();
+    for (QTextLine line = layout.createLine(); line.isValid(); line = layout.createLine())
+    {
+        line.setLineWidth(box.width());
+        line.setPosition(QPointF(0.0, used));
+        used += line.height();
+        if ((mWordWrap == false) || (used + line.height() > box.height()))
+            break;
+    }
+
+    layout.endLayout();
+    const bool isSelected{ (ground.state & QStyle::StateFlag::State_Selected) != 0 };
+    painter->save();
+    painter->setClipRect(option.rect, Qt::ClipOperation::IntersectClip);
+    painter->setPen(ground.palette.color(isSelected ? QPalette::ColorRole::HighlightedText : QPalette::ColorRole::Text));
+    layout.draw(painter, QPointF(box.left(), mWordWrap ? box.top() : box.top() + ((box.height() - used) / 2.0)));
     painter->restore();
 }
 

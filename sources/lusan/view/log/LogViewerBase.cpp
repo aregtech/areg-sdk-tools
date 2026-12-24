@@ -1331,6 +1331,15 @@ void LogViewerBase::setSourceColor(const LogTextHighlight::SourceColor& colorOf)
     }
 }
 
+void LogViewerBase::setRowMarker(const LogTextHighlight::RowMarker& marksOf)
+{
+    if ((mHighlight != nullptr) && (mLogTable != nullptr))
+    {
+        mHighlight->setRowMarker(marksOf);
+        mLogTable->viewport()->update();
+    }
+}
+
 LoggingScopesModelBase* LogViewerBase::_scopesOfWindow(void) const
 {
     const NaviLogScopeBase* panel{ _scopePanel() };

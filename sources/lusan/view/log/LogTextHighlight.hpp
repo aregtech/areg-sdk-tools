@@ -28,12 +28,19 @@
 
 #include <QColor>
 #include <QIcon>
+#include <QList>
+#include <QTextLayout>
 
 #include <functional>
 
 /************************************************************************
  * Dependencies
  ************************************************************************/
+namespace areg
+{
+    struct LogEntry;
+}
+
 class QFontMetrics;
 class QPainter;
 class QStyleOptionViewItem;
@@ -67,6 +74,16 @@ public:
     //!< Returns the colour of a process, or an invalid colour for a process without one.
     using SourceColor = std::function<QColor(ITEM_ID)>;
 
+    //!< How the row of a log is marked.
+    struct sRowMarks
+    {
+        QList<QTextLayout::FormatRange> text;   //!< The marked parts of the message, sorted and without overlaps.
+        QColor                          row;    //!< The colour the whole row is tinted with, or an invalid colour.
+    };
+
+    //!< Returns the marks of a log. Called for each cell that is drawn, so it must be fast.
+    using RowMarker = std::function<const sRowMarks&(const areg::LogEntry&)>;
+
     LogTextHighlight(const LogSearchModel::sFoundPos& foundPos, QObject* parent = nullptr);
     virtual ~LogTextHighlight() = default;
 
@@ -99,6 +116,12 @@ public:
      *          get an edge in its colour. An empty function draws no colours.
      **/
     inline void setSourceColor(const LogTextHighlight::SourceColor& colorOf);
+
+    /**
+     * \brief   Sets the marks of the rows. The marked parts of the message are drawn in their own
+     *          colours, and a hit of the search is drawn over them. An empty function marks nothing.
+     **/
+    inline void setRowMarker(const LogTextHighlight::RowMarker& marksOf);
 
     /**
      * \brief   Returns the height a cell needs to hold its text, in the width it is given.
@@ -177,6 +200,18 @@ private:
     QColor _sourceColorOf(const QModelIndex& index) const;
 
     /**
+     * \brief   Draws the text of a cell with marked parts, on the ground the table gives the cell.
+     * \param   marks   The marked parts, sorted and without overlaps.
+     **/
+    void _paintMarkedText(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index, const QList<QTextLayout::FormatRange>& marks) const;
+
+    /**
+     * \brief   Returns the marks of the log a cell belongs to, or nullptr.
+     * \param   isMessage   Set to true if the cell shows the message.
+     **/
+    const sRowMarks* _rowMarksOf(const QModelIndex& index, bool& isMessage) const;
+
+    /**
      * \brief   Draws the content of one cell in the given place.
      **/
     void _paintCell(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const;
@@ -198,6 +233,7 @@ private:
     bool                             mWordWrap;     //!< True while a long message is broken over several lines.
     int                              mMaxLines;     //!< The most lines one row may take while wrapping.
     SourceColor                      mSourceColor;  //!< The colours of the processes, or empty.
+    RowMarker                        mRowMarker;    //!< The marks of the rows, or empty.
 
 //////////////////////////////////////////////////////////////////////////
 // Forbidden calls
@@ -223,6 +259,11 @@ inline void LogTextHighlight::setWordWrap(bool wrap, int maxLines)
 inline void LogTextHighlight::setSourceColor(const LogTextHighlight::SourceColor& colorOf)
 {
     mSourceColor = colorOf;
+}
+
+inline void LogTextHighlight::setRowMarker(const LogTextHighlight::RowMarker& marksOf)
+{
+    mRowMarker = marksOf;
 }
 
 inline bool LogTextHighlight::isWordWrap(void) const

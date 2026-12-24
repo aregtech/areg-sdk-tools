@@ -237,6 +237,13 @@ public:
     void setSourceColor(const LogTextHighlight::SourceColor& colorOf);
 
     /**
+     * \brief   Sets the marks of the rows, and draws the table again. Call it again when the marks
+     *          have changed.
+     * \param   marksOf Returns the marks of a log. Empty for no marks.
+     **/
+    void setRowMarker(const LogTextHighlight::RowMarker& marksOf);
+
+    /**
      * \brief   Sets the marks of rows on the map of the scrollbar, in a lane of their own beside
      *          the search marks. An empty list removes the lane.
      * \param   marks   The marks by the database id of the row.
