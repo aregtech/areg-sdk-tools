@@ -21,6 +21,7 @@
  *                 3. "Close log file" closes the archive in the window as well.
  *                 4. The menu of a log row offers the entries of the scope panel for its scope.
  *                    A priority picked there applies; a column picked there leaves the priorities alone.
+ *                 5. The window hides and shows the rows of a whole process and filters its rows once.
  *
  *  Usage: lusan_offline_scopes_tests
  *
@@ -297,6 +298,26 @@ int main(int argc, char* argv[])
             archive.scopes->removLogPriority(archive.scope(), bits(ePrio::PrioDebug));
             archive.expect(7, QStringLiteral("only the debug log of one scope is removed"));
         }
+    });
+
+    run("a whole process hidden and shown through the window", [](Archive& archive)
+    {
+        constexpr ITEM_ID Process{ 256 };
+        int filtered{ 0 };
+        QObject::connect(archive.logs, &LoggingModelBase::signalRefusedScopesChanged, archive.view, [&filtered]() { ++filtered; });
+        check(archive.view->sourceShownState(Process) == Qt::CheckState::Checked, QStringLiteral("the process is shown first"));
+
+        check(archive.view->setSourcesShown({ { Process, false } }), QStringLiteral("the window finds the process"));
+        check(filtered == 1, QStringLiteral("the rows are filtered once: %1").arg(filtered));
+        check(archive.scopeRow() == -1, QStringLiteral("no row of the process is drawn"));
+        check(archive.view->sourceShownState(Process) == Qt::CheckState::Unchecked, QStringLiteral("the process is hidden"));
+        check(archive.process().siblingAtColumn(LoggingScopesModelBase::ColumnShow).data(Qt::CheckStateRole).toInt() == Qt::CheckState::Unchecked, QStringLiteral("the check box of the panel is cleared"));
+
+        archive.scopes->setScopeShown(archive.scope(), true);
+        check(archive.view->sourceShownState(Process) == Qt::CheckState::PartiallyChecked, QStringLiteral("one scope shown leaves the process partly shown"));
+        check(archive.view->setSourcesShown({ { Process, true } }) && (archive.scopeRow() >= 0), QStringLiteral("the rows are back"));
+        check(archive.scopes->hasHiddenScopes() == false, QStringLiteral("every scope is shown again"));
+        check(archive.view->setSourcesShown({ { Process + 1, false } }) == false, QStringLiteral("an unknown process is refused"));
     });
 
     run("the menu of a log row", [](Archive& archive)

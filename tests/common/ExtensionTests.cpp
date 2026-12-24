@@ -805,6 +805,26 @@ namespace
             window.show();
             QApplication::processEvents();
 
+            window.resize(1200, 1000);
+            QApplication::processEvents();
+            if ((dock != nullptr) && (ext.outputPage != nullptr))
+            {
+                window.showOutputPage(*ext.outputPage);
+                QApplication::processEvents();
+                const int before{ dock->height() };
+                check(dock->getTabWidget().currentWidget() == ext.outputPage, "the page is brought forward");
+                window.showOutputPage(*ext.outputPage, before + 120);
+                QApplication::processEvents();
+                const int grown{ dock->height() };
+                check((grown > before) && (grown <= before + 120), "a low Output Window grows for a page that asks for more");
+                window.showOutputPage(*ext.outputPage, 20);
+                QApplication::processEvents();
+                check(dock->height() == grown, "an Output Window that is high enough keeps its height");
+                window.showOutputPage(*ext.outputPage, 5000);
+                QApplication::processEvents();
+                check(dock->height() <= window.height() / 2, "the documents keep at least half of the height");
+            }
+
             check(ext.attached.isEmpty(), "no log window is attached before one is opened");
             check(window.openFile(archive), "the log file opens in a window");
             check((ext.attached.size() == 1) && (qobject_cast<OfflineLogViewer*>(ext.attached.value(0)) != nullptr), "the offline log window is attached once");

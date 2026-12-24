@@ -24,6 +24,7 @@
 #include "lusan/view/sm/SMPropertiesPanel.hpp"
 
 #include <QAction>
+#include <QApplication>
 #include <QLabel>
 #include <QVBoxLayout>
 
@@ -56,6 +57,13 @@ void NaviDesignPanel::bindDesign(SMDesign* design)
         // Already reflecting this Design page (or the same empty state); the hosted panel
         // tracks selection/model changes on its own, so there is nothing to rebuild.
         return;
+    }
+
+    // A field takes its text over when it loses the cursor, so it loses it while the panel still lives.
+    QWidget* edited{ (mContent != nullptr) && (mBound.isNull() == false) ? QApplication::focusWidget() : nullptr };
+    if ((edited != nullptr) && mContent->isAncestorOf(edited))
+    {
+        edited->clearFocus();
     }
 
     mBound = design;

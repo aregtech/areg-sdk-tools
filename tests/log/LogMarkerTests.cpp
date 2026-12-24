@@ -288,7 +288,7 @@ namespace
     //!< The colour inside the pennant of the flag in the gutter of a row.
     QColor flagColor(QTableView& table, int row)
     {
-        const QImage shot{ table.viewport()->grab().toImage() };
+        const QImage shot{ LusanTest::pictureOf(*table.viewport()) };
         const QRect cell{ table.visualRect(table.model()->index(row, 0)) };
         const int side{ qMin(LogTextHighlight::MarkSide, cell.height() - 2) };
         const QPoint inside{ cell.left() + LogTextHighlight::MarkLeft + 3, cell.top() + ((cell.height() - side) / 2) + (side * 3 / 10) };
@@ -520,7 +520,7 @@ int main(int argc, char* argv[])
                 const QColor blue(30, 30, 200);
                 const int shown{ table.model()->rowCount() };
                 const int lane{ (static_cast<int>(map->width() * 0.4) + static_cast<int>(map->width() * 0.7)) / 2 };
-                const auto pixel = [map](int x, int y) { return QColor(map->grab().toImage().pixel(x, y)); };
+                const auto pixel = [map](int x, int y) { return QColor(LusanTest::pictureOf(*map).pixel(x, y)); };
 
                 CHECK((map->height() > shown) && (shown == RowCount));
                 view->setRowMarks(LogHitMap::RowMarks{ { ids[2], LogHitMap::sRowMark{ red, 1 } } });
@@ -615,7 +615,7 @@ int main(int argc, char* argv[])
                 QApplication::processEvents();
                 const QColor red(200, 30, 30);
                 const int lane{ (static_cast<int>(map->width() * 0.4) + static_cast<int>(map->width() * 0.7)) / 2 };
-                const auto pixel = [map](int x, int y) { return QColor(map->grab().toImage().pixel(x, y)); };
+                const auto pixel = [map](int x, int y) { return QColor(LusanTest::pictureOf(*map).pixel(x, y)); };
                 const auto lineOf = [map, &table](int drawn) { return (drawn * map->height()) / table.model()->rowCount(); };
                 const int logLine{ (model.findRowOfId(ids[3]) * map->height()) / RowCount };
                 view->setRowMarks(LogHitMap::RowMarks{ { ids[3], LogHitMap::sRowMark{ red, 1 } } });
@@ -727,14 +727,17 @@ int main(int argc, char* argv[])
             CHECK(place() == Place(gamma, 1u));
 
             // The phrase is marked in the child row it was found in, and not in the other one.
-            const QImage shot{ table.viewport()->grab().toImage() };
+            const QImage shot{ LusanTest::pictureOf(*table.viewport()) };
             const QRgb marked{ NELogPalette::markColor(NELogPalette::eLogMarkRole::MarkSearchHit).rgb() };
             const auto painted = [&table, &shot, marked, message](int row) {
                         const QRect cell{ table.visualRect(table.model()->index(row, message)) };
-                        for (int x = cell.left(); x < cell.right(); ++x)
+                        for (int y = cell.top(); y <= cell.bottom(); ++y)
                         {
-                            if (QColor(shot.pixel(x, cell.center().y())).rgb() == marked)
-                                return true;
+                            for (int x = cell.left(); x < cell.right(); ++x)
+                            {
+                                if (shot.valid(x, y) && (QColor(shot.pixel(x, y)).rgb() == marked))
+                                    return true;
+                            }
                         }
 
                         return false;
@@ -810,7 +813,7 @@ int main(int argc, char* argv[])
                 const auto lineOf = [map, drawn](int row) { return (row * map->height()) / drawn; };
                 const auto hitAt = [map](int line) {
                             const QColor hit{ map->palette().color(QPalette::ColorRole::Highlight) };
-                            const QColor color(map->grab().toImage().pixel(map->width() - 1, line));
+                            const QColor color(LusanTest::pictureOf(*map).pixel(map->width() - 1, line));
                             return (color.rgb() == hit.rgb()) || (color.rgb() == hit.darker(130).rgb());
                         };
                 CHECK(map->height() > 4 * drawn);

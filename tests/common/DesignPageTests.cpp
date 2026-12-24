@@ -81,6 +81,7 @@
 #include <QLineEdit>
 #include <QPixmap>
 #include <QPlainTextEdit>
+#include <QScrollArea>
 #include <QToolButton>
 #include <QTemporaryDir>
 #include <QTextStream>
@@ -968,6 +969,14 @@ namespace
     void checkTwoColumnGeometry(const char* label, QWidget* page)
     {
         std::printf("--- %s\n", label);
+
+        // A page that scrolls is measured by its content, which may be wider than the window.
+        const QScrollArea* scrolled{ qobject_cast<const QScrollArea*>(page) };
+        if ((scrolled != nullptr) && (scrolled->widget() != nullptr))
+        {
+            page = scrolled->widget();
+        }
+
         QRect left;
         QRect right;
         for (QGroupBox* box : page->findChildren<QGroupBox*>())

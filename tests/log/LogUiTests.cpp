@@ -78,7 +78,7 @@ namespace
 
     QImage renderOf(QWidget& widget)
     {
-        return widget.grab().toImage().convertToFormat(QImage::Format_ARGB32);
+        return LusanTest::pictureOf(widget).convertToFormat(QImage::Format_ARGB32);
     }
 
     //!< Counts the pixels painted in exactly this colour. The cell rails are filled

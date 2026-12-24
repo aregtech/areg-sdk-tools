@@ -173,7 +173,7 @@ void SMInclude::buildMachineDetails(void)
 
     mMachineDescription = new QPlainTextEdit(group);
     mMachineDescription->setPlaceholderText(tr("Description"));
-    mMachineDescription->setMaximumHeight(90);
+    mMachineDescription->setMaximumHeight(qMax(90, (mMachineDescription->fontMetrics().lineSpacing() * 5) + 16));
 
     mMachineStatus = new QLabel(group);
     mMachineStatus->setWordWrap(true);

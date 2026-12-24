@@ -401,10 +401,21 @@ NaviOfflineLogsScopes& MdiMainWindow::getNaviOfflineScopes()
     return mNaviDock.getOfflineScopes();
 }
 
-void MdiMainWindow::showOutputPage(QWidget& page)
+void MdiMainWindow::showOutputPage(QWidget& page, int minHeight /*= 0*/)
 {
     showDock(mOutputDockWidget);
     mOutputDock.getTabWidget().setCurrentWidget(&page);
+
+    // The documents keep at least half of the height.
+    const QSplitter* splitter{ splitterOf(mOutputDockWidget) };
+    if ((splitter != nullptr) && (splitter->orientation() == Qt::Vertical))
+    {
+        const int wanted{ std::min(minHeight, splitter->height() / 2) };
+        if (wanted > splitter->sizes().at(splitter->indexOf(mOutputDockWidget->dockAreaWidget())))
+        {
+            setDockedExtent(mOutputDockWidget, wanted);
+        }
+    }
 }
 
 ScopeOutputViewer& MdiMainWindow::getOutputScopeLogs()
@@ -876,18 +887,10 @@ void MdiMainWindow::updateEditorMinimum(void)
 
 void MdiMainWindow::restoreDockedSize(ads::CDockWidget* dock, const QSize& floatingSize)
 {
-    ads::CDockAreaWidget* area = (dock != nullptr) ? dock->dockAreaWidget() : nullptr;
-    QSplitter* splitter = (area != nullptr) ? qobject_cast<QSplitter*>(area->parentWidget()) : nullptr;
-    if ((splitter == nullptr) || (dock->isFloating()))
+    const QSplitter* splitter = splitterOf(dock);
+    if (splitter == nullptr)
     {
         return;
-    }
-
-    const int index = splitter->indexOf(area);
-    QList<int> sizes = splitter->sizes();
-    if ((index < 0) || (sizes.size() < 2))
-    {
-        return;     // nothing to share the space with
     }
 
     // A vertical splitter stacks its children top to bottom, so a dock in it is docked
@@ -898,13 +901,33 @@ void MdiMainWindow::restoreDockedSize(ads::CDockWidget* dock, const QSize& float
                             : static_cast<int>(NELusanCommon::MIN_NAVI_WIDTH);
     const int actual = horizontalDock ? floatingSize.height() : floatingSize.width();
 
+    setDockedExtent(dock, std::min(std::max(actual, 1), standard));
+}
+
+QSplitter* MdiMainWindow::splitterOf(ads::CDockWidget* dock) const
+{
+    ads::CDockAreaWidget* area = (dock != nullptr) && (dock->isFloating() == false) ? dock->dockAreaWidget() : nullptr;
+    QSplitter* splitter = (area != nullptr) ? qobject_cast<QSplitter*>(area->parentWidget()) : nullptr;
+    const bool shares = (splitter != nullptr) && (splitter->indexOf(area) >= 0) && (splitter->count() > 1);
+    return (shares ? splitter : nullptr);
+}
+
+void MdiMainWindow::setDockedExtent(ads::CDockWidget* dock, int wanted)
+{
+    const QSplitter* splitter = splitterOf(dock);
+    if (splitter == nullptr)
+    {
+        return;
+    }
+
+    const int index = splitter->indexOf(dock->dockAreaWidget());
+    QList<int> sizes = splitter->sizes();
     int total = 0;
     for (int size : sizes)
     {
         total += size;
     }
 
-    const int wanted = std::min(std::max(actual, 1), standard);
     const int rest = total - wanted;
     if ((rest <= 0) || (wanted >= total))
     {
@@ -926,7 +949,7 @@ void MdiMainWindow::restoreDockedSize(ads::CDockWidget* dock, const QSize& float
         }
     }
 
-    mDockManager->setSplitterSizes(area, sizes);
+    mDockManager->setSplitterSizes(dock->dockAreaWidget(), sizes);
 }
 
 void MdiMainWindow::syncDesignWidgets()

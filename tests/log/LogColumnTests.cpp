@@ -27,6 +27,7 @@
 #include "lusan/model/log/IELogColumn.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
 #include "lusan/view/common/MdiMainWindow.hpp"
+#include "lusan/view/log/LogSessionBar.hpp"
 #include "lusan/view/log/LogTableHeader.hpp"
 #include "lusan/view/log/OfflineLogViewer.hpp"
 
@@ -41,13 +42,19 @@
 #include <QApplication>
 #include <QBrush>
 #include <QColor>
+#include <QFontDatabase>
+#include <QFontInfo>
+#include <QFontMetrics>
 #include <QImage>
+#include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QStandardPaths>
+#include <QStyle>
 #include <QStyleOptionViewItem>
 #include <QTableView>
 #include <QTemporaryDir>
+#include <QToolButton>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 
@@ -168,6 +175,27 @@ namespace
         QRect                   mPressedCell{ };
     };
 
+    //!< A message with short words, a long one and a line break.
+    constexpr char MessageText[]{ "line one and averylongsingleword to wrap\nnext line" };
+
+    //!< Tells whether the letters of a font change their shape where a mark begins, as in handwriting.
+    bool joinsLetters(const QFont& font, const QList<QTextLayout::FormatRange>& marks)
+    {
+        const auto drawnWith{ [&font](const QList<QTextLayout::FormatRange>& formats) {
+                QImage result(QFontMetrics(font).horizontalAdvance(QString::fromLatin1(MessageText)) + 40, QFontMetrics(font).height() * 2, QImage::Format::Format_RGB32);
+                result.fill(Qt::GlobalColor::white);
+                QTextLayout layout(QString::fromLatin1(MessageText).section(QChar('\n'), 0, 0), font);
+                layout.setFormats(formats);
+                layout.beginLayout();
+                layout.createLine().setLineWidth(result.width());
+                layout.endLayout();
+                QPainter painter(&result);
+                layout.draw(&painter, QPointF(10, 5));
+                return result;
+            } };
+        return (drawnWith(marks) != drawnWith({ }));
+    }
+
     //!< Writes a log file with one process and a few logs.
     bool writeLogFile(const QString& path)
     {
@@ -196,10 +224,10 @@ namespace
             entry.logThreadId    = 2u;
             entry.logTimestamp   = 1000 + i;
             entry.logReceived    = 1000 + i;
-            entry.logMessageLen  = 4u;
+            entry.logMessageLen  = static_cast<uint32_t>(sizeof(MessageText) - 1);
             entry.logModuleLen   = 3u;
             entry.logThreadLen   = 6u;
-            std::memcpy(entry.logMessage, "line"  , 5);
+            std::memcpy(entry.logMessage, MessageText, sizeof(MessageText));
             std::memcpy(entry.logModule , "app"   , 4);
             std::memcpy(entry.logThread , "worker", 7);
             db.log_message(entry);
@@ -346,7 +374,7 @@ int main(int argc, char* argv[])
 
     {
         MdiMainWindow window;
-        window.resize(1400, 900);
+        window.resize(LusanTest::roomFor(1400, 900));
         window.show();
         QApplication::processEvents();
 
@@ -358,7 +386,7 @@ int main(int argc, char* argv[])
 
         if ((model != nullptr) && (table != nullptr) && (model->rowCount() == RowCount))
         {
-            view->resize(1300, 700);
+            view->resize(LusanTest::roomFor(1300, 700));
             QApplication::processEvents();
             const int colMarks{ model->fromColumnToIndex(idMarks) };
             const int colLane { model->fromColumnToIndex(idLane) };
@@ -406,7 +434,7 @@ int main(int argc, char* argv[])
             {
                 marks.mPaint = QColor(10, 200, 30);
                 marks.mPainted.clear();
-                const QImage shot{ table->viewport()->grab().toImage() };
+                const QImage shot{ LusanTest::pictureOf(*table->viewport()) };
                 for (int row = 0; row < RowCount; ++row)
                 {
                     CHECK(marks.mPainted.contains(model->getRowId(row)));
@@ -416,6 +444,227 @@ int main(int argc, char* argv[])
 
                 CHECK(lane.mPainted.isEmpty());
                 CHECK(marks.mMatching);
+            }
+
+            std::printf("[process] the column of the process takes the colour of the process, the others do not\n");
+            {
+                const int colSource{ model->fromColumnToIndex(eColumn::LogColumnSourceId) };
+                const QColor color(200, 20, 180);
+                const auto edgeOf{ [table](const QImage& image, int row, int column) {
+                        const QRect cell{ table->visualRect(table->model()->index(row, column)) };
+                        return QColor(image.pixel(cell.left() + 1, cell.center().y()));
+                    } };
+                const QImage plain{ LusanTest::pictureOf(*table->viewport()) };
+                view->setSourceColor([color](ITEM_ID source) { return (source == 256u ? color : QColor()); });
+                const QImage tinted{ LusanTest::pictureOf(*table->viewport()) };
+                int colored{ 0 };
+                for (int row = 0; row < RowCount; ++row)
+                {
+                    const bool isApp{ model->getLogData(static_cast<uint32_t>(row))->logCookie == 256u };
+                    colored += (isApp ? 1 : 0);
+                    CHECK((edgeOf(tinted, row, colSource) == color) == isApp);
+                    CHECK(edgeOf(tinted, row, colText) == edgeOf(plain, row, colText));
+                }
+
+                CHECK(colored == LogCount);
+                view->setSourceColor(nullptr);
+                CHECK(LusanTest::pictureOf(*table->viewport()) == plain);
+            }
+
+            std::printf("[marks] the marked part of a message has its colour, the row its tint, and the rest stays\n");
+            {
+                const auto countOf{ [table](const QImage& image, int row, int column, const QColor& color) {
+                        const QRect cell{ table->visualRect(table->model()->index(row, column)).intersected(image.rect()) };
+                        int result{ 0 };
+                        for (int y = cell.top(); y <= cell.bottom(); ++y)
+                        {
+                            for (int x = cell.left(); x <= cell.right(); ++x)
+                            {
+                                result += (QColor(image.pixel(x, y)) == color ? 1 : 0);
+                            }
+                        }
+                        return result;
+                    } };
+                const QColor ground(10, 90, 250);
+                LogTextHighlight::sRowMarks none;
+                LogTextHighlight::sRowMarks marked;
+                QTextLayout::FormatRange range;
+                range.start  = 1;
+                range.length = 2;
+                range.format.setBackground(ground);
+                marked.text.append(range);
+                const auto marker{ [&](const areg::LogEntry& entry) -> const LogTextHighlight::sRowMarks& { return (entry.logTimestamp == 1001 ? marked : none); } };
+                table->setCurrentIndex(QModelIndex());
+                const QImage plain{ LusanTest::pictureOf(*table->viewport()) };
+                view->setRowMarker(marker);
+                const QImage drawn{ LusanTest::pictureOf(*table->viewport()) };
+                int second{ 0 };
+                while ((second < RowCount) && (model->getLogData(static_cast<uint32_t>(second))->logTimestamp != 1001))
+                {
+                    ++second;
+                }
+
+                CHECK((second > 0) && (second < RowCount - 1));
+                CHECK(countOf(plain, second, colText, ground) == 0);
+                CHECK((countOf(drawn, second, colText, ground) > 20) && (countOf(drawn, second - 1, colText, ground) == 0) && (countOf(drawn, second + 1, colText, ground) == 0));
+                const QRect other{ table->visualRect(table->model()->index(second - 1, 0)).united(table->visualRect(table->model()->index(second - 1, colText))) };
+                CHECK(drawn.copy(other) == plain.copy(other));
+
+                // A mark without a colour draws the message as the table does: in one line, cut and wrapped.
+                const QTextCharFormat colored{ marked.text[0].format };
+                marked.text[0].format = QTextCharFormat();
+                LogSessionBar* bar{ view->findChild<LogSessionBar*>() };
+                CHECK(bar != nullptr);
+                const int width{ table->columnWidth(colText) };
+                const int oneLine{ table->rowHeight(second) };
+                const QList<int> widths{ width, 20, 90, width, 90, 40, 20 };
+                for (int step = 0; step < widths.size(); ++step)
+                {
+                    table->setColumnWidth(colText, widths[step]);
+                    emit bar->signalWordWrapToggled(step > 2);
+                    QApplication::processEvents();
+                    table->selectRow(step == 0 ? second : second + 1);
+
+                    // An odd and an even height, so the middle of the row falls between two pixels once.
+                    // The row has room for one line, then for more, so the message is cut and shown whole.
+                    const int height{ table->rowHeight(second) };
+                    for (int more : { 0, 1, oneLine / 2, oneLine, oneLine + 1, oneLine * 4 })
+                    {
+                        table->setRowHeight(second, oneLine + more);
+                        view->setRowMarker(nullptr);
+                        const QImage byTable{ LusanTest::pictureOf(*table->viewport()) };
+                        view->setRowMarker(marker);
+                        const QImage byMark{ LusanTest::pictureOf(*table->viewport()) };
+                        CHECK(byMark == byTable);
+                    }
+
+                    table->setRowHeight(second, height);
+                }
+
+                // The same holds in every font, small and large: the two of the application and some of the system.
+                const QFont usual{ table->font() };
+                QStringList families{ QFontInfo(usual).family(), QFontInfo(QApplication::font()).family() };
+                const QStringList known{ QFontDatabase::families() };
+                for (int i = 0; i < known.size(); i += qMax(1, static_cast<int>(known.size()) / 8))
+                {
+                    families.append(known[i]);
+                }
+
+                families.removeDuplicates();
+                const QList<QTextLayout::FormatRange> uncolored{ marked.text };
+                const auto cellOf{ [table, second, colText]() {
+                        const QRect cell{ table->visualRect(table->model()->index(second, colText)) };
+                        QImage result(cell.size(), QImage::Format::Format_ARGB32_Premultiplied);
+                        result.fill(Qt::GlobalColor::white);
+                        table->viewport()->render(&result, QPoint(), QRegion(cell));
+                        return result;
+                    } };
+                for (const QString& family : families)
+                {
+                    for (double size : { 7.0, 12.0, 20.0 })
+                    {
+                        QFont font(family);
+                        font.setPointSizeF(size);
+                        if (joinsLetters(font, uncolored))
+                            continue;
+
+                        table->setFont(font);
+                        const QFontMetrics metrics(font);
+                        const int line{ metrics.lineSpacing() };
+
+                        // The first column has room for a short word, in many fonts not for an ellipsis.
+                        const int air{ 2 * (table->style()->pixelMetric(QStyle::PixelMetric::PM_FocusFrameHMargin, nullptr, table) + 1) };
+                        const QList<int> columns{ metrics.horizontalAdvance(QStringLiteral("to")) + air + 1, metrics.horizontalAdvance(QStringLiteral("line o")) + air
+                                                , metrics.horizontalAdvance(QStringLiteral("line one and a")) + air };
+                        int differs{ 0 };
+                        for (int step = 0; step < columns.size() * 2; ++step)
+                        {
+                            const int column{ columns[step / 2] };
+                            emit bar->signalWordWrapToggled((step % 2) != 0);
+                            table->setColumnWidth(colText, column);
+                            for (int height : { line + 3, line + 4, (line * 3) / 2, line * 2 + 4, line * 9 })
+                            {
+                                table->setRowHeight(second, height);
+                                view->setRowMarker(nullptr);
+                                const QImage byTable{ cellOf() };
+                                view->setRowMarker(marker);
+                                if (cellOf() != byTable)
+                                {
+                                    ++differs;
+                                    std::printf("  differs: font '%s' %.1f pt, wrap %d, column %d, row %d\n", qPrintable(family), size, step % 2, column, height);
+                                }
+                            }
+                        }
+
+                        CHECK(differs == 0);
+                    }
+                }
+
+                table->setFont(usual);
+                emit bar->signalWordWrapToggled(false);
+                table->setRowHeight(second, oneLine);
+                table->setColumnWidth(colText, width);
+                table->setCurrentIndex(QModelIndex());
+                QApplication::processEvents();
+                marked.text[0].format = colored;
+                view->setRowMarker(nullptr);
+                const QImage base{ LusanTest::pictureOf(*table->viewport()) };
+                const QRect otherRow{ table->visualRect(table->model()->index(second - 1, 0)).united(table->visualRect(table->model()->index(second - 1, colText))) };
+                view->setRowMarker(marker);
+
+                // A mark behind the end of the text draws nothing.
+                marked.text[0].start = 400;
+                CHECK(countOf(LusanTest::pictureOf(*table->viewport()), second, colText, ground) == 0);
+
+                marked.text.clear();
+                marked.row = QColor(250, 40, 40);
+                const QImage tinted{ LusanTest::pictureOf(*table->viewport()) };
+                const QRect seen{ table->visualRect(table->model()->index(second, colText)).intersected(tinted.rect()) };
+                const QPoint corner{ seen.topRight() + QPoint(-4, 3) };
+                CHECK(seen.contains(corner) && (tinted.pixel(corner) != base.pixel(corner)));
+                CHECK(tinted.copy(otherRow) == base.copy(otherRow));
+
+                view->setRowMarker(nullptr);
+                CHECK(LusanTest::pictureOf(*table->viewport()) == base);
+            }
+
+            std::printf("[bar] an added control gets its place and gives it back\n");
+            {
+                LogSessionBar* bar{ view->getSessionBar() };
+                QLabel* control{ new QLabel(QStringLiteral("extra")) };
+                control->hide();
+                bar->addControl(control);
+                QApplication::processEvents();
+                const int height{ bar->height() };
+                CHECK((control->window() == &window) && control->isHidden());
+                control->show();
+                QApplication::processEvents();
+                CHECK(control->isVisible() && (control->width() >= control->sizeHint().width()) && (bar->height() == height));
+
+                // The text grows until the bar has to hide another entry to keep all of it.
+                const auto entries{ [control]() {
+                        int result{ 0 };
+                        for (const QWidget* entry : control->parentWidget()->findChildren<QWidget*>(Qt::FindChildOption::FindDirectChildrenOnly))
+                        {
+                            result += (entry->isHidden() ? 0 : 1);
+                        }
+                        return result;
+                    } };
+                const int all{ entries() };
+                bool isWhole{ true };
+                for (int length = 6; (length < 400) && isWhole && (entries() == all); ++length)
+                {
+                    control->setText(QString(length, QChar('x')));
+                    LusanTest::letPass(0);
+                    isWhole = (control->width() >= control->sizeHint().width()) && (bar->ctrlMoveBottom()->geometry().right() <= bar->width());
+                }
+
+                CHECK(isWhole);
+                CHECK(entries() < all);
+                control->setText(QStringLiteral("extra"));
+                LusanTest::letPass(0);
+                CHECK(entries() == all);
+                delete control;
             }
 
             std::printf("[mouse] a press on a cell reaches its column after the row is selected\n");
@@ -470,7 +719,7 @@ int main(int argc, char* argv[])
         options.updateWorkspace(space);
 
         MdiMainWindow window;
-        window.resize(1400, 900);
+        window.resize(LusanTest::roomFor(1400, 900));
         window.show();
         QApplication::processEvents();
 

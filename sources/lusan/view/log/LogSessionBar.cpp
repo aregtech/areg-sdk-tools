@@ -93,6 +93,8 @@ LogSessionBar::LogSessionBar(LogSessionBar::eSessionMode mode, QWidget* parent /
     , mNoticeLink   { }
     , mButtons      ( )
     , mShrinkable   ( )
+    , mAdded        ( )
+    , mAddedWidth   (0)
     , mAddress      ( )
     , mFullPath     ( )
     , mStateHint    ( )
@@ -828,12 +830,24 @@ void LogSessionBar::_applyDensity(int level)
     _drawCounters();
 }
 
+int LogSessionBar::_addedWidth(void) const
+{
+    int result{ 0 };
+    for (const QPointer<QWidget>& control : mAdded)
+    {
+        result += ((control != nullptr) && (control->isHidden() == false) ? control->sizeHint().width() : 0);
+    }
+
+    return result;
+}
+
 void LogSessionBar::_updateDensity(void)
 {
     if (mInDensity)
         return;
 
     mInDensity = true;
+    mAddedWidth = _addedWidth();
     const int maxLevel{ 3 + static_cast<int>(mShrinkable.size()) };
     for (int level = 0; level <= maxLevel; ++level)
     {
@@ -843,6 +857,35 @@ void LogSessionBar::_updateDensity(void)
     }
 
     mInDensity = false;
+}
+
+void LogSessionBar::addControl(QWidget* control)
+{
+    mMainLayout->insertWidget(mMainLayout->indexOf(mCounters), control);
+    mAdded.append(control);
+    control->installEventFilter(this);
+
+    // A control without a layout of its own reports a new size to the row only.
+    mMainLayout->parentWidget()->installEventFilter(this);
+    _updateDensity();
+}
+
+bool LogSessionBar::eventFilter(QObject* watched, QEvent* event)
+{
+    const QEvent::Type type{ event->type() };
+    if (watched == mMainLayout->parentWidget())
+    {
+        if ((type == QEvent::Type::LayoutRequest) && (_addedWidth() != mAddedWidth))
+        {
+            _updateDensity();
+        }
+    }
+    else if ((type == QEvent::Type::ShowToParent) || (type == QEvent::Type::HideToParent) || (type == QEvent::Type::LayoutRequest))
+    {
+        _updateDensity();
+    }
+
+    return QWidget::eventFilter(watched, event);
 }
 
 void LogSessionBar::resizeEvent(QResizeEvent* event)

@@ -23,6 +23,7 @@
  * Includes
  ************************************************************************/
 #include <QAbstractItemModel>
+#include <QHash>
 #include <QList>
 #include <QMap>
 #include <QSet>
@@ -197,6 +198,21 @@ public:
      * \brief   Draws the rows of every scope of every process again.
      **/
     void showAllScopes(void);
+
+    /**
+     * \brief   Draws or stops drawing the rows of whole processes. The log window filters its
+     *          rows once, however many processes change.
+     * \param   targets The processes to change, true to draw their rows.
+     * \return  Returns true if the tree has at least one of the processes.
+     **/
+    bool setTargetsShown(const QHash<ITEM_ID, bool>& targets);
+
+    /**
+     * \brief   Returns whether the rows of a process are drawn: all, some or none of them.
+     *          A process the tree does not have counts as drawn.
+     * \param   target  The ID of the process.
+     **/
+    Qt::CheckState targetShownState(ITEM_ID target) const;
 
     /**
      * \brief   Returns true if at least one scope of any process is hidden.

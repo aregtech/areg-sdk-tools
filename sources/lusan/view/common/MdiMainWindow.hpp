@@ -55,6 +55,7 @@ class QListView;
 class QMdiArea;
 class QMdiSubWindow;
 class QMenu;
+class QSplitter;
 class QTabWidget;
 class QToolBar;
 class QTreeView;
@@ -296,6 +297,18 @@ public:
     void watchDockFloating(ads::CDockWidget* dock);
 
     /**
+     * \brief   Returns the splitter a docked dock shares its space in, or nullptr if it is
+     *          floating or shares its space with nothing.
+     **/
+    QSplitter* splitterOf(ads::CDockWidget* dock) const;
+
+    /**
+     * \brief   Gives a docked dock the height or the width, whichever its splitter shares out.
+     *          The others share the rest in the proportion they had.
+     **/
+    void setDockedExtent(ads::CDockWidget* dock, int wanted);
+
+    /**
      * \brief   Sets the minimum height of the central dock area to what the editor area needs,
      *          so no dock can squeeze the editor area past the page tabs of its windows.
      **/
@@ -338,9 +351,11 @@ public:
 
     /**
      * \brief   Opens the Output Window and brings the tab of the given page forward.
-     * \param   page    The page of a tab of the Output Window.
+     * \param   page        The page of a tab of the Output Window.
+     * \param   minHeight   A docked Output Window that is lower grows to this height, but to no
+     *                      more than half of the height it shares with the documents.
      **/
-    void showOutputPage(QWidget& page);
+    void showOutputPage(QWidget& page, int minHeight = 0);
 
     /**
      * \brief   Returns the Output Window for scopes logs.

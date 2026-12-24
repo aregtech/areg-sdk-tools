@@ -24,9 +24,13 @@
 #include <QByteArray>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QFontMetrics>
+#include <QImage>
+#include <QSize>
 #include <QString>
 #include <QThread>
 #include <QTimer>
+#include <QWidget>
 
 #include <cstdio>
 #include <functional>
@@ -88,6 +92,33 @@ namespace LusanTest
 #endif  // Q_OS_WIN
 
         silenceAbortDialog();
+    }
+
+    /**
+     * \brief   Returns the size with room for the same content when the text is larger. The given
+     *          size is meant for a text line of 16 units. A smaller text keeps the size.
+     * \param   width   The width for the usual text.
+     * \param   height  The height for the usual text.
+     **/
+    inline QSize roomFor(int width, int height)
+    {
+        const int line{ qMax(16, QFontMetrics(QApplication::font()).lineSpacing()) };
+        return QSize((width * line) / 16, (height * line) / 16);
+    }
+
+    /**
+     * \brief   Returns the picture of a widget where one pixel is one unit of the widget, on a screen
+     *          of any scale. A place in the widget is the same place in the picture.
+     * \param   widget  The widget to draw.
+     **/
+    inline QImage pictureOf(QWidget& widget)
+    {
+        // Applies the pending layout, as a grab does.
+        (void)widget.grab(QRect(0, 0, 1, 1));
+        QImage result(widget.size(), QImage::Format::Format_ARGB32_Premultiplied);
+        result.fill(Qt::GlobalColor::transparent);
+        widget.render(&result);
+        return result;
     }
 
     //!< A wait this long is a hang, on a machine of any speed.

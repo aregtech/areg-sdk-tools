@@ -29,6 +29,7 @@
 
 #include "areg/base/DateTime.hpp"
 
+#include <QSignalBlocker>
 #include <QTimer>
 
 LoggingScopesModelBase::LoggingScopesModelBase(QObject* parent)
@@ -545,6 +546,46 @@ void LoggingScopesModelBase::showAllScopes(void)
 
     _notifyBranchChanged(mRootIndex);
     emit dataChanged(this->index(0, LoggingScopesModelBase::ColumnShow, mRootIndex), this->index(roots - 1, LoggingScopesModelBase::ColumnCount - 1, mRootIndex));
+}
+
+bool LoggingScopesModelBase::setTargetsShown(const QHash<ITEM_ID, bool>& targets)
+{
+    bool found{ false };
+    {
+        const QSignalBlocker quiet(mLoggingModel);
+        const int roots{ rowCount(mRootIndex) };
+        for (int row = 0; row < roots; ++row)
+        {
+            const QModelIndex index{ this->index(row, LoggingScopesModelBase::ColumnShow, mRootIndex) };
+            const ScopeRoot* root{ static_cast<const ScopeRoot*>(static_cast<ScopeNodeBase*>(index.internalPointer())) };
+            const auto target{ root != nullptr ? targets.constFind(root->getRootId()) : targets.constEnd() };
+            if (target != targets.constEnd())
+            {
+                setScopeShown(index, target.value());
+                found = true;
+            }
+        }
+    }
+
+    if (found && (mLoggingModel != nullptr))
+    {
+        emit mLoggingModel->signalRefusedScopesChanged();
+    }
+
+    return found;
+}
+
+Qt::CheckState LoggingScopesModelBase::targetShownState(ITEM_ID target) const
+{
+    const int roots{ rowCount(mRootIndex) };
+    for (int row = 0; row < roots; ++row)
+    {
+        const ScopeNodeBase* node{ static_cast<const ScopeNodeBase*>(index(row, LoggingScopesModelBase::ColumnShow, mRootIndex).internalPointer()) };
+        if ((node != nullptr) && (static_cast<const ScopeRoot*>(node)->getRootId() == target))
+            return node->shownState();
+    }
+
+    return Qt::CheckState::Checked;
 }
 
 bool LoggingScopesModelBase::hasHiddenScopes(void) const
