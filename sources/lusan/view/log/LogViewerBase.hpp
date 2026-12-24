@@ -41,6 +41,7 @@ class LogColumnPicker;
 class LogEmptyState;
 class LogFilterPanel;
 class LogHitMap;
+class LoggingScopesModelBase;
 class NaviLogScopeBase;
 class LogSessionBar;
 class LogTableHeader;
@@ -213,6 +214,20 @@ public:
      *          has already dropped it.
      **/
     bool showLogRow(uint32_t rowId);
+
+    /**
+     * \brief   Draws or stops drawing the rows of whole processes, as the check boxes of the
+     *          scope panel do.
+     * \param   sources The processes to change, true to draw their rows.
+     * \return  Returns false if the scope panel does not show the scopes of this window now.
+     **/
+    bool setSourcesShown(const QHash<ITEM_ID, bool>& sources);
+
+    /**
+     * \brief   Returns whether the rows of a process are drawn: all, some or none of them.
+     * \param   source  The ID of the process.
+     **/
+    Qt::CheckState sourceShownState(ITEM_ID source) const;
 
     /**
      * \brief   Sets the marks of rows on the map of the scrollbar, in a lane of their own beside
@@ -613,6 +628,12 @@ private:
      *          Null when the main window is not known.
      **/
     NaviLogScopeBase* _scopePanel(void) const;
+
+    /**
+     * \brief   Returns the scopes of this window, or nullptr when the scope panel shows the
+     *          scopes of another window.
+     **/
+    LoggingScopesModelBase* _scopesOfWindow(void) const;
 
     /**
      * \brief   Applies the columns the workspace remembers. Does nothing when it holds none.

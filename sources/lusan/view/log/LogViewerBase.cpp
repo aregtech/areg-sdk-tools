@@ -39,6 +39,7 @@
 #include "lusan/model/log/LogFlatRowsModel.hpp"
 #include "lusan/model/log/LogViewerFilter.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
+#include "lusan/model/log/LoggingScopesModelBase.hpp"
 #include "lusan/view/log/LogTextHighlight.hpp"
 
 #include "areg/base/DateTime.hpp"
@@ -1307,6 +1308,25 @@ bool LogViewerBase::showLogRow(uint32_t rowId)
 
     selectSourceElement(mLogModel->index(row, 0));
     return true;
+}
+
+bool LogViewerBase::setSourcesShown(const QHash<ITEM_ID, bool>& sources)
+{
+    LoggingScopesModelBase* scopes{ _scopesOfWindow() };
+    return (scopes != nullptr) && scopes->setTargetsShown(sources);
+}
+
+Qt::CheckState LogViewerBase::sourceShownState(ITEM_ID source) const
+{
+    const LoggingScopesModelBase* scopes{ _scopesOfWindow() };
+    return (scopes != nullptr ? scopes->targetShownState(source) : Qt::CheckState::Checked);
+}
+
+LoggingScopesModelBase* LogViewerBase::_scopesOfWindow(void) const
+{
+    const NaviLogScopeBase* panel{ _scopePanel() };
+    LoggingScopesModelBase* scopes{ panel != nullptr ? panel->getScopesModel() : nullptr };
+    return ((scopes != nullptr) && (scopes->getLoggingModel() == mLogModel) ? scopes : nullptr);
 }
 
 void LogViewerBase::setRowMarks(const LogHitMap::RowMarks& marks)

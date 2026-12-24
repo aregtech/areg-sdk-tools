@@ -164,6 +164,11 @@ public:
     bool applyScopeMenu(const QAction& action, const QModelIndex& node);
 
     /**
+     * \brief   Returns the model of the scope tree, or nullptr.
+     **/
+    inline LoggingScopesModelBase* getScopesModel(void) const;
+
+    /**
      * \brief   Sets the scope model and binds it to the scope tree.
      * \param   model   The scope model to show in the tree.
      **/
@@ -610,6 +615,11 @@ inline SearchLineEdit* NaviLogScopeBase::ctrlScopeFilter(void) const
 inline SearchLineEdit* NaviLogScopeBase::ctrlScopeFind(void) const
 {
     return mFindEdit;
+}
+
+inline LoggingScopesModelBase* NaviLogScopeBase::getScopesModel(void) const
+{
+    return mScopesModel;
 }
 
 #endif  // LUSAN_VIEW_COMMON_NAVILOGSCOPEBASE_HPP
