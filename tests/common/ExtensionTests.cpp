@@ -256,7 +256,11 @@ namespace
             ++menuCalls;
             if (addEntries)
             {
-                menu.addAction(anchorText(anchor));
+                QAction* entry{ menu.addAction(anchorText(anchor)) };
+                if (anchor == NELusanExt::eAnchor::HelpEnd)
+                {
+                    entry->setShortcut(helpKey);
+                }
             }
         }
 
@@ -353,6 +357,7 @@ namespace
         }
 
         bool        addEntries{ false };
+        QKeySequence helpKey;   //!< The key of the entry in the Help menu.
         int         menuCalls{ 0 };
         QString     overlay;
         QString     edition;
@@ -517,6 +522,46 @@ namespace
 
         check(indexOf(help, QStringLiteral("About &Qt")) == actionCount(help) - 2, "About Qt comes before About Lusan");
         check(indexOf(help, QStringLiteral("&About Lusan")) == actionCount(help) - 1, "About Lusan is the last entry");
+    }
+
+    //!< Returns the texts of the Help entries that have the key F1.
+    QStringList helpKeyEntries()
+    {
+        MdiMainWindow window;
+        QStringList result;
+        const QMenu* help{ topMenu(window, QStringLiteral("&Help")) };
+        if (help != nullptr)
+        {
+            for (const QAction* action : help->actions())
+            {
+                if (action->shortcuts().contains(QKeySequence(Qt::Key_F1)))
+                {
+                    result.append(action->text());
+                }
+            }
+        }
+
+        return result;
+    }
+
+    void testHelpKey(LusanApplication& app)
+    {
+        std::printf("[help key] one entry of the Help menu has F1\n");
+
+        const QStringList documentation{ QStringLiteral("&Documentation") };
+        check(helpKeyEntries() == documentation, "without an extension F1 opens the documentation");
+
+        QStringList journal;
+        TestExtension ext(QStringLiteral("test"), 0, true, journal);
+        ext.addEntries = true;
+        LusanExtensions::registerExtension(ext);
+        LusanExtensions::initialize(app);
+        check(helpKeyEntries() == documentation, "an entry without a key leaves F1 to the documentation");
+
+        ext.helpKey = QKeySequence(Qt::Key_F1);
+        check(helpKeyEntries() == QStringList{ anchorText(NELusanExt::eAnchor::HelpEnd) }, "an entry with F1 takes the key from the documentation");
+        LusanExtensions::unregisterExtension(ext);
+        check(helpKeyEntries() == documentation, "after the extension is removed F1 opens the documentation again");
     }
 
     void testRegistry(LusanApplication& app)
@@ -885,6 +930,7 @@ int main(int argc, char* argv[])
     LusanApplication::setApplicationName(QStringLiteral("lusan_extension_tests"));
 
     testHelpMenu();
+    testHelpKey(app);
     testRegistry(app);
     testMainWindow(app);
     testDurationFilter(app);
