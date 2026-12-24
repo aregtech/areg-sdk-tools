@@ -302,6 +302,12 @@ SMPropertiesPanel::~SMPropertiesPanel()
 {
     mModel.getNotifier().disconnect(this);
     mModel.getSelectionModel().disconnect(this);
+
+    // A field that goes with the cursor in it still reports the end of the edit.
+    for (QWidget* child : findChildren<QWidget*>())
+    {
+        child->disconnect(this);
+    }
 }
 
 QSize SMPropertiesPanel::minimumSizeHint() const
@@ -336,8 +342,8 @@ void SMPropertiesPanel::buildStatePage()
     mTransitions = new ReorderList(this);
     mStateDesc = new QPlainTextEdit(this);
 
-    // The transitions list stays compact; the multi-line description takes the room below it.
-    mTransitions->setMaximumHeight(120);
+    // The transitions list stays compact, about eight rows of text.
+    mTransitions->setMaximumHeight(qMax(120, (mTransitions->fontMetrics().lineSpacing() * 8) + (mTransitions->frameWidth() * 2)));
     mStateDesc->setObjectName(QStringLiteral("smStateDescription"));
     mStateDesc->setPlaceholderText(tr("Description"));
     mStateDesc->installEventFilter(this);   // commit on focus-out (no editingFinished signal)

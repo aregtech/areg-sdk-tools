@@ -35,13 +35,18 @@
 
 #include "lusan/app/LusanApplication.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
+#include "lusan/model/sm/StateMachineModel.hpp"
+#include "lusan/model/sm/SMSelectionModel.hpp"
 #include "lusan/view/common/MdiChild.hpp"
 #include "lusan/view/common/MdiMainWindow.hpp"
+#include "lusan/view/common/NaviDesignPanel.hpp"
 #include "lusan/view/common/NaviTabRail.hpp"
 #include "lusan/view/common/NavigationDock.hpp"
 #include "lusan/view/common/SearchLineEdit.hpp"
 #include "lusan/view/log/LiveLogViewer.hpp"
 #include "lusan/view/log/LogSessionBar.hpp"
+#include "lusan/view/sm/SMDesign.hpp"
+#include "lusan/view/sm/SMPropertiesPanel.hpp"
 
 #include "tests/common/UiTestEnv.hpp"
 
@@ -54,15 +59,18 @@
 #include <QHash>
 #include <QItemSelectionModel>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMainWindow>
 #include <QMdiArea>
 #include <QMdiSubWindow>
 #include <QMouseEvent>
+#include <QSettings>
 #include <QSplitter>
 #include <QStandardPaths>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTableView>
+#include <QTemporaryDir>
 #include <QToolButton>
 
 #include <DockAreaWidget.h>
@@ -465,6 +473,104 @@ int main(int argc, char* argv[])
                 check(area->activeSubWindow() == windows.at(4), "the order of activation survives a tab move");
             }
         }
+    }
+
+    std::printf("[properties] a name typed in the navigation panel is kept when the document is left\n");
+    if (area != nullptr)
+    {
+        QTemporaryDir dir;
+        const QString data{ QStringLiteral(LUSAN_TEST_DATA_DIR) + QStringLiteral("/FullFeature.fsml") };
+        const QStringList files{ dir.filePath(QStringLiteral("one.fsml")), dir.filePath(QStringLiteral("two.fsml")) };
+        QList<QMdiSubWindow*> windows;
+        for (const QString& file : files)
+        {
+            check(QFile::copy(data, file) && window.openFile(file), "the document opens");
+            QApplication::processEvents();
+            windows.append(area->activeSubWindow());
+            QTabWidget* tabs{ windows.last()->widget()->findChild<QTabWidget*>(QString(), Qt::FindDirectChildrenOnly) };
+            check(tabs != nullptr, "the document has pages");
+            if (tabs != nullptr)
+            {
+                tabs->setCurrentIndex(tabs->count() - 1);
+            }
+        }
+
+        // The place of the panel is a setting, so the settings of the reader stay out of it.
+        const QString appName{ QCoreApplication::applicationName() };
+        QCoreApplication::setApplicationName(QStringLiteral("lusan-window-test"));
+        window.setDesignWidgetPlacement(MdiMainWindow::eDesignWidget::Properties, MdiMainWindow::eDesignPlace::InNavigation);
+        window.activateWindow();
+        const auto typeName{ [&](QMdiSubWindow* sub, const QString& name) {
+                window.activateWindow();
+                area->setActiveSubWindow(sub);
+                LusanTest::letPass(0);
+                SMDesign* design{ sub->widget()->findChild<SMDesign*>() };
+                NaviDesignPanel* host{ window.findChild<NaviDesignPanel*>() };
+                const SMStateEntry* state{ design != nullptr ? design->getModel().getData().findState(QStringLiteral("Operational")) : nullptr };
+                check((host != nullptr) && (state != nullptr), "the navigation shows the Properties panel, the document has the state");
+                if ((host == nullptr) || (state == nullptr))
+                    return 0u;
+
+                const uint32_t id{ state->getId() };
+                design->getModel().getSelectionModel().setSelection(QList<uint32_t>{ id });
+                LusanTest::letPass(0);
+                QLineEdit* field{ nullptr };
+                for (QLineEdit* edit : window.findChildren<QLineEdit*>())
+                {
+                    field = (edit->isVisible() && (edit->text() == QStringLiteral("Operational")) ? edit : field);
+                }
+
+                check(field != nullptr, "the panel shows the name of the state");
+                if (field != nullptr)
+                {
+                    field->setFocus();
+                    field->selectAll();
+                    field->insert(name);
+                    check(field->hasFocus(), "the cursor is in the name");
+                }
+
+                return id;
+            } };
+
+        const uint32_t first{ typeName(windows[0], QStringLiteral("Working")) };
+        SMDesign* design{ windows[0]->widget()->findChild<SMDesign*>() };
+        area->setActiveSubWindow(windows[1]);
+        LusanTest::letPass(0);
+        const SMStateEntry* renamed{ design->getModel().getData().findStateById(first) };
+        check((renamed != nullptr) && (renamed->getName() == QStringLiteral("Working")), "the name typed before the switch is in the document");
+
+        // A panel of its own goes with the cursor in the name of the state.
+        {
+            SMPropertiesPanel panel(design->getModel());
+            panel.show();
+            panel.activateWindow();
+            QApplication::processEvents();
+            QLineEdit* field{ nullptr };
+            for (QLineEdit* edit : panel.findChildren<QLineEdit*>())
+            {
+                field = (edit->isVisible() && (edit->text() == QStringLiteral("Working")) ? edit : field);
+            }
+
+            check((field != nullptr) && (panel.currentPage() == SMPropertiesPanel::PageState), "the panel shows the state");
+            if (field != nullptr)
+            {
+                field->setFocus();
+                check(field->hasFocus(), "the cursor is in the panel");
+            }
+        }
+
+        // The document goes with the cursor still in the panel that shows it.
+        typeName(windows[1], QStringLiteral("Leaving"));
+        closeWindow(windows[1]);
+        QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        LusanTest::letPass(0);
+        check(area->subWindowList().contains(windows[1]) == false, "the document closes while its state is edited");
+        closeWindow(windows[0]);
+        QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        LusanTest::letPass(0);
+        window.setDesignWidgetPlacement(MdiMainWindow::eDesignWidget::Properties, MdiMainWindow::eDesignPlace::InDesign);
+        QSettings(QCoreApplication::organizationName(), QCoreApplication::applicationName()).clear();
+        QCoreApplication::setApplicationName(appName);
     }
 
     std::printf("[live logs] picking a row stops the table following the newest log\n");
