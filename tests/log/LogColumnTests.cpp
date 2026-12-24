@@ -27,6 +27,7 @@
 #include "lusan/model/log/IELogColumn.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
 #include "lusan/view/common/MdiMainWindow.hpp"
+#include "lusan/view/log/LogSessionBar.hpp"
 #include "lusan/view/log/LogTableHeader.hpp"
 #include "lusan/view/log/OfflineLogViewer.hpp"
 
@@ -42,12 +43,14 @@
 #include <QBrush>
 #include <QColor>
 #include <QImage>
+#include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QStandardPaths>
 #include <QStyleOptionViewItem>
 #include <QTableView>
 #include <QTemporaryDir>
+#include <QToolButton>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 
@@ -416,6 +419,50 @@ int main(int argc, char* argv[])
 
                 CHECK(lane.mPainted.isEmpty());
                 CHECK(marks.mMatching);
+            }
+
+            std::printf("[process] the column of the process takes the colour of the process, the others do not\n");
+            {
+                const int colSource{ model->fromColumnToIndex(eColumn::LogColumnSourceId) };
+                const QColor color(200, 20, 180);
+                const auto edgeOf{ [table](const QImage& image, int row, int column) {
+                        const QRect cell{ table->visualRect(table->model()->index(row, column)) };
+                        return QColor(image.pixel(cell.left() + 1, cell.center().y()));
+                    } };
+                const QImage plain{ table->viewport()->grab().toImage() };
+                view->setSourceColor([color](ITEM_ID source) { return (source == 256u ? color : QColor()); });
+                const QImage tinted{ table->viewport()->grab().toImage() };
+                int colored{ 0 };
+                for (int row = 0; row < RowCount; ++row)
+                {
+                    const bool isApp{ model->getLogData(static_cast<uint32_t>(row))->logCookie == 256u };
+                    colored += (isApp ? 1 : 0);
+                    CHECK((edgeOf(tinted, row, colSource) == color) == isApp);
+                    CHECK(edgeOf(tinted, row, colText) == edgeOf(plain, row, colText));
+                }
+
+                CHECK(colored == LogCount);
+                view->setSourceColor(nullptr);
+                CHECK(table->viewport()->grab().toImage() == plain);
+            }
+
+            std::printf("[bar] an added control gets its place and gives it back\n");
+            {
+                LogSessionBar* bar{ view->getSessionBar() };
+                QLabel* control{ new QLabel(QStringLiteral("extra")) };
+                control->hide();
+                bar->addControl(control);
+                QApplication::processEvents();
+                const int height{ bar->height() };
+                CHECK((control->window() == &window) && control->isHidden());
+                control->show();
+                QApplication::processEvents();
+                CHECK(control->isVisible() && (control->width() >= control->sizeHint().width()) && (bar->height() == height));
+                control->setText(QString(40, QChar('x')));
+                QApplication::processEvents();
+                CHECK(control->width() >= control->sizeHint().width());
+                CHECK(bar->ctrlMoveBottom()->geometry().right() <= bar->width());
+                delete control;
             }
 
             std::printf("[mouse] a press on a cell reaches its column after the row is selected\n");

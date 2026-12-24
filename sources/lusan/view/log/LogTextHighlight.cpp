@@ -46,6 +46,7 @@ LogTextHighlight::LogTextHighlight(const LogSearchModel::sFoundPos& foundPos, QO
     , mElideLeft(0)
     , mWordWrap (false)
     , mMaxLines (4)
+    , mSourceColor( )
 {
 }
 
@@ -82,7 +83,34 @@ void LogTextHighlight::initStyleOption(QStyleOptionViewItem* option, const QMode
 
 void LogTextHighlight::paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const
 {
-    _paintCell(painter, option, index);
+    const QColor color{ _sourceColorOf(index) };
+    if (color.isValid() == false)
+    {
+        _paintCell(painter, option, index);
+        return;
+    }
+
+    // The text starts after the edge, so the edge never covers it.
+    QStyleOptionViewItem cell{ option };
+    cell.rect.setLeft(option.rect.left() + LogTextHighlight::SourceEdge);
+    painter->fillRect(option.rect, NELogPalette::withOpacity(color, NELogPalette::eLogOpacity::OpacityTint));
+    _paintCell(painter, cell, index);
+    painter->fillRect(QRect(option.rect.topLeft(), QSize(LogTextHighlight::SourceEdge, option.rect.height())), color);
+}
+
+QColor LogTextHighlight::_sourceColorOf(const QModelIndex& index) const
+{
+    if (mSourceColor == nullptr)
+        return QColor();
+
+    const QModelIndex source{ LoggingModelBase::toLogModelIndex(index) };
+    const LoggingModelBase* model{ LoggingModelBase::isChildRow(source) ? nullptr : qobject_cast<const LoggingModelBase*>(source.model()) };
+    const LoggingModelBase::eColumn column{ model != nullptr ? model->fromIndexToColumn(source.column()) : LoggingModelBase::eColumn::LogColumnInvalid };
+    if ((column != LoggingModelBase::eColumn::LogColumnSource) && (column != LoggingModelBase::eColumn::LogColumnSourceId))
+        return QColor();
+
+    const areg::LogEntry* entry{ model->getLogData(static_cast<uint32_t>(source.row())) };
+    return (entry != nullptr ? mSourceColor(entry->logCookie) : QColor());
 }
 
 void LogTextHighlight::_paintCell(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const

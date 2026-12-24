@@ -26,7 +26,10 @@
 #include "lusan/model/log/LogSearchModel.hpp"
 #include "areg/base/areg_global.h"
 
+#include <QColor>
 #include <QIcon>
+
+#include <functional>
 
 /************************************************************************
  * Dependencies
@@ -58,6 +61,12 @@ public:
     //!< The width of the edge that marks a row the Scope Analyzer currently holds.
     static constexpr int    AnalyzedEdge{ 2 };
 
+    //!< The width of the edge in the colour of the process, in the columns that name the process.
+    static constexpr int    SourceEdge  { 4 };
+
+    //!< Returns the colour of a process, or an invalid colour for a process without one.
+    using SourceColor = std::function<QColor(ITEM_ID)>;
+
     LogTextHighlight(const LogSearchModel::sFoundPos& foundPos, QObject* parent = nullptr);
     virtual ~LogTextHighlight() = default;
 
@@ -84,6 +93,12 @@ public:
      * \brief   Returns true when a long message is broken over several lines.
      **/
     inline bool isWordWrap(void) const;
+
+    /**
+     * \brief   Sets the colours of the processes. The columns that name the process are tinted and
+     *          get an edge in its colour. An empty function draws no colours.
+     **/
+    inline void setSourceColor(const LogTextHighlight::SourceColor& colorOf);
 
     /**
      * \brief   Returns the height a cell needs to hold its text, in the width it is given.
@@ -157,6 +172,11 @@ private:
     void _paintDayChange(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const;
 
     /**
+     * \brief   Returns the colour of the process if the cell names one, or an invalid colour.
+     **/
+    QColor _sourceColorOf(const QModelIndex& index) const;
+
+    /**
      * \brief   Draws the content of one cell in the given place.
      **/
     void _paintCell(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const;
@@ -177,6 +197,7 @@ private:
     quint32                          mElideLeft;    //!< The columns whose text is cut at its left end.
     bool                             mWordWrap;     //!< True while a long message is broken over several lines.
     int                              mMaxLines;     //!< The most lines one row may take while wrapping.
+    SourceColor                      mSourceColor;  //!< The colours of the processes, or empty.
 
 //////////////////////////////////////////////////////////////////////////
 // Forbidden calls
@@ -197,6 +218,11 @@ inline void LogTextHighlight::setWordWrap(bool wrap, int maxLines)
 {
     mWordWrap = wrap;
     mMaxLines = qMax(1, maxLines);
+}
+
+inline void LogTextHighlight::setSourceColor(const LogTextHighlight::SourceColor& colorOf)
+{
+    mSourceColor = colorOf;
 }
 
 inline bool LogTextHighlight::isWordWrap(void) const

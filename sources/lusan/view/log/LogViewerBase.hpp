@@ -230,6 +230,13 @@ public:
     Qt::CheckState sourceShownState(ITEM_ID source) const;
 
     /**
+     * \brief   Sets the colours of the processes in the columns that name the process, and draws
+     *          the table again. Call it again when a colour has changed.
+     * \param   colorOf Returns the colour of a process, or an invalid colour. Empty for no colours.
+     **/
+    void setSourceColor(const LogTextHighlight::SourceColor& colorOf);
+
+    /**
      * \brief   Sets the marks of rows on the map of the scrollbar, in a lane of their own beside
      *          the search marks. An empty list removes the lane.
      * \param   marks   The marks by the database id of the row.

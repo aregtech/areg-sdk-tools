@@ -1322,6 +1322,15 @@ Qt::CheckState LogViewerBase::sourceShownState(ITEM_ID source) const
     return (scopes != nullptr ? scopes->targetShownState(source) : Qt::CheckState::Checked);
 }
 
+void LogViewerBase::setSourceColor(const LogTextHighlight::SourceColor& colorOf)
+{
+    if ((mHighlight != nullptr) && (mLogTable != nullptr))
+    {
+        mHighlight->setSourceColor(colorOf);
+        mLogTable->viewport()->update();
+    }
+}
+
 LoggingScopesModelBase* LogViewerBase::_scopesOfWindow(void) const
 {
     const NaviLogScopeBase* panel{ _scopePanel() };

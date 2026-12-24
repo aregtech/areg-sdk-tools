@@ -257,6 +257,12 @@ public:
     void setSpan(TIME64 firstUs, TIME64 lastUs);
 
     /**
+     * \brief   Adds a control before the row counters. The bar takes it over, and makes room for
+     *          it when it is shown or its content changes.
+     **/
+    void addControl(QWidget* control);
+
+    /**
      * \brief   Draws how many rows the table shows out of how many it holds.
      * \param   shown   The rows the filters let through.
      * \param   total   The rows the model holds.
@@ -324,6 +330,9 @@ signals:
 //////////////////////////////////////////////////////////////////////////
 protected:
     virtual void resizeEvent(QResizeEvent* event) override;
+
+    //!< Makes room for an added control when it is shown, hidden or changes its width.
+    virtual bool eventFilter(QObject* watched, QEvent* event) override;
 
 //////////////////////////////////////////////////////////////////////////
 // Hidden methods

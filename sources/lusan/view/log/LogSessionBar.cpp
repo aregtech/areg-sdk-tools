@@ -845,6 +845,24 @@ void LogSessionBar::_updateDensity(void)
     mInDensity = false;
 }
 
+void LogSessionBar::addControl(QWidget* control)
+{
+    mMainLayout->insertWidget(mMainLayout->indexOf(mCounters), control);
+    control->installEventFilter(this);
+    _updateDensity();
+}
+
+bool LogSessionBar::eventFilter(QObject* watched, QEvent* event)
+{
+    const QEvent::Type type{ event->type() };
+    if ((type == QEvent::Type::ShowToParent) || (type == QEvent::Type::HideToParent) || (type == QEvent::Type::LayoutRequest))
+    {
+        _updateDensity();
+    }
+
+    return QWidget::eventFilter(watched, event);
+}
+
 void LogSessionBar::resizeEvent(QResizeEvent* event)
 {
     QWidget::resizeEvent(event);
