@@ -52,7 +52,7 @@ namespace NELusanExt
         , DesignEnd             //!< Design menu, after the last entry.
         , ToolsBegin            //!< Tools menu, before Options.
         , ToolsEnd              //!< Tools menu, after Options.
-        , HelpEnd               //!< Help menu, before the About entries.
+        , HelpEnd               //!< Help menu, before the About entries. An entry with the key F1 takes it from Documentation.
         , ToolbarFile           //!< File toolbar, after the last button.
         , ToolbarEdit           //!< Edit toolbar, after the last button.
         , ToolbarView           //!< View toolbar, after the last button.

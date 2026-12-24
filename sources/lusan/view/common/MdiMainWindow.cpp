@@ -1269,17 +1269,21 @@ void MdiMainWindow::_createHelpMenu()
     mHelpMenu = menuBar()->addMenu(tr("&Help"));
 
     QAction* documentation{ _addHelpPage(tr("&Documentation"), tr("Open the user documentation in the web browser"), NEAppEdition::documentationUrl()) };
-    if (documentation != nullptr)
-    {
-        documentation->setShortcut(QKeySequence(Qt::Key_F1));
-    }
-
     _addHelpPage(tr("&Getting Started"), tr("Open the guide for the first start in the web browser"), NEAppEdition::gettingStartedUrl());
     _addHelpPage(tr("Release &Notes"), tr("Open the release notes in the web browser"), NEAppEdition::releaseNotesUrl());
     mHelpMenu->addSeparator();
     _addHelpPage(tr("&Report an Issue") + QChar(0x2026), tr("Open the form to report an issue in the web browser"), NEAppEdition::issuesUrl());
     mHelpMenu->addSeparator();
     LusanExtensions::populateMenu(NELusanExt::eAnchor::HelpEnd, *mHelpMenu, *this);
+
+    // F1 opens the documentation, unless an entry of an extension has the key.
+    const QKeySequence helpKey(Qt::Key_F1);
+    const QList<QAction*> entries{ mHelpMenu->actions() };
+    const bool isTaken{ std::any_of(entries.cbegin(), entries.cend(), [&helpKey](const QAction* entry) { return entry->shortcuts().contains(helpKey); }) };
+    if ((documentation != nullptr) && (isTaken == false))
+    {
+        documentation->setShortcut(helpKey);
+    }
 
     QAction* aboutQt{ mHelpMenu->addAction(tr("About &Qt"), qApp, &QApplication::aboutQt) };
     aboutQt->setStatusTip(tr("Show the version and the license of the Qt library"));
