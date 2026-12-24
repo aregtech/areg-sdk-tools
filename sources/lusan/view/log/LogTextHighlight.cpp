@@ -236,50 +236,87 @@ void LogTextHighlight::_paintMarkedText(QPainter* painter, const QStyleOptionVie
     // A line break keeps its place in the text, so the marks still fit.
     QString text{ ground.text };
     text.replace(QChar('\n'), QChar(QChar::SpecialCharacter::LineSeparator));
-    int shown{ static_cast<int>(text.length()) };
-    if (mWordWrap == false)
-    {
-        const QString cut{ ground.fontMetrics.elidedText(text, Qt::TextElideMode::ElideRight, box.width()) };
-        shown = (cut == text ? shown : static_cast<int>(cut.length()) - 1);
-        text  = cut;
-    }
-
     ground.text.clear();
     ground.features &= ~QStyleOptionViewItem::ViewItemFeature::HasDisplay;
     style->drawControl(QStyle::ControlElement::CE_ItemViewItem, &ground, painter, ground.widget);
 
-    QList<QTextLayout::FormatRange> ranges;
-    for (const QTextLayout::FormatRange& mark : marks)
-    {
-        if (mark.start < shown)
-        {
-            ranges.append(mark);
-            ranges.last().length = qMin(mark.length, shown - mark.start);
-        }
-    }
-
-    QTextLayout layout(text, ground.font);
+    // The lines are broken by the rules of the table: between words, as many as the cell has room for.
+    const bool isCentred{ (ground.displayAlignment & Qt::AlignmentFlag::AlignVCenter) != 0 };
     QTextOption shape;
-    shape.setWrapMode(mWordWrap ? QTextOption::WrapMode::WrapAtWordBoundaryOrAnywhere : QTextOption::WrapMode::NoWrap);
-    layout.setTextOption(shape);
-    layout.setFormats(ranges);
+    shape.setWrapMode(mWordWrap ? QTextOption::WrapMode::WordWrap : QTextOption::WrapMode::ManualWrap);
+    QTextLayout lines(text, ground.font);
+    lines.setTextOption(shape);
     qreal used{ 0.0 };
-    layout.beginLayout();
-    for (QTextLine line = layout.createLine(); line.isValid(); line = layout.createLine())
+    int last{ -1 };
+    lines.beginLayout();
+    for (QTextLine line = lines.createLine(); line.isValid(); line = lines.createLine())
     {
         line.setLineWidth(box.width());
         line.setPosition(QPointF(0.0, used));
         used += line.height();
-        if ((mWordWrap == false) || (used + line.height() > box.height()))
+        if (isCentred && (used + line.height() > box.height()))
+        {
+            last = (lines.createLine().isValid() ? line.lineNumber() : -1);
             break;
+        }
     }
 
-    layout.endLayout();
+    lines.endLayout();
+    const int top{ QStyle::alignedRect(Qt::LayoutDirection::LeftToRight, ground.displayAlignment, lines.boundingRect().size().toSize(), box).top() };
     const bool isSelected{ (ground.state & QStyle::StateFlag::State_Selected) != 0 };
     painter->save();
     painter->setClipRect(option.rect, Qt::ClipOperation::IntersectClip);
     painter->setPen(ground.palette.color(isSelected ? QPalette::ColorRole::HighlightedText : QPalette::ColorRole::Text));
-    layout.draw(painter, QPointF(box.left(), mWordWrap ? box.top() : box.top() + ((box.height() - used) / 2.0)));
+    for (int i = 0; i < lines.lineCount(); ++i)
+    {
+        const QTextLine line{ lines.lineAt(i) };
+        const qreal bottom{ top + line.y() + line.height() };
+        const bool isTooWide{ line.naturalTextWidth() > box.width() };
+
+        // A next line that shows less than its half is left out.
+        const bool isLast{ (i == last) || ((isTooWide == false) && (i + 1 < lines.lineCount()) &&
+                                           (static_cast<int>(bottom + (lines.lineAt(i + 1).height() / 2)) > box.top() + box.height())) };
+        QString part{ text.mid(line.textStart(), line.textLength()) };
+        int shown{ static_cast<int>(part.length()) };
+        if (isTooWide || isLast)
+        {
+            const QChar ellipsis(0x2026);
+            if (isLast)
+            {
+                part.chop(part.endsWith(QChar(QChar::SpecialCharacter::LineSeparator)) ? 1 : 0);
+                part += ellipsis;
+            }
+
+            part  = ground.fontMetrics.elidedText(part, Qt::TextElideMode::ElideRight, box.width());
+            shown = static_cast<int>(part.length()) - (part.endsWith(ellipsis) ? 1 : 0);
+        }
+
+        QList<QTextLayout::FormatRange> ranges;
+        for (const QTextLayout::FormatRange& mark : marks)
+        {
+            const int from{ qMax(mark.start - line.textStart(), 0) };
+            const int to  { qMin(mark.start + mark.length - line.textStart(), shown) };
+            if (from < to)
+            {
+                ranges.append(mark);
+                ranges.last().start  = from;
+                ranges.last().length = to - from;
+            }
+        }
+
+        QTextLayout drawn(part, ground.font);
+        QTextOption single;
+        single.setWrapMode(QTextOption::WrapMode::ManualWrap);
+        drawn.setTextOption(single);
+        drawn.setFormats(ranges);
+        drawn.beginLayout();
+        drawn.createLine().setLineWidth(box.width());
+        drawn.endLayout();
+        drawn.draw(painter, QPointF(box.left(), top + line.y()));
+        if ((bottom >= box.bottom()) || (i == last))
+            break;
+    }
+
     painter->restore();
 }
 

@@ -171,6 +171,9 @@ namespace
         QRect                   mPressedCell{ };
     };
 
+    //!< A message with short words, a long one and a line break.
+    constexpr char MessageText[]{ "line one and averylongsingleword to wrap\nnext line" };
+
     //!< Writes a log file with one process and a few logs.
     bool writeLogFile(const QString& path)
     {
@@ -199,10 +202,10 @@ namespace
             entry.logThreadId    = 2u;
             entry.logTimestamp   = 1000 + i;
             entry.logReceived    = 1000 + i;
-            entry.logMessageLen  = 4u;
+            entry.logMessageLen  = static_cast<uint32_t>(sizeof(MessageText) - 1);
             entry.logModuleLen   = 3u;
             entry.logThreadLen   = 6u;
-            std::memcpy(entry.logMessage, "line"  , 5);
+            std::memcpy(entry.logMessage, MessageText, sizeof(MessageText));
             std::memcpy(entry.logModule , "app"   , 4);
             std::memcpy(entry.logThread , "worker", 7);
             db.log_message(entry);
@@ -349,7 +352,7 @@ int main(int argc, char* argv[])
 
     {
         MdiMainWindow window;
-        window.resize(1400, 900);
+        window.resize(LusanTest::roomFor(1400, 900));
         window.show();
         QApplication::processEvents();
 
@@ -361,7 +364,7 @@ int main(int argc, char* argv[])
 
         if ((model != nullptr) && (table != nullptr) && (model->rowCount() == RowCount))
         {
-            view->resize(1300, 700);
+            view->resize(LusanTest::roomFor(1300, 700));
             QApplication::processEvents();
             const int colMarks{ model->fromColumnToIndex(idMarks) };
             const int colLane { model->fromColumnToIndex(idLane) };
@@ -409,7 +412,7 @@ int main(int argc, char* argv[])
             {
                 marks.mPaint = QColor(10, 200, 30);
                 marks.mPainted.clear();
-                const QImage shot{ table->viewport()->grab().toImage() };
+                const QImage shot{ LusanTest::pictureOf(*table->viewport()) };
                 for (int row = 0; row < RowCount; ++row)
                 {
                     CHECK(marks.mPainted.contains(model->getRowId(row)));
@@ -429,9 +432,9 @@ int main(int argc, char* argv[])
                         const QRect cell{ table->visualRect(table->model()->index(row, column)) };
                         return QColor(image.pixel(cell.left() + 1, cell.center().y()));
                     } };
-                const QImage plain{ table->viewport()->grab().toImage() };
+                const QImage plain{ LusanTest::pictureOf(*table->viewport()) };
                 view->setSourceColor([color](ITEM_ID source) { return (source == 256u ? color : QColor()); });
-                const QImage tinted{ table->viewport()->grab().toImage() };
+                const QImage tinted{ LusanTest::pictureOf(*table->viewport()) };
                 int colored{ 0 };
                 for (int row = 0; row < RowCount; ++row)
                 {
@@ -443,7 +446,7 @@ int main(int argc, char* argv[])
 
                 CHECK(colored == LogCount);
                 view->setSourceColor(nullptr);
-                CHECK(table->viewport()->grab().toImage() == plain);
+                CHECK(LusanTest::pictureOf(*table->viewport()) == plain);
             }
 
             std::printf("[marks] the marked part of a message has its colour, the row its tint, and the rest stays\n");
@@ -470,9 +473,9 @@ int main(int argc, char* argv[])
                 marked.text.append(range);
                 const auto marker{ [&](const areg::LogEntry& entry) -> const LogTextHighlight::sRowMarks& { return (entry.logTimestamp == 1001 ? marked : none); } };
                 table->setCurrentIndex(QModelIndex());
-                const QImage plain{ table->viewport()->grab().toImage() };
+                const QImage plain{ LusanTest::pictureOf(*table->viewport()) };
                 view->setRowMarker(marker);
-                const QImage drawn{ table->viewport()->grab().toImage() };
+                const QImage drawn{ LusanTest::pictureOf(*table->viewport()) };
                 int second{ 0 };
                 while ((second < RowCount) && (model->getLogData(static_cast<uint32_t>(second))->logTimestamp != 1001))
                 {
@@ -491,17 +494,29 @@ int main(int argc, char* argv[])
                 LogSessionBar* bar{ view->findChild<LogSessionBar*>() };
                 CHECK(bar != nullptr);
                 const int width{ table->columnWidth(colText) };
-                for (int step = 0; step < 4; ++step)
+                const int oneLine{ table->rowHeight(second) };
+                const QList<int> widths{ width, 20, 90, width, 90, 40, 20 };
+                for (int step = 0; step < widths.size(); ++step)
                 {
-                    table->setColumnWidth(colText, (step % 2) == 0 ? width : (step == 1 ? 20 : 40));
-                    emit bar->signalWordWrapToggled(step > 1);
+                    table->setColumnWidth(colText, widths[step]);
+                    emit bar->signalWordWrapToggled(step > 2);
                     QApplication::processEvents();
                     table->selectRow(step == 0 ? second : second + 1);
-                    view->setRowMarker(nullptr);
-                    const QImage byTable{ table->viewport()->grab().toImage() };
-                    view->setRowMarker(marker);
-                    const QImage byMark{ table->viewport()->grab().toImage() };
-                    CHECK(byMark == byTable);
+
+                    // An odd and an even height, so the middle of the row falls between two pixels once.
+                    // The row has room for one line, then for more, so the message is cut and shown whole.
+                    const int height{ table->rowHeight(second) };
+                    for (int more : { 0, 1, oneLine / 2, oneLine, oneLine + 1, oneLine * 4 })
+                    {
+                        table->setRowHeight(second, oneLine + more);
+                        view->setRowMarker(nullptr);
+                        const QImage byTable{ LusanTest::pictureOf(*table->viewport()) };
+                        view->setRowMarker(marker);
+                        const QImage byMark{ LusanTest::pictureOf(*table->viewport()) };
+                        CHECK(byMark == byTable);
+                    }
+
+                    table->setRowHeight(second, height);
                 }
 
                 emit bar->signalWordWrapToggled(false);
@@ -510,23 +525,24 @@ int main(int argc, char* argv[])
                 QApplication::processEvents();
                 marked.text[0].format = colored;
                 view->setRowMarker(nullptr);
-                const QImage base{ table->viewport()->grab().toImage() };
+                const QImage base{ LusanTest::pictureOf(*table->viewport()) };
                 const QRect otherRow{ table->visualRect(table->model()->index(second - 1, 0)).united(table->visualRect(table->model()->index(second - 1, colText))) };
                 view->setRowMarker(marker);
 
                 // A mark behind the end of the text draws nothing.
                 marked.text[0].start = 400;
-                CHECK(countOf(table->viewport()->grab().toImage(), second, colText, ground) == 0);
+                CHECK(countOf(LusanTest::pictureOf(*table->viewport()), second, colText, ground) == 0);
 
                 marked.text.clear();
                 marked.row = QColor(250, 40, 40);
-                const QImage tinted{ table->viewport()->grab().toImage() };
-                const QPoint corner{ table->visualRect(table->model()->index(second, colText)).topRight() + QPoint(-4, 3) };
-                CHECK(tinted.rect().contains(corner) && (tinted.pixel(corner) != base.pixel(corner)));
+                const QImage tinted{ LusanTest::pictureOf(*table->viewport()) };
+                const QRect seen{ table->visualRect(table->model()->index(second, colText)).intersected(tinted.rect()) };
+                const QPoint corner{ seen.topRight() + QPoint(-4, 3) };
+                CHECK(seen.contains(corner) && (tinted.pixel(corner) != base.pixel(corner)));
                 CHECK(tinted.copy(otherRow) == base.copy(otherRow));
 
                 view->setRowMarker(nullptr);
-                CHECK(table->viewport()->grab().toImage() == base);
+                CHECK(LusanTest::pictureOf(*table->viewport()) == base);
             }
 
             std::printf("[bar] an added control gets its place and gives it back\n");
@@ -541,10 +557,30 @@ int main(int argc, char* argv[])
                 control->show();
                 QApplication::processEvents();
                 CHECK(control->isVisible() && (control->width() >= control->sizeHint().width()) && (bar->height() == height));
-                control->setText(QString(40, QChar('x')));
-                QApplication::processEvents();
-                CHECK(control->width() >= control->sizeHint().width());
-                CHECK(bar->ctrlMoveBottom()->geometry().right() <= bar->width());
+
+                // The text grows until the bar has to hide another entry to keep all of it.
+                const auto entries{ [control]() {
+                        int result{ 0 };
+                        for (const QWidget* entry : control->parentWidget()->findChildren<QWidget*>(Qt::FindChildOption::FindDirectChildrenOnly))
+                        {
+                            result += (entry->isHidden() ? 0 : 1);
+                        }
+                        return result;
+                    } };
+                const int all{ entries() };
+                bool isWhole{ true };
+                for (int length = 6; (length < 400) && isWhole && (entries() == all); ++length)
+                {
+                    control->setText(QString(length, QChar('x')));
+                    LusanTest::letPass(0);
+                    isWhole = (control->width() >= control->sizeHint().width()) && (bar->ctrlMoveBottom()->geometry().right() <= bar->width());
+                }
+
+                CHECK(isWhole);
+                CHECK(entries() < all);
+                control->setText(QStringLiteral("extra"));
+                LusanTest::letPass(0);
+                CHECK(entries() == all);
                 delete control;
             }
 
@@ -600,7 +636,7 @@ int main(int argc, char* argv[])
         options.updateWorkspace(space);
 
         MdiMainWindow window;
-        window.resize(1400, 900);
+        window.resize(LusanTest::roomFor(1400, 900));
         window.show();
         QApplication::processEvents();
 

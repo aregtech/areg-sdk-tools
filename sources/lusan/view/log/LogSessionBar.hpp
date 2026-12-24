@@ -27,6 +27,7 @@
 #include "areg/base/areg_global.h"
 
 #include <QList>
+#include <QPointer>
 #include <QString>
 
 /************************************************************************
@@ -379,6 +380,9 @@ private:
      **/
     void _applyDensity(int level);
 
+    //!< Returns the width the shown controls of addControl() ask for.
+    int _addedWidth(void) const;
+
     //!< Picks the widest density the current width can hold.
     void _updateDensity(void);
 
@@ -418,6 +422,8 @@ private:
     QToolButton*        mNoticeLink[static_cast<int>(LogSessionBar::eNotice::NoticeCount)];  //!< The link of each line.
     QList<QToolButton*> mButtons;       //!< Every tool button of the main row, to size their icons at once.
     QList<QWidget*>     mShrinkable;    //!< The main row entries that give way, in the order they go.
+    QList<QPointer<QWidget>> mAdded;    //!< The controls added to the main row.
+    int                 mAddedWidth;    //!< The width of the added controls the density was picked for.
     QString             mAddress;       //!< The log collector address shown in the identity control.
     QString             mFullPath;      //!< The full path of the file the window reads or writes.
     QString             mStateHint;     //!< The line the identity tool tip starts with.

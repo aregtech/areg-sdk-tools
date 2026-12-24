@@ -286,7 +286,7 @@ int main(int argc, char* argv[])
         }
 
         // The most height a document window may ask for, so the Output dock can still grow.
-        const int shortest{ 300 };
+        const int shortest{ LusanTest::roomFor(0, 300).height() };
         for (QMdiSubWindow* sub : windows)
         {
             MdiChild* child{ qobject_cast<MdiChild*>(sub->widget()) };
