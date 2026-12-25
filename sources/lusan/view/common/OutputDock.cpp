@@ -67,6 +67,7 @@ OutputDock::OutputDock(MdiMainWindow* parent)
     , mValidationView(nullptr)
     , mValidation   (nullptr)
     , mBoundDocs    ( )
+    , mLogPages     ( )
 {
     // The findings of the active state machine document, one per row, worst severity first. A
     // build-style diagnostic list belongs in the output window rather than a per-document panel.
@@ -218,9 +219,21 @@ void OutputDock::setDocuments(const QList<MdiChild*>& docs)
     updateValidationTitle(panel->pendingCount());
 }
 
+void OutputDock::addPage(QWidget& page, const QString& title, bool isLogPage)
+{
+    mTabs.addTab(&page, title);
+    if (isLogPage)
+    {
+        mLogPages.append(&page);
+    }
+}
+
 void OutputDock::showLogging()
 {
-    mTabs.setCurrentWidget(&mScopeOutput);
+    if (mLogPages.contains(mTabs.currentWidget()) == false)
+    {
+        mTabs.setCurrentWidget(&mScopeOutput);
+    }
 }
 
 void OutputDock::showValidation(int step)

@@ -298,7 +298,7 @@ namespace
                 return QList<NELusanExt::sOutputPage>();
 
             outputPage = new QLabel(QStringLiteral("output"), &dock);
-            return QList<NELusanExt::sOutputPage>{ NELusanExt::sOutputPage{ QStringLiteral("Extension Output"), outputPage }
+            return QList<NELusanExt::sOutputPage>{ NELusanExt::sOutputPage{ QStringLiteral("Extension Output"), outputPage, isLogPage }
                                                  , NELusanExt::sOutputPage{ QStringLiteral("No Page"), nullptr } };
         }
 
@@ -368,6 +368,7 @@ namespace
         TestPage*   page{ nullptr };
         int         outputCalls{ 0 };
         QPointer<QWidget> outputPage;
+        bool    isLogPage{ false };
         QList<LogViewerBase*> attached;
         QList<NELusanExt::sLogRow> rows;
 
@@ -832,6 +833,10 @@ namespace
             check((ext.attached.size() == 2) && (ext.attached.value(1) == window.getLiveLogViewer()), "the live log window is attached once");
             check(QMetaObject::invokeMethod(&window, "onFileNewLiveLog"), "the live log window is asked for again");
             check(ext.attached.size() == 2, "the live log window that exists is not attached again");
+            if (dock != nullptr)
+            {
+                check(dock->getTabWidget().currentWidget() == static_cast<QWidget*>(&dock->getScopeLogsView()), "a page that shows no logs gives way to the scope logs when a log opens");
+            }
 
             OfflineLogViewer* offline{ qobject_cast<OfflineLogViewer*>(ext.attached.value(0)) };
             check(activated.contains(offline) && (activated.value(activated.size() - 1) == window.getLiveLogViewer()), "the main window tells which window became active, the last opened one at last");
@@ -889,6 +894,51 @@ namespace
         LusanExtensions::shutdown();
         LusanExtensions::unregisterExtension(ext);
         check(journal == QStringList{ QStringLiteral("init:test"), QStringLiteral("down:test") }, "the extension was initialized and shut down once");
+    }
+
+    void testLogPage(LusanApplication& app)
+    {
+        std::printf("[log page] a page that shows logs stays in front when a log opens\n");
+        QStringList journal;
+        TestExtension ext(QStringLiteral("test"), 0, true, journal);
+        ext.addEntries = true;
+        ext.isLogPage  = true;
+        LusanExtensions::registerExtension(ext);
+        LusanExtensions::initialize(app);
+        {
+            const QTemporaryDir folder;
+            const QString archive{ folder.filePath(QStringLiteral("page.sqlog")) };
+            check(folder.isValid() && writeLogFile(archive), "the test log file is written");
+
+            MdiMainWindow window;
+            window.show();
+            QApplication::processEvents();
+            OutputDock* dock{ window.findChild<OutputDock*>() };
+            check((dock != nullptr) && (ext.outputPage != nullptr), "the page is in the Output Window");
+            if ((dock != nullptr) && (ext.outputPage != nullptr))
+            {
+                QTabWidget& tabs{ dock->getTabWidget() };
+                QWidget* const scopes{ &dock->getScopeLogsView() };
+                window.showOutputPage(*ext.outputPage);
+                check(window.openFile(archive) && (tabs.currentWidget() == ext.outputPage), "the page stays when a log file opens");
+                check(QMetaObject::invokeMethod(&window, "onFileNewLiveLog") && (tabs.currentWidget() == ext.outputPage), "the page stays when the live log window opens");
+
+                tabs.setCurrentWidget(scopes);
+                check(QMetaObject::invokeMethod(&window, "onFileNewLiveLog") && (tabs.currentWidget() == scopes), "the scope logs stay when they are in front");
+
+                tabs.setCurrentIndex(0);
+                check(tabs.currentWidget() != scopes, "the Validation tab is in front");
+                check(QMetaObject::invokeMethod(&window, "onFileNewLiveLog") && (tabs.currentWidget() == scopes), "the scope logs come forward over the Validation tab");
+            }
+
+            for (MdiChild* child : ext.attached)
+            {
+                child->setModified(false);
+            }
+        }
+
+        LusanExtensions::shutdown();
+        LusanExtensions::unregisterExtension(ext);
     }
 
     void testDurationFilter(LusanApplication& app)
@@ -953,6 +1003,7 @@ int main(int argc, char* argv[])
     testHelpKey(app);
     testRegistry(app);
     testMainWindow(app);
+    testLogPage(app);
     testDurationFilter(app);
 
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
