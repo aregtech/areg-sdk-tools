@@ -176,17 +176,7 @@ bool LiveScopesModel::setLogPriority(const QModelIndex& index, uint32_t prio)
         root->resetPrioritiesRecursive(true);
         root->refreshPrioritiesRecursive();
         
-        ScopeInfo scope;
-        scope.lsId = 0;
-        scope.lsPrio = node->getPriority();
-        QString path = node->makePath();
-        if (node->isLeaf() == false)
-        {
-            path += NELusanCommon::SCOPE_ALL;
-        }
-        
-        areg::copy_string(scope.lsName, LENGTH_SCOPE, path.toStdString().c_str());
-        result = LogObserver::requestChangeScopePrio(static_cast<ScopeRoot *>(root)->getRootId(), &scope, 1);
+        result = sendScopePriorities(static_cast<const ScopeRoot &>(*root), ScopePriorities{ { node->makePath(), node->getPriority() } });
         setTargetState(index, result ? ScopeRoot::eTargetState::TargetSent : ScopeRoot::eTargetState::TargetPending);
     }
     else
@@ -307,50 +297,53 @@ int LiveScopesModel::applyRememberedPriorities(ScopeRoot & root)
     return count;
 }
 
+QList<QPair<QString, uint32_t>> LiveScopesModel::requestNames(const ScopePriorities& priorities)
+{
+    QList<QPair<QString, uint32_t>> result;
+    result.reserve(priorities.size() * 2);
+    for (auto it = priorities.cbegin(); it != priorities.cend(); ++it)
+    {
+        // The name of a scope can end like a group, but only a scope has the leaf separator.
+        const bool isGroup{ it.key().isEmpty() || (it.key().endsWith(QChar(NELusanCommon::SCOPE_SEPRATOR)) && (it.key().contains(QChar(NELusanCommon::SCOPE_LEAF_SEPRATOR)) == false)) };
+        result.append({ isGroup ? it.key() + QChar(NELusanCommon::SCOPE_ALL) : it.key(), it.value() });
+        if (isGroup && (it.key().isEmpty() == false))
+        {
+            result.append({ it.key().chopped(1) + QChar(NELusanCommon::SCOPE_LEAF_SEPRATOR) + QChar(NELusanCommon::SCOPE_ALL), it.value() });
+        }
+    }
+
+    return result;
+}
+
+bool LiveScopesModel::sendScopePriorities(const ScopeRoot& root, const ScopePriorities& priorities)
+{
+    const QList<QPair<QString, uint32_t>> names{ requestNames(priorities) };
+    std::vector<ScopeInfo> scopes(static_cast<std::size_t>(names.size()));
+    for (std::size_t i = 0; i < scopes.size(); ++i)
+    {
+        const QPair<QString, uint32_t>& name{ names[static_cast<qsizetype>(i)] };
+        scopes[i].lsId   = 0;
+        scopes[i].lsPrio = name.second;
+        areg::copy_string(scopes[i].lsName, LENGTH_SCOPE, name.first.toStdString().c_str());
+    }
+
+    return (scopes.empty() == false) && LogObserver::requestChangeScopePrio(root.getRootId(), scopes.data(), static_cast<uint32_t>(scopes.size()));
+}
+
 bool LiveScopesModel::_requestNodePriority(const ScopeRoot& root, const ScopeNodeBase& node)
 {
-    bool result{false};
     QList<ScopeNodeBase*> nodes;
-    int count = node.extractChildNodesWithPriority(nodes);
-    count += count == 0 ? 1 : 0;
-    ScopeInfo* scopes = new ScopeInfo[count];
-    if (scopes != nullptr)
+    node.extractChildNodesWithPriority(nodes);
+    ScopePriorities priorities;
+    for (const ScopeNodeBase* child : nodes)
     {
-        int pos = 0;
-        if (nodes.isEmpty())
-        {
-            // Q_ASSERT(node.hasPrioNotset());
-            ScopeInfo& scope = scopes[0];
-            scope.lsId = 0;
-            scope.lsPrio = node.getPriority();
-            QString path = node.makePath();
-            if (node.isLeaf() == false)
-            {
-                path += NELusanCommon::SCOPE_ALL;
-            }
-
-            areg::mem_copy(scope.lsName, LENGTH_SCOPE, path.toStdString().c_str(), path.length() + 1);
-            ++pos;
-        }
-
-        for (; pos < count; ++pos)
-        {
-            ScopeNodeBase* nodeBase = nodes[pos];
-            ScopeInfo& scope = scopes[pos];
-            scope.lsId = 0;
-            scope.lsPrio = nodeBase->getPriority();
-            QString path = nodeBase->makePath();
-            if (nodeBase->isLeaf() == false)
-            {
-                path += NELusanCommon::SCOPE_ALL;
-            }
-
-            areg::mem_copy(scope.lsName, LENGTH_SCOPE, path.toStdString().c_str(), path.length() + 1);
-        }
-
-        result = LogObserver::requestChangeScopePrio(root.getRootId(), scopes, count);
-        delete[] scopes;
+        priorities.insert(child->makePath(), child->getPriority());
     }
-    
-    return result;
+
+    if (priorities.isEmpty())
+    {
+        priorities.insert(node.makePath(), node.getPriority());
+    }
+
+    return sendScopePriorities(root, priorities);
 }

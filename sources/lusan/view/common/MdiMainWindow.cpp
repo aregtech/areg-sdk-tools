@@ -2311,7 +2311,7 @@ void MdiMainWindow::_createDockWindows()
 
     for (const NELusanExt::sOutputPage& page : LusanExtensions::outputPages(mOutputDock, *this))
     {
-        mOutputDock.getTabWidget().addTab(page.page, page.title);
+        mOutputDock.addPage(*page.page, page.title, page.isLogPage);
     }
 
     // A dock dragged out and back keeps its floating size, which is far bigger than the strip

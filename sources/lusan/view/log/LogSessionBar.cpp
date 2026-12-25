@@ -518,12 +518,31 @@ uint16_t LogSessionBar::viewPriorityMask(void) const
 
 QString LogSessionBar::priorityFilterName(void) const
 {
-    if (viewPriorityMask() == 0)
+    return LogSessionBar::priorityFilterName(viewPriorityMask());
+}
+
+//!< Returns the level of the ladder that draws the priorities of the mask.
+static LogPriorityBar::eLogLevel _levelOf(uint16_t mask)
+{
+    const auto has{ [mask](areg::LogPriority prio) { return ((mask & static_cast<uint16_t>(prio)) != 0); } };
+    if (has(areg::LogPriority::PrioDebug))
+        return LogPriorityBar::eLogLevel::LevelDebug;
+    else if (has(areg::LogPriority::PrioInfo))
+        return LogPriorityBar::eLogLevel::LevelInformation;
+    else if (has(areg::LogPriority::PrioWarning))
+        return LogPriorityBar::eLogLevel::LevelWarning;
+
+    return (has(areg::LogPriority::PrioError) ? LogPriorityBar::eLogLevel::LevelError : LogPriorityBar::eLogLevel::LevelOff);
+}
+
+QString LogSessionBar::priorityFilterName(uint16_t mask)
+{
+    const LogPriorityBar::eLogLevel level{ _levelOf(mask) };
+    if (level == LogPriorityBar::eLogLevel::LevelOff)
         return QString();
 
-    const int level{ static_cast<int>(mPriority->level()) };
     QString name;
-    switch (static_cast<LogPriorityBar::eLogLevel>(level))
+    switch (level)
     {
     case LogPriorityBar::eLogLevel::LevelError:
         name = tr("at least Error");
@@ -541,7 +560,7 @@ QString LogSessionBar::priorityFilterName(void) const
         break;
     }
 
-    if (mPriority->isScopeEnabled() == false)
+    if ((mask & static_cast<uint16_t>(areg::LogPriority::PrioScope)) == 0)
     {
         name = name.isEmpty() ? tr("no scope lines") : tr("%1, no scope lines").arg(name);
     }
@@ -557,6 +576,23 @@ void LogSessionBar::resetPriorityFilter(void)
     mPriority->setLevel(LogPriorityBar::eLogLevel::LevelDebug);
     mPriority->setScopeEnabled(true);
     emit signalViewPriorityChanged(0);
+}
+
+void LogSessionBar::setViewPriorityMask(uint16_t mask)
+{
+    if ((mPriority == nullptr) || (viewPriorityMask() == mask))
+        return;
+
+    const LogPriorityBar::eLogLevel level{ _levelOf(mask) };
+    if (level == LogPriorityBar::eLogLevel::LevelOff)
+    {
+        resetPriorityFilter();
+        return;
+    }
+
+    mPriority->setLevel(level);
+    mPriority->setScopeEnabled((mask & static_cast<uint16_t>(areg::LogPriority::PrioScope)) != 0);
+    emit signalViewPriorityChanged(viewPriorityMask());
 }
 
 void LogSessionBar::_drawIdentityHint(void)

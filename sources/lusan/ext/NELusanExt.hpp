@@ -98,6 +98,7 @@ namespace NELusanExt
     {
         QString     title;  //!< The text of the tab.
         QWidget*    page;   //!< The page, created with the Output Window content as its parent.
+        bool        isLogPage{ false }; //!< The page shows the logs of the active log window. It stays in front when a log window opens.
     };
 }
 

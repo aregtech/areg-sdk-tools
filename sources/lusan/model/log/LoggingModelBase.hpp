@@ -158,6 +158,17 @@ public:
     using   ListLogs        = std::vector<areg::SharedBuffer>;
     using   ListRowIds      = std::vector<uint32_t>;
     using   ListInstances   = std::vector< areg::ConnectedInstance>;
+
+    /**
+     * \brief   The time a process was connected to the log collector, in microseconds since the epoch.
+     **/
+    struct sConnection
+    {
+        ITEM_ID     cookie          { areg::COOKIE_UNKNOWN };   //!< The ID of the process.
+        int64_t     connected       { 0 };  //!< The time the process connected, as it reports it itself.
+        int64_t     disconnected    { 0 };  //!< The time it disconnected. 0 if it was connected when the log file ended.
+    };
+
     using   ListScopes      = std::vector< areg::ScopeEntry>;
     using   MapScopes       = std::map<ITEM_ID, ListScopes>;
     using   ListExpanded    = std::vector<QModelIndex>;
@@ -640,6 +651,11 @@ public:
     bool hasRefusedScopes(void) const;
 
     /**
+     * \brief   Returns the scopes that are refused now, by the process they belong to.
+     **/
+    QHash<ITEM_ID, QSet<uint32_t>> refusedScopes(void) const;
+
+    /**
      * \brief   Lets every refused scope back in.
      **/
     void clearRefusedScopes(void);
@@ -821,6 +837,13 @@ public:
      *          This query will receive list of all registered instances.
      **/
     virtual const std::vector<areg::ConnectedInstance> & getLogInstances();
+
+    /**
+     * \brief   Reads from the open log file when each process connected and disconnected.
+     *          A process that is still connected in a live log has no time of the disconnect.
+     * \return  One entry for each process, or an empty list if no file is open.
+     **/
+    std::vector<LoggingModelBase::sConnection> readConnections();
 
     /**
      * \brief   Call to query and get information of log scopes of specified instance from log database.

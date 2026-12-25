@@ -26,11 +26,13 @@
 #include "lusan/model/log/LogSearchModel.hpp"
 #include "lusan/model/log/LogViewerFilter.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
+#include "lusan/model/log/LoggingScopesModelBase.hpp"
 #include "lusan/view/log/LogTableView.hpp"
 #include "lusan/view/log/LogTextHighlight.hpp"
 #include "lusan/data/common/WorkspaceEntry.hpp"
 #include "areg/base/areg_global.h"
 
+#include <QMap>
 #include <QPointer>
 
 /************************************************************************
@@ -41,7 +43,6 @@ class LogColumnPicker;
 class LogEmptyState;
 class LogFilterPanel;
 class LogHitMap;
-class LoggingScopesModelBase;
 class NaviLogScopeBase;
 class LogSessionBar;
 class LogTableHeader;
@@ -146,6 +147,46 @@ protected:
 // Attributes and operations
 //////////////////////////////////////////////////////////////////////////
 public:
+
+    /**
+     * \brief   Everything the reader narrows a log window by. An empty object shows every row.
+     **/
+    struct sViewFilters
+    {
+        QMap<LoggingModelBase::eColumn, NELusanCommon::FilterList>      picked  { };    //!< The picked values of a column.
+        QMap<LoggingModelBase::eColumn, NELusanCommon::FilterString>    phrases { };    //!< The phrase of a column.
+        uint16_t                                                        priority{ 0 };  //!< The priorities of the session bar, zero for all.
+        LogViewerFilter::sIsolation                                     isolation{ };   //!< The isolated rows.
+        QString                                                         isolationText{ };//!< What the chip of the isolated rows says.
+        LoggingScopesModelBase::HiddenNodes                             hidden  { };    //!< The hidden entries of the scope panel.
+    };
+
+    /**
+     * \brief   Returns the filters of the window. The hidden scopes are given only while the scope
+     *          panel shows the scopes of this window.
+     **/
+    LogViewerBase::sViewFilters viewFilters(void) const;
+
+    /**
+     * \brief   Replaces every filter of the window and asks the rows once. The conditions of
+     *          extensions are removed. The row the reader looks at stays in view, or the next one.
+     * \param   filters The new filters.
+     * \return  Returns false if the scope panel does not show the scopes of this window now. The
+     *          hidden scopes are not changed then.
+     **/
+    bool setViewFilters(const LogViewerBase::sViewFilters& filters);
+
+    /**
+     * \brief   Hides exactly the given entries of the scope panel for the whole log. The other
+     *          filters are not changed.
+     * \return  Returns false if the scope panel does not show the scopes of this window now.
+     **/
+    bool setHiddenNodes(const LoggingScopesModelBase::HiddenNodes& hidden);
+
+    /**
+     * \brief   Returns the model that filters the rows of the window.
+     **/
+    inline LogViewerFilter* getViewFilter() const;
 
     /**
      * \brief   Returns the logging model used by the log viewer.
@@ -312,6 +353,12 @@ public:
      * \brief   Opens the Scope Analyzer on the rows the reader marked in this window.
      **/
     void analyzeSelection(void);
+
+signals:
+    /**
+     * \brief   Emitted when a filter of the window was set, changed or dropped.
+     **/
+    void signalFiltersChanged(void);
 
 /************************************************************************
  * Overrides
@@ -599,6 +646,12 @@ private:
     void _dropChip(const LogFilterChips::sChip& chip);
 
     /**
+     * \brief   Scrolls to the given row of the log, or to the next one the table draws.
+     * \param   sourceRow   The row of the log model.
+     **/
+    void _scrollNear(int sourceRow);
+
+    /**
      * \brief   Brings the hit the search just found into the table: reveals it when a filter
      *          hides it, moves to it and draws what the counter and the notice say about it.
      * \param   allLogs True when the search walks every row the window holds.
@@ -831,6 +884,11 @@ private:
 inline LoggingModelBase* LogViewerBase::getLoggingModel() const
 {
     return mLogModel;
+}
+
+inline LogViewerFilter* LogViewerBase::getViewFilter() const
+{
+    return mFilter;
 }
 
 inline bool LogViewerBase::isWordWrap(void) const

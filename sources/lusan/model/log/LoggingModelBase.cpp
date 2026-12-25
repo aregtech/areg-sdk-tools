@@ -1360,6 +1360,27 @@ const std::vector< areg::ConnectedInstance> & LoggingModelBase::getLogInstances(
     return mInstances;
 }
 
+std::vector<LoggingModelBase::sConnection> LoggingModelBase::readConnections()
+{
+    std::vector<sConnection> result;
+    if (mDatabase.is_operable() == false)
+        return result;
+
+    // The last entry of a process tells whether it is still connected.
+    areg::logger::SqliteStatement stmt(mDatabase.database(), "SELECT cookie_id, time_connected, time_disconnected FROM instances ORDER BY time_connected, rowid;");
+    while (stmt.is_valid() && (stmt.next() == areg::logger::SqliteStatement::QueryResult::HasMore))
+    {
+        const sConnection entry{ static_cast<ITEM_ID>(stmt.as_int64(0)), stmt.as_int64(1), stmt.is_null(2) ? 0 : stmt.as_int64(2) };
+        const auto known{ std::find_if(result.begin(), result.end(), [&entry](const sConnection& other) { return (other.cookie == entry.cookie); }) };
+        if (known == result.end())
+            result.push_back(entry);
+        else
+            known->disconnected = entry.disconnected;
+    }
+
+    return result;
+}
+
 const std::vector<areg::ScopeEntry> & LoggingModelBase::getLogInstScopes(ITEM_ID instId)
 {
     static std::vector<areg::ScopeEntry> _dummy;
@@ -1606,6 +1627,23 @@ bool LoggingModelBase::hasRefusedScopes(void) const
     }
 
     return false;
+}
+
+QHash<ITEM_ID, QSet<uint32_t>> LoggingModelBase::refusedScopes(void) const
+{
+    QHash<ITEM_ID, QSet<uint32_t>> result;
+    for (auto process = mRefused.cbegin(); process != mRefused.cend(); ++process)
+    {
+        for (auto scope = process.value().cbegin(); scope != process.value().cend(); ++scope)
+        {
+            if ((scope.value().isEmpty() == false) && (scope.value().last().to == 0))
+            {
+                result[process.key()].insert(scope.key());
+            }
+        }
+    }
+
+    return result;
 }
 
 void LoggingModelBase::clearRefusedScopes(void)

@@ -115,6 +115,16 @@ public:
     void setFilterData(const std::vector<areg::String> & data, const NELusanCommon::AnyList& list);
 
     /**
+     * \brief   Picks exactly the given values of a column that is narrowed by values.
+     **/
+    void setPicked(const QList<NELusanCommon::FilterData> & picked);
+
+    /**
+     * \brief   Returns true if the column is narrowed by a phrase, false if by values.
+     **/
+    inline bool isPhrase() const;
+
+    /**
      * \brief   Returns true if header object can be visualized in the pop-up widget.
      **/
     inline bool canPopupFilter() const;
@@ -169,6 +179,11 @@ private:
 inline bool LogHeaderItem::canPopupFilter() const
 {
     return (mType != None);
+}
+
+inline bool LogHeaderItem::isPhrase() const
+{
+    return (mType == Text);
 }
 
 inline bool LogHeaderItem::isFiltered() const

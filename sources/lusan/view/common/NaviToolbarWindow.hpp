@@ -109,6 +109,14 @@ protected:
     void addToolWidget(QWidget* widget);
 
     /**
+     * \brief   Puts a control into the row, right after a control that is already there. It goes
+     *          behind the chevron as the others do when the row is too narrow.
+     * \param   widget  The control to add. The row takes the ownership.
+     * \param   after   The control before it.
+     **/
+    void addToolWidgetAfter(QWidget* widget, const QWidget* after);
+
+    /**
      * \brief   Marks an entry of the tool button row as one that must stay in the row at
      *          every width. The row gives up its entries from the right, so marking an entry
      *          also keeps every entry before it.

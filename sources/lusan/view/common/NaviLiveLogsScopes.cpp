@@ -152,6 +152,11 @@ void NaviLiveLogsScopes::addExtraTools(void)
     });
 }
 
+void NaviLiveLogsScopes::addSaveControl(QWidget* control)
+{
+    addToolWidgetAfter(control, mToolSave);
+}
+
 bool NaviLiveLogsScopes::hasSavePrioMenu(void) const
 {
     return true;

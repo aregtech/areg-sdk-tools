@@ -341,6 +341,64 @@ int main(int argc, char* argv[])
         window.close<LogThreadIdComboFilter>();
     }
 
+    std::printf("[name] a filter by name finds each run of a process\n");
+    {
+        TestLiveModel model;
+        fillTwoProcesses(model);
+        std::vector<areg::SharedBuffer> more;
+        more.push_back(makeEntry(300u, "server", 901u, "alpha", 1u, areg::LogPriority::PrioInfo, 2000u, "second run"));
+        more.push_back(makeEntry(300u, "server", 902u, "beta" , 1u, areg::LogPriority::PrioInfo, 2001u, "second run"));
+        model.addEntries(std::move(more));
+        Window window(model);
+        CountingFilter<LogViewerFilter>& filter{ window.filter };
+        const auto named = [](const char* process, const char* thread) {
+                return NELusanCommon::FilterList{ NELusanCommon::FilterData{ "name", std::make_any<NELusanCommon::sLogOwner>(NELusanCommon::sLogOwner{ process, thread }), true } };
+            };
+
+        filter.setComboFilter(eColumn::LogColumnSource, named("server", ""));
+        CHECK(filter.rowCount() == 5);
+        filter.setComboFilter(eColumn::LogColumnThread, named("server", "alpha"));
+        CHECK(filter.rowCount() == 4);
+        filter.setComboFilter(eColumn::LogColumnSource, { });
+        filter.setComboFilter(eColumn::LogColumnThread, named("", "zulu"));
+        CHECK(filter.rowCount() == 3);
+        filter.setComboFilter(eColumn::LogColumnThread, named("server", "zulu"));
+        CHECK(filter.rowCount() == 0);
+        filter.setComboFilter(eColumn::LogColumnThread, { });
+
+        LogViewerFilter::sIsolation only;
+        only.kind  = LogViewerFilter::eIsolation::IsolationThread;
+        only.owner = NELusanCommon::sLogOwner{ "server", "beta" };
+        filter.setIsolation(only);
+        CHECK(filter.rowCount() == 1);
+        only.kind  = LogViewerFilter::eIsolation::IsolationProcess;
+        only.owner = NELusanCommon::sLogOwner{ "client", "" };
+        filter.setIsolation(only);
+        CHECK(filter.rowCount() == 3);
+        filter.clearIsolation();
+
+        // Several changes ask the rows once, when the last holder is gone.
+        filter.mTested = 0;
+        {
+            const LogViewerFilter::Hold outer(filter);
+            {
+                const LogViewerFilter::Hold inner(filter);
+                filter.setComboFilter(eColumn::LogColumnSource, named("server", ""));
+            }
+
+            filter.setComboFilter(eColumn::LogColumnThread, named("", "alpha"));
+            CHECK(filter.mTested == 0);
+        }
+
+        CHECK((filter.rowCount() == 4) && (filter.mTested == model.rowCount()));
+        filter.mTested = 0;
+        {
+            const LogViewerFilter::Hold unused(filter);
+        }
+
+        CHECK((filter.rowCount() == 4) && (filter.mTested == 0));
+    }
+
     std::printf("[large] a filter change on a large log tests each row at most once\n");
     {
         constexpr int rows{ 60000 };

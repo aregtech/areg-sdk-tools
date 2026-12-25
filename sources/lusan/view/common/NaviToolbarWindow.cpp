@@ -172,6 +172,18 @@ void NaviToolbarWindow::addToolWidget(QWidget* widget)
     }
 }
 
+void NaviToolbarWindow::addToolWidgetAfter(QWidget* widget, const QWidget* after)
+{
+    const auto place{ std::find_if(mToolItems.begin(), mToolItems.end(), [after](const sToolItem& item) { return (item.widget == after); }) };
+    if ((widget == nullptr) || (place == mToolItems.end()))
+        return;
+
+    widget->setParent(mToolbar);
+    mToolLayout->insertWidget(mToolLayout->indexOf(place->widget) + 1, widget);
+    mToolItems.insert(place + 1, sToolItem{ widget, false, false });
+    updateToolOverflow();
+}
+
 void NaviToolbarWindow::setToolFixed(QWidget* widget)
 {
     for (sToolItem& item : mToolItems)

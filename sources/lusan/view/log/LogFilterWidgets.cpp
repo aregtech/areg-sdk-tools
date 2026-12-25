@@ -409,6 +409,41 @@ bool LogComboFilterBase::pickValue(const NELusanCommon::AnyData& value, bool exc
     return true;
 }
 
+void LogComboFilterBase::setPicked(const QList<NELusanCommon::FilterData>& picked)
+{
+    std::vector<NELusanCommon::FilterData> entries(mData.cbegin(), mData.cend());
+    for (NELusanCommon::FilterData& entry : entries)
+    {
+        entry.active = false;
+    }
+
+    for (const NELusanCommon::FilterData& pick : picked)
+    {
+        bool found{ false };
+        for (NELusanCommon::FilterData& entry : entries)
+        {
+            if (isPartOf(entry.data, pick.data))
+            {
+                entry.active = true;
+                found = true;
+            }
+        }
+
+        if (found == false)
+        {
+            entries.push_back(NELusanCommon::FilterData{ pick.text, pick.data, true });
+        }
+    }
+
+    setDataList(entries);
+    emit signalFiltersChanged(this);
+}
+
+bool LogComboFilterBase::isPartOf(const NELusanCommon::AnyData& entry, const NELusanCommon::AnyData& picked) const
+{
+    return isSameValue(entry, picked);
+}
+
 void LogComboFilterBase::clearFilter()
 {
     QListWidget* list{ listWidget() };
@@ -709,6 +744,13 @@ QList<NELusanCommon::FilterData> LogPrioComboFilter::getSelectedData() const
 
     return (prio != 0 ? QList<NELusanCommon::FilterData>{ NELusanCommon::FilterData{ text, std::make_any<uint16_t>(prio), true } }
                       : QList<NELusanCommon::FilterData>());
+}
+
+bool LogPrioComboFilter::isPartOf(const NELusanCommon::AnyData& entry, const NELusanCommon::AnyData& picked) const
+{
+    const uint16_t* prio{ std::any_cast<uint16_t>(&entry) };
+    const uint16_t* mask{ std::any_cast<uint16_t>(&picked) };
+    return (prio != nullptr) && (mask != nullptr) && (*prio != 0) && ((*prio & ~(*mask)) == 0);
 }
 
 //////////////////////////////////////////////////////////////////////////

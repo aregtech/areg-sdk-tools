@@ -104,8 +104,16 @@ public:
     void setDocuments(const QList<MdiChild*>& docs);
 
     /**
-     * \brief   Brings the scope analyzes tab forward. Called when a logging session starts,
-     *          where the scope output is what the user follows.
+     * \brief   Adds a page as the last tab.
+     * \param   page        The page to show in the tab.
+     * \param   title       The text of the tab.
+     * \param   isLogPage   True if the page shows the logs of the active log window.
+     **/
+    void addPage(QWidget& page, const QString& title, bool isLogPage);
+
+    /**
+     * \brief   Called when a log window opens. Brings the scope analyzes tab forward, unless
+     *          the tab in front already shows logs.
      **/
     void showLogging();
 
@@ -156,6 +164,7 @@ private:
     QWidget*                mValidationView;//!< The hosted findings panel, or the placeholder note.
     DocValidationPanel*     mValidation;    //!< mValidationView when it is a real findings panel.
     QList<QPointer<MdiChild> > mBoundDocs;  //!< The documents the Validation tab currently shows.
+    QList<const QWidget*>   mLogPages;      //!< The added pages that show the logs of the active log window.
 
 //////////////////////////////////////////////////////////////////////////
 // Forbidden calls
