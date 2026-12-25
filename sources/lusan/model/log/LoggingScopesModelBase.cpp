@@ -841,6 +841,157 @@ int LoggingScopesModelBase::applyRememberedPriorities(ScopeRoot & root)
     return root.restorePriorities();
 }
 
+bool LoggingScopesModelBase::sendScopePriorities(const ScopeRoot& /*root*/, const ScopePriorities& /*priorities*/)
+{
+    return false;
+}
+
+bool LoggingScopesModelBase::canSetPriorities(ITEM_ID target) const
+{
+    const int pos{ findRoot(target) };
+    if (isLiveSession() == false || (pos == static_cast<int>(areg::INVALID_INDEX)))
+        return false;
+
+    // A stopped process has its priorities put aside, and a new priority would start it again.
+    const ScopeRoot* root{ mLoggingModel->getRootList()[pos] };
+    return root->isConnected() && (root->isSourceStopped() == false) && (root->childNodeCount() != 0);
+}
+
+LoggingScopesModelBase::ScopePriorities LoggingScopesModelBase::scopePriorities(ITEM_ID target) const
+{
+    ScopePriorities result;
+    const int pos{ findRoot(target) };
+    if (pos != static_cast<int>(areg::INVALID_INDEX))
+    {
+        uint32_t common{ 0 };
+        if (_collectPriorities(*mLoggingModel->getRootList()[pos], result, common))
+        {
+            result = ScopePriorities{ { QString(), common } };
+        }
+    }
+
+    return result;
+}
+
+int LoggingScopesModelBase::countOtherPriorities(ITEM_ID target, const ScopePriorities& priorities) const
+{
+    const int pos{ findRoot(target) };
+    return (pos != static_cast<int>(areg::INVALID_INDEX) ? _matchPriorities(*mLoggingModel->getRootList()[pos], priorities, nullptr, false) : 0);
+}
+
+int LoggingScopesModelBase::setScopePriorities(ITEM_ID target, const ScopePriorities& priorities)
+{
+    if (canSetPriorities(target) == false)
+        return -1;
+
+    const qsizetype raises{ mTempRaises.size() };
+    for (qsizetype i = raises - 1; i >= 0; --i)
+    {
+        if (mTempRaises[i].rootId == target)
+        {
+            delete mTempRaises[i].timer;
+            mTempRaises.removeAt(i);
+        }
+    }
+
+    const int pos{ findRoot(target) };
+    ScopeRoot* root{ mLoggingModel->getRootList()[pos] };
+    const int result{ _matchPriorities(*root, priorities, nullptr, true) };
+    if (result != 0)
+    {
+        root->resetPrioritiesRecursive(true);
+        root->refreshPrioritiesRecursive();
+        const QModelIndex idxRoot{ index(pos, LoggingScopesModelBase::ColumnName, mRootIndex) };
+        const bool isSent{ sendScopePriorities(*root, scopePriorities(target)) };
+        setTargetState(idxRoot, isSent ? ScopeRoot::eTargetState::TargetSent : ScopeRoot::eTargetState::TargetPending);
+        _notifyBranchChanged(index(pos, 0, mRootIndex));
+        emit dataChanged(idxRoot, idxRoot, QList<int>{ Qt::ItemDataRole::DecorationRole, Qt::ItemDataRole::DisplayRole });
+    }
+
+    if ((result != 0) || (raises != mTempRaises.size()))
+    {
+        emit signalSafeguardsChanged();
+    }
+
+    return result;
+}
+
+bool LoggingScopesModelBase::_collectPriorities(const ScopeNode& node, ScopePriorities& priorities, uint32_t& common)
+{
+    bool isFirst{ true };
+    bool isSame { true };
+    ScopePriorities below;
+    const auto add{ [&](const QString& path, uint32_t prio)
+        {
+            isSame  = isFirst || (isSame && (prio == common));
+            common  = isFirst ? prio : common;
+            isFirst = false;
+            below.insert(path, prio);
+        } };
+
+    for (const auto& leaf : node.getLeafs())
+    {
+        add(leaf.second->makePath(), leaf.second->getPriority());
+    }
+
+    for (const auto& child : node.getNodes())
+    {
+        uint32_t prio{ 0 };
+        ScopePriorities inside;
+        if (_collectPriorities(*child.second, inside, prio))
+        {
+            add(child.second->makePath(), prio);
+        }
+        else if (inside.isEmpty() == false)
+        {
+            isSame  = false;
+            isFirst = false;
+            below.insert(inside);
+        }
+    }
+
+    if (isFirst || (isSame == false))
+    {
+        priorities.insert(below);
+        return false;
+    }
+
+    return true;
+}
+
+int LoggingScopesModelBase::_matchPriorities(const ScopeNode& node, const ScopePriorities& priorities, const uint32_t* from, bool apply)
+{
+    const auto entryOf{ [&priorities](const QString& path, const uint32_t* group)
+        {
+            const auto found{ priorities.constFind(path) };
+            return (found != priorities.constEnd() ? &found.value() : group);
+        } };
+
+    int result{ 0 };
+    const uint32_t* own{ entryOf(node.makePath(), from) };
+    for (const auto& leaf : node.getLeafs())
+    {
+        const uint32_t* prio{ entryOf(leaf.second->makePath(), own) };
+        if ((prio == nullptr) || (*prio == leaf.second->getPriority()))
+            continue;
+
+        ++result;
+        if (apply)
+        {
+            // Without this step the scope lines of the old priority would stay.
+            leaf.second->setPriority(static_cast<uint32_t>(areg::LogPriority::PrioNotset));
+            leaf.second->setPriority(*prio);
+        }
+    }
+
+    for (const auto& child : node.getNodes())
+    {
+        result += _matchPriorities(*child.second, priorities, own, apply);
+    }
+
+    return result;
+}
+
 void LoggingScopesModelBase::scheduleRevert(const QModelIndex& node, uint32_t prio, int afterMs)
 {
     const ScopeNodeBase* entry{ node.isValid() ? static_cast<const ScopeNodeBase*>(node.internalPointer()) : nullptr };

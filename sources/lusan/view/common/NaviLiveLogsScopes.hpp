@@ -134,6 +134,12 @@ public:
     //!< Returns true if connected to log observer service.
     inline bool isConnected() const;
 
+    /**
+     * \brief   Puts a control beside the button that saves the priorities on the targets.
+     * \param   control The control to add. The panel takes the ownership.
+     **/
+    void addSaveControl(QWidget* control);
+
     //!< Returns true while waiting for the log collector service to answer.
     inline bool isConnecting() const;
 

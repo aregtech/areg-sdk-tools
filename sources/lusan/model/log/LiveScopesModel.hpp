@@ -134,6 +134,12 @@ public:
      **/
     bool isLiveSession() const override;
 
+    /**
+     * \brief   Returns the names a request carries for the priorities. A group is named twice: the
+     *          process looks for the scopes directly in it and for those in its groups by different names.
+     **/
+    static QList<QPair<QString, uint32_t>> requestNames(const ScopePriorities& priorities);
+
 protected:
     
     /**
@@ -153,6 +159,11 @@ protected:
      * \return  The number of scopes the priority was applied to.
      **/
     int applyRememberedPriorities(ScopeRoot & root) override;
+
+    /**
+     * \brief   Sends the priorities of the scopes to the process in one request.
+     **/
+    bool sendScopePriorities(const ScopeRoot& root, const ScopePriorities& priorities) override;
 
 private:
 

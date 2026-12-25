@@ -218,6 +218,9 @@ public:
     //!< and scopes. An empty path is the whole process.
     using HiddenNodes = QMap<QString, QStringList>;
 
+    //!< The priorities of scopes and groups of scopes, by path.
+    using ScopePriorities = QMap<QString, uint32_t>;
+
     /**
      * \brief   Returns the hidden entries of every process. A hidden group stands for all under it.
      **/
@@ -229,6 +232,32 @@ public:
      * \param   hidden  The entries to hide. An entry the tree does not have is ignored.
      **/
     void setHiddenNodes(const HiddenNodes& hidden);
+
+    /**
+     * \brief   Returns the priorities of the scopes of one process. A group in which all scopes
+     *          have the same priority is one entry, the process itself has an empty path.
+     * \param   target  The ID of the process.
+     **/
+    ScopePriorities scopePriorities(ITEM_ID target) const;
+
+    /**
+     * \brief   Returns the number of scopes of the process that have another priority than the given one.
+     *          A scope without an entry of its own follows the group it is in, or is not counted.
+     **/
+    int countOtherPriorities(ITEM_ID target, const ScopePriorities& priorities) const;
+
+    /**
+     * \brief   Sets the priorities of the scopes of one running process at once and sends them to it.
+     *          A scope without an entry of its own follows the group it is in, or keeps its priority.
+     *          A raise of this process that waits to go back stays as it is set here.
+     * \param   target      The ID of the process.
+     * \param   priorities  The priorities by path, as `scopePriorities` returns them.
+     * \return  The number of changed scopes, or -1 if the process is not connected or is stopped.
+     **/
+    int setScopePriorities(ITEM_ID target, const ScopePriorities& priorities);
+
+    //!< Returns true if the process is connected and produces logs, so that its priorities can be set.
+    bool canSetPriorities(ITEM_ID target) const;
 
     /**
      * \brief   Returns true if at least one scope of any process is hidden.
@@ -397,6 +426,16 @@ private:
     //!< Hides the entries under the node that have one of the paths.
     void _hideNodes(ScopeNodeBase& node, const QSet<QString>& paths);
 
+    //!< Adds the priorities below the node. Returns true and the priority if all scopes have the same one.
+    static bool _collectPriorities(const ScopeNode& node, ScopePriorities& priorities, uint32_t& common);
+
+    /**
+     * \brief   Compares the scopes below the node with the priorities, and sets them if asked to.
+     * \param   from    The priority of the group the node is in, or nullptr.
+     * \return  The number of scopes with another priority.
+     **/
+    static int _matchPriorities(const ScopeNode& node, const ScopePriorities& priorities, const uint32_t* from, bool apply);
+
 protected:
 
 //////////////////////////////////////////////////////////////////////////
@@ -555,6 +594,14 @@ protected:
      * \return  The number of scopes the priority was applied to.
      **/
     virtual int applyRememberedPriorities(ScopeRoot & root);
+
+    /**
+     * \brief   Sends the priorities of the scopes to a running process. Only a live model does it.
+     * \param   root        The process.
+     * \param   priorities  The priorities by path. A path of a group ends with the separator.
+     * \return  True if the request was sent.
+     **/
+    virtual bool sendScopePriorities(const ScopeRoot& root, const ScopePriorities& priorities);
 
 //////////////////////////////////////////////////////////////////////////
 // Slots

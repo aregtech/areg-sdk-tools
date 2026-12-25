@@ -113,6 +113,7 @@ lusan_add_test(doc_schema_tests TARGET lusan_doc_schema_tests LABEL unit SOURCE 
 
 # The log models on synthetic entries, so neither a collector nor an archive is needed.
 lusan_add_test(log_model_tests TARGET lusan_log_model_tests LABEL unit SOURCE log/LogModelTests.cpp)
+lusan_add_test(scope_priority_tests TARGET lusan_scope_priority_tests LABEL unit SOURCE log/ScopePriorityTests.cpp)
 
 # ---------------------------------------------------------------------------
 # Widgets and windows
