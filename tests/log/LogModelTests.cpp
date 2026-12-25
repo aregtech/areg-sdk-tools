@@ -1205,6 +1205,40 @@ int main(int argc, char* argv[])
         QFile::remove(path);
     }
 
+    std::printf("[connections] a file tells when a process connected and disconnected\n");
+    {
+        const QString path{ tempFile("lusan-connections-test.sqlog") };
+        LogDb writer;
+        CHECK(writer.connect(areg::String(path.toStdString().c_str()), areg::DatabaseRole::Recorder));
+        const auto connected{ [&writer](ITEM_ID cookie, TIME64 time)
+            {
+                areg::ConnectedInstance instance;
+                instance.ciCookie    = cookie;
+                instance.ciTimestamp = time;
+                instance.ciInstance  = "app";
+                return writer.log_instance_connected(instance, areg::DateTime(time));
+            } };
+        CHECK(connected(300u, 1000) && connected(301u, 2000) && connected(302u, 3000));
+        CHECK(writer.log_instance_disconnected(301u, areg::DateTime(static_cast<TIME64>(5000))));
+        CHECK(writer.log_instance_disconnected(302u, areg::DateTime(static_cast<TIME64>(6000))) && connected(302u, 7000));
+        writer.disconnect();
+
+        OfflineLogsModel model;
+        CHECK(model.readConnections().empty());
+        model.openDatabase(path, true);
+        const std::vector<LoggingModelBase::sConnection> found{ model.readConnections() };
+        const auto is{ [&found](std::size_t at, ITEM_ID cookie, int64_t from, int64_t to)
+            {
+                return (at < found.size()) && (found[at].cookie == cookie) && (found[at].connected == from) && (found[at].disconnected == to);
+            } };
+        CHECK(found.size() == 3u);
+        CHECK(is(0u, 300u, 1000, 0));
+        CHECK(is(1u, 301u, 2000, 5000));
+        CHECK(is(2u, 302u, 3000, 0));
+        model.closeDatabase();
+        QFile::remove(path);
+    }
+
     std::printf("[close order] the reader closes before the writer: the writer leaves one plain file\n");
     {
         const QString path{ tempFile("lusan-close-test.sqlog") };
