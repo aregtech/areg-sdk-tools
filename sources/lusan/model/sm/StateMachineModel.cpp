@@ -147,6 +147,7 @@ bool StateMachineModel::createNewDocument(const QString& machineName)
 bool StateMachineModel::loadFromFile(const QString& documentPath, const QString& sourcePath /*= QString()*/)
 {
     mOpenSuccess = false;
+    mOpenError.clear();
     if (documentPath.isEmpty())
     {
         return false;
@@ -156,6 +157,7 @@ bool StateMachineModel::loadFromFile(const QString& documentPath, const QString&
     std::unique_ptr<StateMachineData> loaded{ std::make_unique<StateMachineData>() };
     if (loaded->readFromFile(pathToRead) == false)
     {
+        mOpenError = loaded->getOpenError();
         return false;
     }
 

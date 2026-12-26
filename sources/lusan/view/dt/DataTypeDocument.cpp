@@ -155,6 +155,11 @@ void DataTypeDocument::navigateToIssue(uint32_t elementId, eDocElementKind kind,
     }
 }
 
+QString DataTypeDocument::openError(void) const
+{
+    return mModel.getData().getOpenError();
+}
+
 bool DataTypeDocument::openSucceeded(void) const
 {
     return mModel.openSucceeded();

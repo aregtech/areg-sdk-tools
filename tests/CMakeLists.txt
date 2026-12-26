@@ -38,6 +38,7 @@ function(lusan_add_test_program target)
     target_compile_definitions(${target} PRIVATE LUSAN_TEST_DATA_DIR="${LUSAN_TEST_DATA}")
     target_link_libraries(${target} PRIVATE ${LUSAN_CORE_TARGET} ${LUSAN_RESOURCES_TARGET})
     set_target_properties(${target} PROPERTIES WIN32_EXECUTABLE OFF)
+    lusan_use_utf8_paths(${target})
 
 endfunction(lusan_add_test_program)
 

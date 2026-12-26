@@ -161,6 +161,11 @@ void ServiceInterface::navigateToIssue(uint32_t elementId, eDocElementKind kind,
     }
 }
 
+QString ServiceInterface::openError() const
+{
+    return mModel.getData().getOpenError();
+}
+
 bool ServiceInterface::openSucceeded() const
 {
     return mModel.openSucceeded();

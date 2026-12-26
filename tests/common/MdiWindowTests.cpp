@@ -28,6 +28,7 @@
  *                 5. Hiding a scope keeps the picked row and starts the search again.
  *                 6. A double click on the current navigator opens a collapsed navigation panel
  *                    and collapses an open one, however long the panel takes to open.
+ *                 7. A document of a newer format is not opened, and the message says why.
  *
  *  Usage: lusan_mdi_window_tests
  *
@@ -63,6 +64,7 @@
 #include <QMainWindow>
 #include <QMdiArea>
 #include <QMdiSubWindow>
+#include <QMessageBox>
 #include <QMouseEvent>
 #include <QSettings>
 #include <QSplitter>
@@ -71,6 +73,7 @@
 #include <QTabWidget>
 #include <QTableView>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QToolButton>
 
 #include <DockAreaWidget.h>
@@ -680,6 +683,41 @@ int main(int argc, char* argv[])
             check(dock->isContentCollapsed(), "a double click on an open panel collapses it");
             dock->setContentCollapsed(false);
         }
+    }
+
+    std::printf("[newer document] the message names the version, and no window is opened\n");
+    {
+        const QTemporaryDir dir;
+        const QMdiArea* area{ window.findChild<QMdiArea*>() };
+        check(area != nullptr, "the main window has the area of the documents");
+        const qsizetype before{ area != nullptr ? area->subWindowList().size() : 0 };
+        const QList<QStringList> documents{ { QStringLiteral("new.siml"), QStringLiteral("ServiceInterface") }
+                                          , { QStringLiteral("new.dtml"), QStringLiteral("DataTypeDocument") }
+                                          , { QStringLiteral("new.fsml"), QStringLiteral("StateMachine") } };
+        for (const QStringList& document : documents)
+        {
+            const QString path{ dir.filePath(document[0]) };
+            QFile file(path);
+            check(file.open(QIODevice::WriteOnly) && (file.write(QStringLiteral("<%1 FormatVersion=\"99.0.0\"></%1>").arg(document[1]).toUtf8()) > 0), "the document is written");
+            file.close();
+
+            QString text;
+            QTimer closer;
+            QObject::connect(&closer, &QTimer::timeout, [&text, &closer]() {
+                    QMessageBox* box{ qobject_cast<QMessageBox*>(QApplication::activeModalWidget()) };
+                    if (box != nullptr)
+                    {
+                        closer.stop();
+                        text = box->text();
+                        box->accept();
+                    }
+                });
+            closer.start(0);
+            check(window.openFile(path) == false, "the document is not opened");
+            check(text.contains(document[0]) && text.contains(QStringLiteral("99.0.0")), "the message names the file and its version");
+        }
+
+        check((area != nullptr) && (area->subWindowList().size() == before), "no window is left open");
     }
 
     std::printf("%d checks, %d failures\n", gChecks, gFailures);

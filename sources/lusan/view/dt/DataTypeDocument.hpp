@@ -96,6 +96,7 @@ public slots:
 //////////////////////////////////////////////////////////////////////////
 public:
     bool openSucceeded(void) const override;
+    QString openError(void) const override;
 
     void undo(void) override;
     void redo(void) override;

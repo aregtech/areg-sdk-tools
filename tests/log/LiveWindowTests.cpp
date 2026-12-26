@@ -24,6 +24,7 @@
 #include "lusan/model/log/LogViewerFilter.hpp"
 #include "lusan/view/common/MdiMainWindow.hpp"
 #include "lusan/view/log/LiveLogViewer.hpp"
+#include "lusan/view/log/LogEmptyState.hpp"
 #include "lusan/view/log/LogSessionBar.hpp"
 #include "lusan/view/log/LogTableView.hpp"
 #include "tests/common/UiTestEnv.hpp"
@@ -465,7 +466,17 @@ int main(int argc, char* argv[])
             bar->ctrlClear()->click();
             QApplication::processEvents();
             CHECK(model->rowCount() == 0);
+
+            // The message of the empty window leaves together with the first new row, never drawn over it.
+            const LogEmptyState* empty{ live->findChild<LogEmptyState*>() };
+            CHECK(empty != nullptr);
+            while ((empty != nullptr) && empty->isHidden())
+            {
+                QApplication::processEvents(QEventLoop::ProcessEventsFlag::WaitForMoreEvents);
+            }
+
             CHECK(collector.send(model, tip + 10u));
+            CHECK((empty != nullptr) && empty->isHidden());
             CHECK(holdsRun(*model, tip + 1u, tip + 10u));
             bar->ctrlMoveTop()->click();
             QApplication::processEvents();

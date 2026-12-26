@@ -1666,10 +1666,11 @@ ServiceInterface* MdiMainWindow::createServiceInterfaceView(const QString& fileP
     ServiceInterface* child = new ServiceInterface(this, filePath, &mMdiArea);
     if ((filePath.isEmpty() == false) && (child->openSucceeded() == false))
     {
+        const QString reason{ child->openError() };
         delete child;
         QMessageBox::warning( this
                             , tr("Invalid Service Interface")
-                            , tr("Failed to read the service interface file:\n%1\nThe file is not accessible or has invalid format.").arg(filePath));
+                            , tr("Failed to read the service interface file:\n%1\n\n%2").arg(filePath, reason.isEmpty() ? tr("The file is not accessible or has invalid format.") : reason));
         return nullptr;
     }
 
@@ -1721,11 +1722,12 @@ StateMachine* MdiMainWindow::createStateMachineView(const QString& filePath /*= 
     StateMachine* child = new StateMachine(this, filePath, sourcePath, &mMdiArea);
     if ((filePath.isEmpty() == false) && (child->openSucceeded() == false))
     {
+        const QString reason{ child->openError() };
         delete child;
         QMessageBox::warning(this,
                              tr("Invalid State Machine"),
-                             tr("Failed to read the state machine file:\n%1\nThe file is not accessible or has invalid format.")
-                                 .arg(sourcePath.isEmpty() ? filePath : sourcePath));
+                             tr("Failed to read the state machine file:\n%1\n\n%2")
+                                 .arg(sourcePath.isEmpty() ? filePath : sourcePath, reason.isEmpty() ? tr("The file is not accessible or has invalid format.") : reason));
         return nullptr;
     }
 
@@ -1743,10 +1745,11 @@ DataTypeDocument* MdiMainWindow::createDataTypeView(const QString& filePath /*= 
     DataTypeDocument* child = new DataTypeDocument(this, filePath, &mMdiArea);
     if ((filePath.isEmpty() == false) && (child->openSucceeded() == false))
     {
+        const QString reason{ child->openError() };
         delete child;
         QMessageBox::warning( this
                             , tr("Invalid Data Type Document")
-                            , tr("Failed to read the data type file:\n%1\nThe file is not accessible or has invalid format.").arg(filePath));
+                            , tr("Failed to read the data type file:\n%1\n\n%2").arg(filePath, reason.isEmpty() ? tr("The file is not accessible or has invalid format.") : reason));
         return nullptr;
     }
 

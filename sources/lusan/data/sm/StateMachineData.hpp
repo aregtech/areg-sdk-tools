@@ -129,6 +129,11 @@ public:
     inline void setFormatVersion(const VersionNumber& version);
 
     inline bool openSucceeded() const;
+
+    /**
+     * \brief   Returns the reason why the document was not opened. Empty if it was opened.
+     **/
+    inline const QString& getOpenError() const;
     inline void setOpenSucceeded(bool succeeded);
 
     /**
@@ -395,6 +400,7 @@ private:
     QList<DocUnknownElement>  mUnknownElements;       //!< Every element the format does not define, with its line and text.
     QList<IdRepair>           mRepairedIds;           //!< Every ID renumbered while the document was read.
     bool            mOpenSuccess;   //!< Whether the document opened successfully.
+    QString         mOpenError;     //!< The reason why the document was not opened.
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -419,6 +425,11 @@ inline const VersionNumber& StateMachineData::getFormatVersion() const
 inline void StateMachineData::setFormatVersion(const VersionNumber& version)
 {
     mFormatVersion = version;
+}
+
+inline const QString& StateMachineData::getOpenError() const
+{
+    return mOpenError;
 }
 
 inline bool StateMachineData::openSucceeded() const

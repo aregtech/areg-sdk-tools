@@ -293,6 +293,11 @@ public:
      * \brief   Returns the file open operation success flag.
      **/
     virtual bool openSucceeded() const;
+
+    /**
+     * \brief   Returns the reason why the file was not opened, or an empty text if it is not known.
+     **/
+    virtual QString openError() const;
     
     /**
      * \brief   Sets the current file name.

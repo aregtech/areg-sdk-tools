@@ -24,6 +24,9 @@
 #include "lusan/common/NELusanCommon.hpp"
 #include "tests/common/UiTestEnv.hpp"
 
+#include "areg/base/File.hpp"
+#include "areglogger/db/LogSqliteDatabase.hpp"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
@@ -108,6 +111,34 @@ int main(int argc, char* argv[])
     CHECK(app.getPendingFiles().isEmpty());
     QFileOpenEvent open(copy);
     CHECK(QApplication::sendEvent(&app, &open) && (app.getPendingFiles() == QStringList{ copy }));
+
+    std::printf("[letters] a folder with letters of any language is used, and no other folder is created\n");
+    const QString name{ QStringLiteral("Pr") + QChar(0x00FC) + QStringLiteral("fung-") + QChar(0x0444) + QChar(0x65E5) };
+    const QDir base(dir.filePath(QStringLiteral("letters")));
+    CHECK(QDir().mkpath(base.filePath(name)));
+    const QString inside{ base.filePath(name + QStringLiteral("/test.sqlog")) };
+    CHECK(areg::File::has_dir(areg::String(base.filePath(name).toStdString().c_str())));
+    CHECK(NELusanCommon::fixPath(inside) == inside);
+    CHECK(NELusanCommon::toFrameworkPath(inside) == inside.toStdString());
+    {
+        areg::logger::LogSqliteDatabase database;
+        CHECK(database.connect(areg::String(inside.toStdString().c_str()), areg::DatabaseRole::Recorder));
+        database.disconnect();
+    }
+
+    CHECK(QFile::exists(inside));
+    CHECK(base.entryList(QDir::Filter::AllEntries | QDir::Filter::NoDotAndDotDot) == QStringList{ name });
+
+    // A new folder below it is created with the same letters.
+    const QString below{ base.filePath(name + QChar('/') + name + QStringLiteral("/new.sqlog")) };
+    {
+        areg::logger::LogSqliteDatabase database;
+        CHECK(database.connect(areg::String(below.toStdString().c_str()), areg::DatabaseRole::Recorder));
+        database.disconnect();
+    }
+
+    CHECK(QFile::exists(below));
+    CHECK(base.entryList(QDir::Filter::AllEntries | QDir::Filter::NoDotAndDotDot) == QStringList{ name });
 
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return (gFailures == 0 ? 0 : 1);

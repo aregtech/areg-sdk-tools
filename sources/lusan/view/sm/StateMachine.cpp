@@ -147,6 +147,11 @@ void StateMachine::newFile()
     }
 }
 
+QString StateMachine::openError() const
+{
+    return mModel.getOpenError();
+}
+
 bool StateMachine::openSucceeded() const
 {
     return mModel.openSucceeded();

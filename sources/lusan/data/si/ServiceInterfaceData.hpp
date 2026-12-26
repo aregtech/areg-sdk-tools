@@ -156,6 +156,11 @@ public:
     inline bool openSucceeded() const;
 
     /**
+     * \brief   Returns the reason why the document was not opened. Empty if it was opened.
+     **/
+    inline const QString& getOpenError() const;
+
+    /**
      * \brief   Returns the current document version.
      **/
     inline const VersionNumber& getCurrentDocumentVersion() const;
@@ -185,6 +190,7 @@ private:
     ConstantDataSection  mConstantData;  //!< The constant data.
     IncludeDataSection mIncludeData; //!< The include data.
     bool            mOpenSuccess;   //!< File, indicating if opening file succeeded.
+    QString         mOpenError;     //!< The reason why the file was not opened.
 
     //!< The blocks of the opened file this build could not place, dropped on the next save.
     QList<DocUnknownElement> mUnknownElements;
@@ -265,6 +271,11 @@ inline const IncludeDataSection& ServiceInterfaceData::getIncludeData() const
 inline IncludeDataSection& ServiceInterfaceData::getIncludeData()
 {
     return mIncludeData;
+}
+
+inline const QString& ServiceInterfaceData::getOpenError() const
+{
+    return mOpenError;
 }
 
 inline bool ServiceInterfaceData::openSucceeded() const

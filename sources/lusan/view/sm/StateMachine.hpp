@@ -65,6 +65,7 @@ public:
 public:
     void newFile() override;
     bool openSucceeded() const override;
+    QString openError() const override;
     void undo() override;
     void redo() override;
     bool canUndo() const override;

@@ -62,6 +62,7 @@ public:
     void publishStateNamePreview(uint32_t stateId, const QString& text);
 
     inline bool openSucceeded() const;
+    inline const QString& getOpenError() const;
     inline bool isDirty() const;
     inline const QString& getFilePath() const;
 
@@ -190,9 +191,15 @@ private:
     SMIncludeModel  mIncludeModel;
     SMSelectionModel mSelectionModel;
     bool            mOpenSuccess;
+    QString         mOpenError;         //!< The reason why the last document was not opened.
     QString         mReadOnlyOrigin;    //!< Non-empty only for a read-only import view.
     DocValidationController mValidationController; //!< Background structural/reference validation.
 };
+
+inline const QString& StateMachineModel::getOpenError() const
+{
+    return mOpenError;
+}
 
 inline bool StateMachineModel::openSucceeded() const
 {

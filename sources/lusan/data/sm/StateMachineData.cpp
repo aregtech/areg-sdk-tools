@@ -22,6 +22,7 @@
 #include "lusan/data/dt/DataTypeImportResolver.hpp"
 #include "lusan/common/XmlSM.hpp"
 #include "lusan/data/common/DataTypeCustom.hpp"
+#include "lusan/data/common/DocFormatVersion.hpp"
 #include "lusan/data/sm/SMCondition.hpp"
 #include "lusan/data/sm/SMOperation.hpp"
 #include "lusan/data/sm/SMTransition.hpp"
@@ -41,12 +42,6 @@
 
 namespace
 {
-    const VersionNumber& currentFormatVersion()
-    {
-        static const VersionNumber kCurrent(StateMachineData::XML_FORMAT_DEFAULT);
-        return kCurrent;
-    }
-
     //!< Binds transitions whose `To` still holds a state name to the matching state id. Runs after
     //!< the whole tree is read, because a target may be declared later in the file.
     void resolvePendingTargets(const StateMachineData& doc, SMStateData& level)
@@ -452,6 +447,7 @@ std::unique_ptr<StateMachineData> StateMachineData::createNewDocument(const QStr
 bool StateMachineData::readFromFile(const QString& filePath)
 {
     mOpenSuccess = false;
+    mOpenError.clear();
     mFilePath.clear();
 
     QFile file(filePath);
@@ -477,6 +473,7 @@ bool StateMachineData::readFromFile(const QString& filePath)
 
         file.close();
         mOpenSuccess = (xml.hasError() == false);
+        mOpenError   = DocFormatVersion::errorOf(xml);
         if (mOpenSuccess)
         {
             mUnknownElements = DocUnknownScan::scan(DocElementTable::eDocument::StateMachine, content);
@@ -495,6 +492,10 @@ bool StateMachineData::readFromFile(const QString& filePath)
                 }
             }
         }
+    }
+    else
+    {
+        mOpenError = file.errorString();
     }
 
     return mOpenSuccess;
@@ -601,40 +602,17 @@ bool StateMachineData::readFromXml(QXmlStreamReader& xml)
         return false;
 
     clearUnknownContent();
-    mFormatVersion = currentFormatVersion();
+    const VersionNumber& current = DocElementTable::maxFormatVersion();
+    if (DocFormatVersion::read(xml, current, mFormatVersion) == false)
+        return false;
 
     const QXmlStreamAttributes attributes = xml.attributes();
-    const QString formatVersion = xml.attributes().value(XmlSM::xmlSMAttributeFormatVersion).toString();
-    if (formatVersion.isEmpty() == false)
-    {
-        const VersionNumber parsedVersion(formatVersion);
-        if (parsedVersion.isValid() == false)
-        {
-            xml.raiseError(tr("Invalid FormatVersion \'%1\'").arg(formatVersion));
-            return false;
-        }
-
-        mFormatVersion = parsedVersion;
-    }
-
     for (const QXmlStreamAttribute& attr : attributes)
     {
         if (attr.name() != XmlSM::xmlSMAttributeFormatVersion)
         {
             mUnknownAttributes.push_back({ QString(XmlSM::xmlSMElementStateMachine), attr.name().toString() });
         }
-    }
-
-    // A newer document may use elements this build has never heard of, and an editor that cannot
-    // show them cannot save them back safely either. Refusing names both versions, because the
-    // way out is to update the tool or to refresh the format description beside it.
-    const VersionNumber& current = DocElementTable::maxFormatVersion();
-    if (current < mFormatVersion)
-    {
-        xml.raiseError(tr("This document is written in FSML format %1, and this build reads up to format %2. "
-                          "Update Lusan, or refresh the format description delivered with the Areg SDK, then open it again.")
-                            .arg(mFormatVersion.toString(), current.toString()));
-        return false;
     }
 
     while (xml.readNextStartElement())

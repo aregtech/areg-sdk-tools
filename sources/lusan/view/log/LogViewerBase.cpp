@@ -464,7 +464,17 @@ void LogViewerBase::setupWidgets()
     mCountTimer->setInterval(LogViewerBase::COUNTER_DELAY_MS);
     connect(mCountTimer, &QTimer::timeout, this, &LogViewerBase::_updateCounters);
 
-    const auto countLater = [this]() { if (mCountTimer->isActive() == false) mCountTimer->start(); };
+    const auto countLater = [this]() {
+            // The message of an empty table leaves together with the first row.
+            if ((mEmptyState != nullptr) && (mEmptyState->isHidden() == false) && (mFilter->rowCount(QModelIndex()) != 0))
+            {
+                _updateCounters();
+            }
+            else if (mCountTimer->isActive() == false)
+            {
+                mCountTimer->start();
+            }
+        };
     connect(mFilter  , &QAbstractItemModel::rowsInserted , this, countLater);
     connect(mFilter  , &QAbstractItemModel::rowsRemoved  , this, countLater);
     connect(mFilter  , &QAbstractItemModel::modelReset   , this, countLater);

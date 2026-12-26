@@ -22,6 +22,7 @@
 #include "lusan/common/DocElementTable.hpp"
 #include "lusan/common/NELusanCommon.hpp"
 #include "lusan/common/XmlDT.hpp"
+#include "lusan/data/common/DocFormatVersion.hpp"
 
 #include <QFile>
 #include <QFileInfo>
@@ -50,6 +51,7 @@ DataTypeDocumentData::DataTypeDocumentData(const QString& filePath /*= QString()
 bool DataTypeDocumentData::readFromFile(const QString& filePath)
 {
     mOpenSuccess = false;
+    mOpenError.clear();
     mFilePath.clear();
     mUnknownElements.clear();
     mUnknownAttributes.clear();
@@ -66,7 +68,7 @@ bool DataTypeDocumentData::readFromFile(const QString& filePath)
         {
             if (xml.readNextStartElement())
             {
-                if (readFromXml(xml) == false)
+                if ((readFromXml(xml) == false) && (xml.hasError() == false))
                 {
                     xml.raiseError(tr("Invalid XML format"));
                 }
@@ -75,12 +77,17 @@ bool DataTypeDocumentData::readFromFile(const QString& filePath)
 
         file.close();
 
+        mOpenError = DocFormatVersion::errorOf(xml);
         if (xml.hasError() == false)
         {
             mOpenSuccess = true;
             mUnknownElements = DocUnknownScan::scan(DocElementTable::eDocument::DataType, content);
             mDataTypeData.validate(mDataTypeData);
         }
+    }
+    else
+    {
+        mOpenError = file.errorString();
     }
 
     return mOpenSuccess;
@@ -115,15 +122,10 @@ bool DataTypeDocumentData::readFromXml(QXmlStreamReader& xml)
     if (xml.name() != XmlDT::xmlDTElementDocument)
         return false;
 
+    if (DocFormatVersion::read(xml, VersionNumber(XML_FORMAT_DEFAULT), mXmlVersion) == false)
+        return false;
+
     const QXmlStreamAttributes attributes = xml.attributes();
-    QString version = attributes.value(XmlDT::xmlDTAttributeFormatVersion).toString();
-    if (VersionNumber(version).isCompatible(VersionNumber(XML_FORMAT_DEFAULT)) == false)
-    {
-        version = XML_FORMAT_DEFAULT;
-    }
-
-    mXmlVersion = version;
-
     for (const QXmlStreamAttribute& attr : attributes)
     {
         if (attr.name() != XmlDT::xmlDTAttributeFormatVersion)

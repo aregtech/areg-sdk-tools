@@ -626,6 +626,84 @@ int main(int argc, char* argv[])
 
                 view->setRowMarker(nullptr);
                 CHECK(LusanTest::pictureOf(*table->viewport()) == base);
+
+                std::printf("[hit] a search hit changes only its own part, the rest of the text stays as the table draws it\n");
+                LogSearchModel::sFoundPos hit;
+                LogTextHighlight painter(hit, nullptr);
+                QAbstractItemDelegate* usualPainter{ table->itemDelegate() };
+                table->setItemDelegate(&painter);
+                const QColor found{ NELogPalette::markColor(NELogPalette::eLogMarkRole::MarkSearchHit) };
+                const int colSource{ model->fromColumnToIndex(eColumn::LogColumnSourceId) };
+                const int colTime{ model->fromColumnToIndex(eColumn::LogColumnTimestamp) };
+                CHECK(colTime >= 0);
+                for (int column : { colText, colTime, colSource })
+                {
+                    const QString text{ table->model()->index(second, column).data().toString() };
+                    CHECK(text.length() > 2);
+                    const int textWidth{ table->fontMetrics().horizontalAdvance(text) };
+                    const int columnWidth{ table->columnWidth(column) };
+                    for (int step = 0; step < 6; ++step)
+                    {
+                        // A number of three digits has no room for a digit beside the ellipsis.
+                        if ((column == colSource) && ((step % 2) != 0))
+                            continue;
+
+                        // The column is wide, then too narrow for the text; cut at the right, cut at the left, wrapped.
+                        // Only a text of one line is cut at the left.
+                        const bool isWrapped{ step >= 4 };
+                        const bool isCutLeft{ ((step == 2) || (step == 3)) && (column != colText) };
+                        painter.setWordWrap(isWrapped, 4);
+                        painter.setElideLeftColumns(isCutLeft ? (1u << column) : 0u);
+                        table->setWordWrap(isWrapped);
+                        table->setColumnWidth(column, (step % 2) == 0 ? textWidth + 40 : (textWidth * 3) / 4);
+                        table->setRowHeight(second, isWrapped ? oneLine * 3 : oneLine);
+                        QApplication::processEvents();
+                        const QRect cell{ table->visualRect(table->model()->index(second, column)).intersected(table->viewport()->rect()) };
+                        const auto draw{ [table, cell]() { return LusanTest::pictureOf(*table->viewport()).copy(cell); } };
+                        hit = LogSearchModel::sFoundPos{ };
+                        const QImage byTable{ draw() };
+
+                        // The hit stands at the end that stays in sight.
+                        hit.rowFound = static_cast<uint32_t>(second);
+                        hit.colFound = column;
+                        hit.posStart = static_cast<int32_t>(isCutLeft ? text.length() - 1 : 0);
+                        hit.posEnd   = hit.posStart + 1;
+                        const QImage byHit{ draw() };
+                        QRect part;
+                        for (int y = 0; y < byHit.height(); ++y)
+                        {
+                            for (int x = 0; x < byHit.width(); ++x)
+                            {
+                                part = (QColor(byHit.pixel(x, y)) == found ? part.united(QRect(x, y, 1, 1)) : part);
+                            }
+                        }
+
+                        CHECK(part.isEmpty() == false);
+                        const QRect around{ part.adjusted(-2, -2, 2, 2) };
+                        int differs{ 0 };
+                        for (int y = 0; y < byHit.height(); ++y)
+                        {
+                            for (int x = 0; x < byHit.width(); ++x)
+                            {
+                                differs += ((around.contains(x, y) == false) && (byHit.pixel(x, y) != byTable.pixel(x, y)) ? 1 : 0);
+                            }
+                        }
+
+                        if (differs != 0)
+                        {
+                            std::printf("  column %d, step %d: %d pixels differ\n", column, step, differs);
+                        }
+
+                        CHECK(differs == 0);
+                    }
+
+                    table->setColumnWidth(column, columnWidth);
+                }
+
+                table->setItemDelegate(usualPainter);
+                table->setWordWrap(false);
+                table->setRowHeight(second, oneLine);
+                QApplication::processEvents();
             }
 
             std::printf("[bar] an added control gets its place and gives it back\n");

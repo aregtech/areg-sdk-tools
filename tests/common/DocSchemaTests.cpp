@@ -25,6 +25,8 @@
 #include "lusan/common/DocSchemaReader.hpp"
 #include "lusan/data/dt/DataTypeDocumentData.hpp"
 #include "lusan/data/si/ServiceInterfaceData.hpp"
+#include "lusan/data/sm/StateMachineData.hpp"
+#include "lusan/model/common/DocRules.hpp"
 #include "lusan/model/common/DocUnknownScan.hpp"
 
 #include <QCoreApplication>
@@ -398,6 +400,67 @@ void testDeliveredCopyWins()
 // main
 //////////////////////////////////////////////////////////////////////////
 
+namespace
+{
+    //!< Opens a document that states the given format version, or none if it is empty.
+    template <class DocumentData>
+    void checkVersion(const QString& path, const QByteArray& root, const char* version, bool opens)
+    {
+        const QByteArray attribute{ version[0] == '\0' ? QByteArray() : QByteArray(" FormatVersion=\"") + version + '"' };
+        const QByteArray source{ "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<" + root + attribute + ">\n"
+                                 "    <Overview ID=\"1\" Name=\"Sample\" Version=\"1.0.0\"/>\n</" + root + ">\n" };
+        CHECK(writeFile(path, source));
+        DocumentData data;
+        const bool isOpen{ data.readFromFile(path) };
+        if ((isOpen != opens) || (data.openSucceeded() != opens))
+        {
+            std::printf("  %s, version '%s'\n", root.constData(), version);
+        }
+
+        CHECK((isOpen == opens) && (data.openSucceeded() == opens));
+        CHECK(readFile(path) == source);
+
+        // The reason names the version of the document, the version this build reads and the rule.
+        const QString reason{ data.getOpenError() };
+        CHECK(reason.isEmpty() == opens);
+        CHECK(opens || (reason.contains(QString::fromLatin1(version)) && reason.contains(QString::number(DocRules::RULE_FORMAT_VERSION))));
+        CHECK(opens || (QByteArray(version) == "abc") || reason.contains(QString::fromLatin1(DocumentData::XML_FORMAT_DEFAULT)));
+    }
+
+    //!< A save leaves out what this build does not know, so a newer document is not opened at all.
+    template <class DocumentData>
+    void checkVersions(const QString& path, const QByteArray& root)
+    {
+        const QStringList current{ QString::fromLatin1(DocumentData::XML_FORMAT_DEFAULT).split(QChar('.')) };
+        const QByteArray major{ QByteArray::number(current[0].toInt() + 1) + ".0.0" };
+        const QByteArray minor{ current[0].toLatin1() + '.' + QByteArray::number(current[1].toInt() + 1) + ".0" };
+        const QByteArray patch{ current[0].toLatin1() + '.' + current[1].toLatin1() + '.' + QByteArray::number(current[2].toInt() + 1) };
+        checkVersion<DocumentData>(path, root, DocumentData::XML_FORMAT_DEFAULT, true);
+        checkVersion<DocumentData>(path, root, "1.0.0", true);
+        checkVersion<DocumentData>(path, root, "", true);
+        checkVersion<DocumentData>(path, root, major, false);
+        checkVersion<DocumentData>(path, root, minor, false);
+        checkVersion<DocumentData>(path, root, patch, false);
+        checkVersion<DocumentData>(path, root, "abc", false);
+
+        // A broken file names the line of the mistake, a missing one says so.
+        CHECK(writeFile(path, "<?xml version=\"1.0\"?>\n<" + root + ">\n<Overview></Other>\n"));
+        DocumentData broken;
+        CHECK((broken.readFromFile(path) == false) && broken.getOpenError().contains(QChar('3')));
+        CHECK((broken.readFromFile(path + QStringLiteral(".none")) == false) && (broken.getOpenError().isEmpty() == false));
+    }
+}
+
+void testFormatVersions()
+{
+    std::printf("[schema] a document of a newer or an unreadable format version is not opened\n");
+    QTemporaryDir dir;
+    CHECK(dir.isValid());
+    checkVersions<ServiceInterfaceData>(dir.filePath(QStringLiteral("Sample.siml")), "ServiceInterface");
+    checkVersions<DataTypeDocumentData>(dir.filePath(QStringLiteral("Sample.dtml")), "DataTypeDocument");
+    checkVersions<StateMachineData>(dir.filePath(QStringLiteral("Sample.fsml")), "StateMachine");
+}
+
 int main(int argc, char* argv[])
 {
     QCoreApplication app(argc, argv);
@@ -410,6 +473,7 @@ int main(int argc, char* argv[])
     testDataTypeDocumentDropsUnknownBlock();
     testCleanDocumentReportsNothing();
     testDeliveredCopyWins();
+    testFormatVersions();
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
     return (gFailures == 0) ? 0 : 1;

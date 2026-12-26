@@ -24,6 +24,7 @@
 #include "lusan/common/DocElementTable.hpp"
 #include "lusan/common/NELusanCommon.hpp"
 #include "lusan/common/XmlSI.hpp"
+#include "lusan/data/common/DocFormatVersion.hpp"
 
 #include <QFile>
 #include <QFileInfo>
@@ -49,6 +50,7 @@ ServiceInterfaceData::ServiceInterfaceData(const QString& filePath /*= QString()
 bool ServiceInterfaceData::readFromFile(const QString& filePath)
 {
     mOpenSuccess = false;
+    mOpenError.clear();
     mFilePath.clear();
     mUnknownElements.clear();
     mUnknownAttributes.clear();
@@ -66,7 +68,7 @@ bool ServiceInterfaceData::readFromFile(const QString& filePath)
         {
             if (xml.readNextStartElement())
             {
-                if (readFromXml(xml) == false)
+                if ((readFromXml(xml) == false) && (xml.hasError() == false))
                 {
                     xml.raiseError(tr("Invalid XML format"));
                 }
@@ -75,6 +77,7 @@ bool ServiceInterfaceData::readFromFile(const QString& filePath)
 
         file.close();
 
+        mOpenError = DocFormatVersion::errorOf(xml);
         if (xml.hasError() == false)
         {
             mOpenSuccess = true;
@@ -88,6 +91,10 @@ bool ServiceInterfaceData::readFromFile(const QString& filePath)
             mMethodData.validate(mDataTypeData);
             mConstantData.validate(mDataTypeData.getResolutionTypes());
         }
+    }
+    else
+    {
+        mOpenError = file.errorString();
     }
 
     return mOpenSuccess;
@@ -125,15 +132,10 @@ bool ServiceInterfaceData::readFromXml(QXmlStreamReader& xml)
 {
     if (xml.name() == XmlSI::xmlSIElementServiceInterface)
     {
-        QXmlStreamAttributes attributes = xml.attributes();
-        QString version = attributes.value(XmlSI::xmlSIAttributeFormatVersion).toString();
-        if (VersionNumber(version).isCompatible(VersionNumber(XML_FORMAT_DEFAULT)) == false)
-        {
-            version = XML_FORMAT_DEFAULT;
-        }
+        if (DocFormatVersion::read(xml, VersionNumber(XML_FORMAT_DEFAULT), mXmlVersion) == false)
+            return false;
 
-        mXmlVersion = version;
-
+        const QXmlStreamAttributes attributes = xml.attributes();
         for (const QXmlStreamAttribute& attr : attributes)
         {
             if (attr.name() != XmlSI::xmlSIAttributeFormatVersion)
