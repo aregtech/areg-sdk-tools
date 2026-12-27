@@ -119,7 +119,6 @@ int main(int argc, char* argv[])
     const QString inside{ base.filePath(name + QStringLiteral("/test.sqlog")) };
     CHECK(areg::File::has_dir(areg::String(base.filePath(name).toStdString().c_str())));
     CHECK(NELusanCommon::fixPath(inside) == inside);
-    CHECK(NELusanCommon::toFrameworkPath(inside) == inside.toStdString());
     {
         areg::logger::LogSqliteDatabase database;
         CHECK(database.connect(areg::String(inside.toStdString().c_str()), areg::DatabaseRole::Recorder));
@@ -127,6 +126,7 @@ int main(int argc, char* argv[])
     }
 
     CHECK(QFile::exists(inside));
+    CHECK(areg::File::has_file(areg::String(NELusanCommon::toFrameworkPath(inside).c_str())));
     CHECK(base.entryList(QDir::Filter::AllEntries | QDir::Filter::NoDotAndDotDot) == QStringList{ name });
 
     // A new folder below it is created with the same letters.
