@@ -345,6 +345,40 @@ void MethodModel::setDeprecated(uint32_t id, bool deprecated)
     mDocument.getUndoStack().push(new TDocSetPropertyCommand<DeprecationState>(getNotifier(), id, eDocElementKind::Method, getter, setter, next, QObject::tr("Set deprecated")));
 }
 
+void MethodModel::setLogValue(uint32_t id, bool isLogged)
+{
+    const MethodEntry* entry = findMethod(id);
+    if ((entry != nullptr) && entry->hasLogValue() && (entry->getLogValue() != isLogged))
+    {
+        pushLogValues(QList<uint32_t>{ id }, isLogged);
+    }
+}
+
+void MethodModel::setLogValues(bool isLogged)
+{
+    // A mark that was set earlier is also cleared when there is nothing to log at the moment.
+    QList<uint32_t> ids;
+    for (const MethodEntry* entry : getMethods())
+    {
+        if (entry->hasLogValue() && (entry->getLogValue() != isLogged) && (isLogged || (entry->getElementCount() > 0)))
+        {
+            ids.append(entry->getId());
+        }
+    }
+
+    if (ids.isEmpty() == false)
+    {
+        pushLogValues(ids, isLogged);
+    }
+}
+
+void MethodModel::pushLogValues(const QList<uint32_t>& ids, bool isLogged)
+{
+    IEDocumentModel* document = &mDocument;
+    auto setter = [document](uint32_t id, bool value) { MethodEntry* m = document->getMethodSection().findMethod(id); if (m != nullptr) m->setLogValue(value); };
+    mDocument.getUndoStack().push(new DocLogValueCommand(getNotifier(), ids, eDocElementKind::Method, setter, isLogged));
+}
+
 void MethodModel::setDeprecateHint(uint32_t id, const QString& hint)
 {
     MethodEntry* entry = findMethod(id);

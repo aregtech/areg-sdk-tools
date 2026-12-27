@@ -151,7 +151,6 @@ void LogTextHighlight::_paintCell(QPainter* painter, const QStyleOptionViewItem&
     if (_paintColumnCell(painter, option, index))
         return;
 
-    const QStyleOptionViewItem& cell{ option };
     const int foundColumn = static_cast<int>(mFoundPos.colFound);
     int child{ -1 };
     const int row{ LogTextHighlight::searchRowOf(index, child) };
@@ -161,9 +160,15 @@ void LogTextHighlight::_paintCell(QPainter* painter, const QStyleOptionViewItem&
 
     bool isMessage{ false };
     const sRowMarks* marks{ _rowMarksOf(index, isMessage) };
-    if (isMessage && (marks != nullptr) && (marks->text.isEmpty() == false))
+    const bool isMarked{ isMessage && (marks != nullptr) && (marks->text.isEmpty() == false) };
+    if (isHit || isMarked)
     {
-        QList<QTextLayout::FormatRange> ranges{ marks->text };
+        QList<QTextLayout::FormatRange> ranges;
+        if (isMarked)
+        {
+            ranges = marks->text;
+        }
+
         if (isHit)
         {
             // A later range is drawn over an earlier one.
@@ -179,50 +184,7 @@ void LogTextHighlight::_paintCell(QPainter* painter, const QStyleOptionViewItem&
         return;
     }
 
-    if (isHit == false)
-    {
-        QStyledItemDelegate::paint(painter, cell, index);
-        return;
-    }
-    
-    const int start{ mFoundPos.posStart };
-    const int end{ mFoundPos.posEnd };
-    const QString cellText{ index.data(Qt::DisplayRole).toString() };
-    painter->save();
-
-    QTextLayout layout(cellText, option.font);
-    QTextOption shape;
-    shape.setWrapMode(mWordWrap ? QTextOption::WrapMode::WrapAtWordBoundaryOrAnywhere
-                                : QTextOption::WrapMode::NoWrap);
-    layout.setTextOption(shape);
-
-    QTextLayout::FormatRange highlightRange;
-    highlightRange.start = start;
-    highlightRange.length = end - start;
-    highlightRange.format.setBackground(NELogPalette::markColor(NELogPalette::eLogMarkRole::MarkSearchHit));
-    highlightRange.format.setForeground(NELogPalette::markColor(NELogPalette::eLogMarkRole::MarkSearchHitText));
-    layout.setFormats(QList<QTextLayout::FormatRange>{ highlightRange });
-
-    const int room{ cell.rect.width() - 4 };
-    qreal used{ 0.0 };
-    layout.beginLayout();
-    for (QTextLine line = layout.createLine(); line.isValid(); line = layout.createLine())
-    {
-        line.setLineWidth(room);
-        line.setPosition(QPointF(0.0, used));
-        used += line.height();
-        if ((mWordWrap == false) || (used + line.height() > cell.rect.height()))
-            break;
-    }
-
-    layout.endLayout();
-    painter->setFont(cell.font);
-
-    // One line sits in the middle of the row, a wrapped block starts at the top of it.
-    const qreal top{ mWordWrap ? static_cast<qreal>(cell.rect.top() + 1)
-                               : cell.rect.top() + ((cell.rect.height() - used) / 2.0) + 1.0 };
-    layout.draw(painter, QPointF(cell.rect.left() + 2, top));
-    painter->restore();
+    QStyledItemDelegate::paint(painter, option, index);
 }
 
 void LogTextHighlight::_paintMarkedText(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index, const QList<QTextLayout::FormatRange>& marks) const
@@ -244,6 +206,7 @@ void LogTextHighlight::_paintMarkedText(QPainter* painter, const QStyleOptionVie
     const bool isCentred{ (ground.displayAlignment & Qt::AlignmentFlag::AlignVCenter) != 0 };
     QTextOption shape;
     shape.setWrapMode(mWordWrap ? QTextOption::WrapMode::WordWrap : QTextOption::WrapMode::ManualWrap);
+    shape.setAlignment(ground.displayAlignment & Qt::AlignmentFlag::AlignHorizontal_Mask);
     QTextLayout lines(text, ground.font);
     lines.setTextOption(shape);
     qreal used{ 0.0 };
@@ -277,23 +240,31 @@ void LogTextHighlight::_paintMarkedText(QPainter* painter, const QStyleOptionVie
                                            (static_cast<int>(bottom + (lines.lineAt(i + 1).height() / 2)) > box.top() + box.height())) };
         QString part{ text.mid(line.textStart(), line.textLength()) };
         int shown{ static_cast<int>(part.length()) };
+        int hidden{ 0 };
         if (isTooWide || isLast)
         {
             const QChar ellipsis(0x2026);
+            const int whole{ shown };
             if (isLast)
             {
                 part.chop(part.endsWith(separator) ? 1 : 0);
                 part += ellipsis;
             }
 
-            part  = ground.fontMetrics.elidedText(part, Qt::TextElideMode::ElideRight, box.width());
+            part  = ground.fontMetrics.elidedText(part, ground.textElideMode, box.width());
             shown = static_cast<int>(part.length()) - (part.endsWith(ellipsis) ? 1 : 0);
+            if ((ground.textElideMode == Qt::TextElideMode::ElideLeft) && part.startsWith(ellipsis))
+            {
+                // The ellipsis takes the place of the characters cut at the left.
+                shown  = static_cast<int>(part.length());
+                hidden = whole - shown;
+            }
         }
 
         for (const QTextLayout::FormatRange& mark : marks)
         {
-            const int from{ qMax(mark.start - line.textStart(), 0) };
-            const int to  { qMin(mark.start + mark.length - line.textStart(), shown) };
+            const int from{ qMax(mark.start - line.textStart() - hidden, hidden > 0 ? 1 : 0) };
+            const int to  { qMin(mark.start + mark.length - line.textStart() - hidden, shown) };
             if (from < to)
             {
                 ranges.append(mark);

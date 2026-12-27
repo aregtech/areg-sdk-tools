@@ -19,6 +19,9 @@
 
 #include "lusan/data/common/DocumentElem.hpp"
 
+#include "lusan/common/XmlSI.hpp"
+
+#include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 
 DocumentElem::DocumentElem(ElementBase* parent)
@@ -65,5 +68,19 @@ void DocumentElem::writeTextElem(QXmlStreamWriter& xml, QLatin1StringView elemNa
     else if (skipIfEmpty == false)
     {
         xml.writeEmptyElement(elemName);
+    }
+}
+
+bool DocumentElem::readLogValue(const QXmlStreamAttributes& attributes)
+{
+    const QStringView value{ attributes.value(XmlSI::xmlSIAttributeLogValue).trimmed() };
+    return (value.compare(XmlSI::xmlSIValueFalse, Qt::CaseInsensitive) != 0) && (value != QLatin1StringView("0"));
+}
+
+void DocumentElem::writeLogValue(QXmlStreamWriter& xml, bool isLogged)
+{
+    if (isLogged == false)
+    {
+        xml.writeAttribute(XmlSI::xmlSIAttributeLogValue, XmlSI::xmlSIValueFalse);
     }
 }

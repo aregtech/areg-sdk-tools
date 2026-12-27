@@ -44,7 +44,8 @@ class ServiceInterfaceData  : protected QObject
 public:    
     static constexpr const char* const  XML_VERRSION_100    { "1.0.0" };            //!< The XML version attribute.
     static constexpr const char* const  XML_VERRSION_110    { "1.1.0" };            //!< The XML version attribute.
-    static constexpr const char* const  XML_FORMAT_DEFAULT  { XML_VERRSION_110 };   //!< The XML format default version.
+    static constexpr const char* const  XML_VERRSION_120    { "1.2.0" };            //!< The XML version attribute.
+    static constexpr const char* const  XML_FORMAT_DEFAULT  { XML_VERRSION_120 };   //!< The highest XML format version this build reads.
     
 private:
     static constexpr const uint32_t     MINIMUM_ID          { 50u };                //!< The invalid ID value.
@@ -73,7 +74,7 @@ public:
      * \brief   Returns the file format version.
      * \return  The file format version.
      **/
-    inline QString getFileFormatVersion() const;
+    QString getFileFormatVersion() const;
 
     /**
      * \brief   Reads data from a file.
@@ -156,6 +157,11 @@ public:
     inline bool openSucceeded() const;
 
     /**
+     * \brief   Returns the reason why the document was not opened. Empty if it was opened.
+     **/
+    inline const QString& getOpenError() const;
+
+    /**
      * \brief   Returns the current document version.
      **/
     inline const VersionNumber& getCurrentDocumentVersion() const;
@@ -185,6 +191,7 @@ private:
     ConstantDataSection  mConstantData;  //!< The constant data.
     IncludeDataSection mIncludeData; //!< The include data.
     bool            mOpenSuccess;   //!< File, indicating if opening file succeeded.
+    QString         mOpenError;     //!< The reason why the file was not opened.
 
     //!< The blocks of the opened file this build could not place, dropped on the next save.
     QList<DocUnknownElement> mUnknownElements;
@@ -196,11 +203,6 @@ private:
 //////////////////////////////////////////////////////////////////////////
 // ServiceInterfaceData inline methods
 //////////////////////////////////////////////////////////////////////////
-
-inline QString ServiceInterfaceData::getFileFormatVersion() const
-{
-    return ServiceInterfaceData::XML_FORMAT_DEFAULT;
-}
 
 inline const QString& ServiceInterfaceData::getFilePath() const
 {
@@ -265,6 +267,11 @@ inline const IncludeDataSection& ServiceInterfaceData::getIncludeData() const
 inline IncludeDataSection& ServiceInterfaceData::getIncludeData()
 {
     return mIncludeData;
+}
+
+inline const QString& ServiceInterfaceData::getOpenError() const
+{
+    return mOpenError;
 }
 
 inline bool ServiceInterfaceData::openSucceeded() const

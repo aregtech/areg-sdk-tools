@@ -32,12 +32,35 @@
 #include <QLocale>
 #include <QMenu>
 #include <QSignalBlocker>
+#include <QStyledItemDelegate>
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
 
 #include <algorithm>
+
+namespace
+{
+    //!< What a check box of the logged values keeps besides its state.
+    constexpr int   RoleLogId       { Qt::ItemDataRole::UserRole };         //!< The ID of the element.
+    constexpr int   RoleIsLogged    { Qt::ItemDataRole::UserRole + 1 };     //!< The value of the document.
+
+    //!< Draws and toggles a check box, and opens no text editor.
+    class CheckCellDelegate : public QStyledItemDelegate
+    {
+    public:
+        explicit CheckCellDelegate(QObject* parent)
+            : QStyledItemDelegate(parent)
+        {
+        }
+
+        QWidget* createEditor(QWidget* /*parent*/, const QStyleOptionViewItem& /*option*/, const QModelIndex& /*index*/) const override
+        {
+            return nullptr;
+        }
+    };
+}
 
 ElementListView::ElementListView(const ElementListConfig& config, QWidget* parent /*= nullptr*/)
     : QWidget            (parent)
@@ -119,10 +142,16 @@ void ElementListView::buildUi(void)
     mTable->setAllColumnsShowFocus(false);
     mTable->setRootIsDecorated(mListConfig.flatList == false);
     mTable->setAnimated(false);
-    mTable->setColumnCount(mListConfig.headers.size());
+    QStringList headers{ mListConfig.headers };
+    if (mListConfig.logValues)
+    {
+        headers.append(tr("Log values:"));
+    }
+
+    mTable->setColumnCount(headers.size());
     mTable->header()->setCascadingSectionResizes(false);
     mTable->header()->setMinimumSectionSize(50);
-    mTable->setHeaderLabels(mListConfig.headers);
+    mTable->setHeaderLabels(headers);
 
     QHeaderView* header = mTable->header();
     header->setSectionsClickable(true);
@@ -132,9 +161,18 @@ void ElementListView::buildUi(void)
     mTipMoveUp   = mButtonMoveUp->toolTip();
     mTipMoveDown = mButtonMoveDown->toolTip();
 
-    for (int i = 0; i < mListConfig.headers.size(); ++i)
+    for (int i = 0; i < headers.size(); ++i)
     {
         header->setSectionResizeMode(i, (i == 0) ? QHeaderView::Stretch : QHeaderView::ResizeToContents);
+    }
+
+    if (mListConfig.logValues)
+    {
+        // The free width belongs to the names, not to the check boxes.
+        header->setStretchLastSection(false);
+        mTable->headerItem()->setToolTip(logValueColumn(), tr("Checked: the values are written to the logs, in a build with values.\nNot checked: they are never written, in no build."));
+        mTable->setItemDelegateForColumn(logValueColumn(), new CheckCellDelegate(mTable));
+        connect(mTable, &QTreeWidget::itemChanged, this, &ElementListView::onItemChanged);
     }
 
     mTable->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -275,6 +313,11 @@ void ElementListView::fillContextMenu(QMenu& menu)
     addOrder(eRowOrder::Ascending , tr("A to Z"));
     addOrder(eRowOrder::Descending, tr("Z to A"));
 
+    if (mListConfig.logValues)
+    {
+        addLogValueEntries(menu);
+    }
+
     menu.addSeparator();
     QAction* rename = menu.addAction(NELusanCommon::iconRename(NELusanCommon::SizeSmall), tr("Rename"));
     rename->setShortcut(QKeySequence(Qt::Key_F2));
@@ -295,6 +338,82 @@ void ElementListView::fillContextMenu(QMenu& menu)
         QAction* collapse = menu.addAction(NELusanCommon::iconListCollapse(NELusanCommon::SizeSmall), tr("Collapse All"));
         connect(collapse, &QAction::triggered, mTable, &QTreeWidget::collapseAll);
     }
+}
+
+//////////////////////////////////////////////////////////////////////////
+// The logged values
+//////////////////////////////////////////////////////////////////////////
+
+void ElementListView::setLogValue(QTreeWidgetItem& row, uint32_t id, bool isLogged)
+{
+    const int column = logValueColumn();
+    if (column < 0)
+        return;
+
+    const QSignalBlocker blocker(mTable);
+    row.setData(column, RoleLogId, id);
+    row.setData(column, RoleIsLogged, isLogged);
+    row.setCheckState(column, isLogged ? Qt::Checked : Qt::Unchecked);
+    row.setToolTip(column, isLogged ? tr("The values are written to the logs, in a build with values.") : tr("The values are never written to the logs."));
+}
+
+void ElementListView::onItemChanged(QTreeWidgetItem* item, int column)
+{
+    if ((column != logValueColumn()) || (item->data(column, RoleLogId).isValid() == false))
+        return;
+
+    const bool wanted = (item->checkState(column) == Qt::Checked);
+    const QVariant current = item->data(column, RoleIsLogged);
+    if ((current.isValid() == false) || (current.toBool() == wanted))
+        return;
+
+    // The box goes back to what the document says until the page has changed the document.
+    const uint32_t id = item->data(column, RoleLogId).toUInt();
+    item->setCheckState(column, wanted ? Qt::Unchecked : Qt::Checked);
+
+    // The answer deletes the rows, and the table still works with this one.
+    QMetaObject::invokeMethod(this, [this, id, wanted]() { emit signalLogValueRequested(id, wanted); }, Qt::QueuedConnection);
+}
+
+void ElementListView::addLogValueEntries(QMenu& menu)
+{
+    const int column = logValueColumn();
+    bool hasLogged{ false };
+    bool hasHidden{ false };
+    for (QTreeWidgetItemIterator it(mTable); (*it) != nullptr; ++it)
+    {
+        const QVariant isLogged = (*it)->data(column, RoleIsLogged);
+        if (isLogged.isValid())
+        {
+            hasLogged = hasLogged || isLogged.toBool();
+            hasHidden = hasHidden || (isLogged.toBool() == false);
+        }
+    }
+
+    // A parameter has no mark of its own, the menu shows the one of its method.
+    const QTreeWidgetItem* row = mTable->currentItem();
+    while ((row != nullptr) && (row->data(column, RoleIsLogged).isValid() == false))
+    {
+        row = row->parent();
+    }
+
+    const bool isLogged = (row != nullptr) && row->data(column, RoleIsLogged).toBool();
+    const uint32_t id = (row != nullptr) ? row->data(column, RoleLogId).toUInt() : 0u;
+
+    menu.addSeparator();
+    QAction* one = menu.addAction(tr("Log Values"));
+    one->setCheckable(true);
+    one->setChecked(isLogged);
+    one->setEnabled(row != nullptr);
+    connect(one, &QAction::triggered, this, [this, id](bool checked) { emit signalLogValueRequested(id, checked); });
+
+    QAction* all = menu.addAction(tr("Log Values of All"));
+    all->setEnabled(hasHidden);
+    connect(all, &QAction::triggered, this, [this]() { emit signalLogValuesRequested(true); });
+
+    QAction* none = menu.addAction(tr("Log Values of None"));
+    none->setEnabled(hasLogged);
+    connect(none, &QAction::triggered, this, [this]() { emit signalLogValuesRequested(false); });
 }
 
 void ElementListView::onContextMenuRequested(const QPoint& pos)

@@ -27,6 +27,7 @@
 #include "lusan/data/common/MethodParameter.hpp"
 #include "lusan/model/common/DocModelNotifier.hpp"
 #include "lusan/model/common/MethodModel.hpp"
+#include "lusan/view/common/LogValueCheck.hpp"
 #include "lusan/view/common/MethodDetailsView.hpp"
 #include "lusan/view/common/MethodListView.hpp"
 #include "lusan/view/common/MethodParamDetailsView.hpp"
@@ -213,6 +214,8 @@ void MethodPage::setupSignals(void)
     connect(mList->ctrlButtonInsertChild(), &QToolButton::clicked         , this, &MethodPage::onInsertParamClicked);
     connect(mList->ctrlButtonRemoveChild(), &QToolButton::clicked         , this, &MethodPage::onRemoveParamClicked);
     connect(mList                         , &ElementListView::signalRenameRequested, this, &MethodPage::focusNameField);
+    connect(mList                         , &ElementListView::signalLogValueRequested , this, [this](uint32_t id, bool isLogged) { mModel.setLogValue(id, isLogged); });
+    connect(mList                         , &ElementListView::signalLogValuesRequested, this, [this](bool isLogged) { mModel.setLogValues(isLogged); });
 
     const int kindCount = mModel.getConfig().kinds.size();
     for (int i = 0; i < kindCount; ++i)
@@ -268,6 +271,7 @@ void MethodPage::setupSignals(void)
     connect(mDetails->ctrlReturn()       , &QComboBox::activated         , this, [this](int) { onReturnCommitted(); });
     connect(mDetails->ctrlHandler()      , &QRadioButton::toggled        , this, &MethodPage::onImplementToggled);
     connect(mDetails->ctrlEmbedded()     , &QRadioButton::toggled        , this, &MethodPage::onImplementToggled);
+    connect(mDetails->ctrlLogValue()     , &QCheckBox::toggled           , this, &MethodPage::onLogValueToggled);
     connect(mDetails->ctrlDeprecated()   , &QCheckBox::toggled           , this, &MethodPage::onMethodDeprecatedToggled);
     connect(mDetails->ctrlDeprecateHint(), &QLineEdit::editingFinished   , this, &MethodPage::onMethodDeprecateHintCommitted);
     mDetails->ctrlBody()->ctrlBody()->installEventFilter(this);
@@ -511,7 +515,7 @@ QTreeWidgetItem* MethodPage::createMethodNode(MethodEntry* method) const
     QTreeWidgetItem* item = new QTreeWidgetItem();
     setNodeText(item, method);
 
-    if (mList->ctrlTableList()->columnCount() > static_cast<int>(MethodListView::ColReply))
+    if (mList->hasReplyColumn())
     {
         const QString reply = method->hasReply() ? method->getReply() : QString();
         item->setText(MethodListView::ColReply, reply);
@@ -530,6 +534,11 @@ QTreeWidgetItem* MethodPage::createMethodNode(MethodEntry* method) const
             item->setIcon(MethodListView::ColReply, NELusanCommon::iconWarning(NELusanCommon::SizeSmall));
             item->setToolTip(MethodListView::ColReply, tr("'%1' is not declared").arg(reply));
         }
+    }
+
+    if (method->hasLogValue() && (method->getElementCount() > 0))
+    {
+        mList->setLogValue(*item, method->getId(), method->getLogValue());
     }
 
     decorateMethodNode(item, *method);
@@ -763,6 +772,8 @@ void MethodPage::showCleanForm(void)
     mDetails->setConditionVisible(false);
     mDetails->setBodyVisible(false);
     mDetails->setGuardInfoVisible(false);
+    mDetails->setLogValueVisible(true);
+    mDetails->ctrlLogValue()->showNothing();
 
     const QSignalBlocker blockName(mDetails->ctrlName());
     const QSignalBlocker blockDescr(mDetails->ctrlDescription());
@@ -856,6 +867,8 @@ void MethodPage::showMethodForm(MethodEntry* method)
     updateBodyEditor(method);
     updateExtraFields(method);
 
+    mDetails->setLogValueVisible(method->hasLogValue());
+    mDetails->ctrlLogValue()->showState(method->getLogValue(), method->getElementCount() > 0);
     applyDeprecatedDisplay(mDetails->ctrlDeprecated(), mDetails->ctrlDeprecateHint(), method->getIsDeprecated(), method->getDeprecateHint());
     mDetails->showNameHint(nameCollisionReason(method, method->getName(), method->getId()));
 }
@@ -1253,6 +1266,16 @@ void MethodPage::onImplementToggled(bool checked)
     mModel.setImplement(method->getId(), mDetails->ctrlEmbedded()->isChecked()
                                             ? MethodEntry::eImplement::Embedded
                                             : MethodEntry::eImplement::Handler);
+}
+
+void MethodPage::onLogValueToggled(bool checked)
+{
+    MethodEntry* method = currentMethod();
+    if ((method != nullptr) && (currentKind() == eRowKind::Method))
+    {
+        mModel.setLogValue(method->getId(), checked);
+        mDetails->ctrlLogValue()->showState(method->getLogValue(), method->getElementCount() > 0);
+    }
 }
 
 void MethodPage::onMethodDeprecatedToggled(bool checked)

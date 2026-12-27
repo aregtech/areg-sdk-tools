@@ -216,6 +216,39 @@ void AttributeModel::setDeprecated(uint32_t id, bool deprecated)
     mDocument.getUndoStack().push(new TDocSetPropertyCommand<DeprecationState>(getNotifier(), id, eDocElementKind::Attribute, getter, setter, next, QObject::tr("Set deprecated")));
 }
 
+void AttributeModel::setLogValue(uint32_t id, bool isLogged)
+{
+    const AttributeEntry* entry = findAttribute(id);
+    if ((entry != nullptr) && (entry->getLogValue() != isLogged))
+    {
+        pushLogValues(QList<uint32_t>{ id }, isLogged);
+    }
+}
+
+void AttributeModel::setLogValues(bool isLogged)
+{
+    QList<uint32_t> ids;
+    for (const AttributeEntry& entry : getAttributes())
+    {
+        if (entry.getLogValue() != isLogged)
+        {
+            ids.append(entry.getId());
+        }
+    }
+
+    if (ids.isEmpty() == false)
+    {
+        pushLogValues(ids, isLogged);
+    }
+}
+
+void AttributeModel::pushLogValues(const QList<uint32_t>& ids, bool isLogged)
+{
+    IEDocumentModel* document = &mDocument;
+    auto setter = [document](uint32_t id, bool value) { AttributeEntry* e = document->getAttributeSection().findElement(id); if (e != nullptr) e->setLogValue(value); };
+    mDocument.getUndoStack().push(new DocLogValueCommand(getNotifier(), ids, eDocElementKind::Attribute, setter, isLogged));
+}
+
 void AttributeModel::setDeprecateHint(uint32_t id, const QString& hint)
 {
     AttributeEntry* entry = findAttribute(id);

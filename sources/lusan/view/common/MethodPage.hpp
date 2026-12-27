@@ -210,6 +210,7 @@ protected slots:
     void onReplyChanged(int index);
     void onReturnCommitted(void);
     void onImplementToggled(bool checked);
+    void onLogValueToggled(bool checked);
     void onMethodDeprecatedToggled(bool checked);
     void onMethodDeprecateHintCommitted(void);
 

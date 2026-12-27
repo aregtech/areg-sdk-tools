@@ -101,12 +101,12 @@ public:
     MethodEntry* insertMethod(int position, const QString& name, int kind);
     void deleteMethod(uint32_t id);
     /**
-     * rief   Moves the method one position up or down and answers the ID it carries
+     * \brief   Moves the method one position up or down and answers the ID it carries
      *          afterwards. A reorder leaves the moved element with the ID of the element it
      *          passed, so a caller keeps the selection on what moved by taking this answer.
      * \param   id      The ID of the method to move.
      * \param   delta   -1 to move one position up, +1 to move one position down.
-     * eturn  The ID the moved method carries afterwards, or 0 when nothing moved.
+     * \return  The ID the moved method carries afterwards, or 0 when nothing moved.
      **/
     uint32_t moveMethod(uint32_t id, int delta);
 
@@ -120,6 +120,10 @@ public:
     //!< Sets the deprecated flag (and clears the hint when cleared) as one undo step.
     void setDeprecated(uint32_t id, bool deprecated);
     void setDeprecateHint(uint32_t id, const QString& hint);
+    //!< Allows or forbids to write the values of one method to the logs.
+    void setLogValue(uint32_t id, bool isLogged);
+    //!< Does the same for every method that has values to log, as one undo step.
+    void setLogValues(bool isLogged);
 
     /**
      * \brief   Clears the reply of every method that names the given one. A method that answers
@@ -172,6 +176,9 @@ public:
 private:
     const MethodDataSection& methods() const;
     MethodDataSection& methods();
+
+    //!< Changes the mark of the given elements as one undo step.
+    void pushLogValues(const QList<uint32_t>& ids, bool isLogged);
 
 //////////////////////////////////////////////////////////////////////////
 // Member variables

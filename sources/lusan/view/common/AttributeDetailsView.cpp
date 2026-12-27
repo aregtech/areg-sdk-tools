@@ -20,6 +20,7 @@
 #include "lusan/view/common/AttributeDetailsView.hpp"
 #include "lusan/common/NELusanCommon.hpp"
 #include "lusan/view/common/EditCancelFilter.hpp"
+#include "lusan/view/common/LogValueCheck.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -43,6 +44,7 @@ AttributeDetailsView::AttributeDetailsView(const AttributeViewConfig& config, QW
     , mValueHint        (nullptr)
     , mNotify           (nullptr)
     , mDescription      (nullptr)
+    , mLogValue         (nullptr)
     , mDeprecated       (nullptr)
     , mDeprecateHint    (nullptr)
 {
@@ -112,8 +114,12 @@ void AttributeDetailsView::buildUi()
     mDescription->setPlaceholderText(tr("Describe attribute here"));
     form->addRow(tr("Description:"), mDescription);
 
+    mLogValue = new LogValueCheck(details);
+    form->addRow(mLogValue, mLogValue->ctrlHint());
+
     mDeprecated = new QCheckBox(tr("Deprecated:"), details);
     mDeprecated->setLayoutDirection(Qt::RightToLeft);
+    mLogValue->setMinimumWidth(mDeprecated->sizeHint().width());
     mDeprecateHint = new QLineEdit(details);
     form->addRow(mDeprecated, mDeprecateHint);
 
@@ -153,6 +159,11 @@ QComboBox* AttributeDetailsView::ctrlNotification() const
 QPlainTextEdit* AttributeDetailsView::ctrlDescription() const
 {
     return mDescription;
+}
+
+LogValueCheck* AttributeDetailsView::ctrlLogValue() const
+{
+    return mLogValue;
 }
 
 QCheckBox* AttributeDetailsView::ctrlDeprecated() const

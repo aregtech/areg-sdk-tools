@@ -31,7 +31,7 @@ namespace
     //!< nothing, which is exactly what a method with no configuration is.
     const MethodKind& emptyKind()
     {
-        static const MethodKind _empty{ QString(), QString(), QString(), false, false, false, false };
+        static const MethodKind _empty{ QString(), QString(), QString(), false, false, false, false, false };
         return _empty;
     }
 
@@ -281,6 +281,7 @@ bool MethodEntry::readFromXml(QXmlStreamReader& xml)
                 : eImplement::Handler;
     mIsDeprecated = attributes.hasAttribute(XmlSI::xmlSIAttributeIsDeprecated)
                 && isTrue(attributes.value(XmlSI::xmlSIAttributeIsDeprecated));
+    setLogValue(readLogValue(attributes));
 
     setDescription(QString());
     mDeprecateHint.clear();
@@ -335,6 +336,7 @@ void MethodEntry::writeToXml(QXmlStreamWriter& xml) const
         xml.writeAttribute(XmlSI::xmlSIAttributeImplement, MethodEntry::toString(mImplement));
     }
 
+    writeLogValue(xml, isLogValueHidden() == false);
     if (mIsDeprecated)
     {
         xml.writeAttribute(XmlSI::xmlSIAttributeIsDeprecated, XmlSI::xmlSIValueTrue);

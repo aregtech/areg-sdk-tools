@@ -25,6 +25,7 @@
 #include <QWidget>
 
 class SMCodeEditor;
+class LogValueCheck;
 class QCheckBox;
 class QComboBox;
 class QFormLayout;
@@ -104,6 +105,7 @@ public:
     QLabel* ctrlGuardInfo() const;
     SMCodeEditor* ctrlBody() const;
     QPlainTextEdit* ctrlDescription() const;
+    LogValueCheck* ctrlLogValue() const;
     QCheckBox* ctrlDeprecated() const;
     QLineEdit* ctrlDeprecateHint() const;
 
@@ -116,6 +118,8 @@ public:
     void setBodyVisible(bool visible);
     //!< Shows or hides the guard-use row.
     void setGuardInfoVisible(bool visible);
+    //!< Shows or hides the row of the logged values.
+    void setLogValueVisible(bool visible);
 
 signals:
     //!< Emitted while the user types in the Name field (validator-filtered text). The page
@@ -138,6 +142,7 @@ private:
     QLabel*                 mGuardInfo;
     SMCodeEditor*           mBody;
     QPlainTextEdit*         mDescription;
+    LogValueCheck*          mLogValue;
     QCheckBox*              mDeprecated;
     QLineEdit*              mDeprecateHint;
     QFormLayout*            mForm;          //!< The details form (used to toggle whole rows).

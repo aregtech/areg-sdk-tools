@@ -141,6 +141,7 @@ namespace XmlSM
     constexpr QLatin1StringView xmlSMAttributeReturn        { XmlSI::xmlSIAttributeReturn };
     constexpr QLatin1StringView xmlSMAttributeImplement     { XmlSI::xmlSIAttributeImplement };
     constexpr QLatin1StringView xmlSMAttributeIsDeprecated  { XmlSI::xmlSIAttributeIsDeprecated };
+    constexpr QLatin1StringView xmlSMAttributeLogValue      { XmlSI::xmlSIAttributeLogValue };
     constexpr QLatin1StringView xmlSMAttributeDeprecateHint { XmlSI::xmlSIAttributeDeprecateHint };
     constexpr QLatin1StringView xmlSMAttributeLocation      { "Location" };
     constexpr QLatin1StringView xmlSMAttributeKind          { "Kind" };

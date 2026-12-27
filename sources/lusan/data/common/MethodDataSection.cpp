@@ -25,6 +25,8 @@
 
 #include <QObject>
 
+#include <algorithm>
+
 //////////////////////////////////////////////////////////////////////////
 // The two documents' method sets
 //////////////////////////////////////////////////////////////////////////
@@ -35,9 +37,9 @@ const MethodConfig& NEMethod::serviceInterface()
     {
         QList<MethodKind>
         {
-              { QStringLiteral("Request")  , QObject::tr("Request")  , QStringLiteral(":/icons/data method request")  , true , false, false, false }
-            , { QStringLiteral("Response") , QObject::tr("Response") , QStringLiteral(":/icons/data method response") , false, true , false, false }
-            , { QStringLiteral("Broadcast"), QObject::tr("Broadcast"), QStringLiteral(":/icons/data method broadcast"), false, false, false, false }
+              { QStringLiteral("Request")  , QObject::tr("Request")  , QStringLiteral(":/icons/data method request")  , true , false, false, false, true  }
+            , { QStringLiteral("Response") , QObject::tr("Response") , QStringLiteral(":/icons/data method response") , false, true , false, false, true  }
+            , { QStringLiteral("Broadcast"), QObject::tr("Broadcast"), QStringLiteral(":/icons/data method broadcast"), false, false, false, false, true  }
         }
         , QString()
         , false
@@ -54,9 +56,9 @@ const MethodConfig& NEMethod::stateMachine()
     {
         QList<MethodKind>
         {
-              { QStringLiteral("Trigger")  , QObject::tr("Trigger")  , QStringLiteral(":/icons/sm method trigger")  , false, false, false, false }
-            , { QStringLiteral("Action")   , QObject::tr("Action")   , QStringLiteral(":/icons/sm method action")   , false, false, false, false }
-            , { QStringLiteral("Condition"), QObject::tr("Condition"), QStringLiteral(":/icons/sm method condition"), false, false, true , true  }
+              { QStringLiteral("Trigger")  , QObject::tr("Trigger")  , QStringLiteral(":/icons/sm method trigger")  , false, false, false, false, true  }
+            , { QStringLiteral("Action")   , QObject::tr("Action")   , QStringLiteral(":/icons/sm method action")   , false, false, false, false, false }
+            , { QStringLiteral("Condition"), QObject::tr("Condition"), QStringLiteral(":/icons/sm method condition"), false, false, true , true , false }
         }
         , QString::fromLatin1(MethodEntry::DEFAULT_RETURN)
         , true
@@ -179,6 +181,12 @@ MethodEntry* MethodDataSection::findMethod(const QString& name, int kind) const
     }
 
     return nullptr;
+}
+
+bool MethodDataSection::hasHiddenLogValue() const
+{
+    const QList<MethodEntry*>& entries = getElements();
+    return std::any_of(entries.cbegin(), entries.cend(), [](const MethodEntry* entry) { return entry->isLogValueHidden(); });
 }
 
 QList<MethodEntry*> MethodDataSection::methodsOfKind(int kind) const

@@ -21,6 +21,7 @@
 
 #include "lusan/common/NELusanCommon.hpp"
 #include "lusan/view/common/EditCancelFilter.hpp"
+#include "lusan/view/common/LogValueCheck.hpp"
 #include "lusan/view/sm/SMCodeEditor.hpp"
 
 #include <QCheckBox>
@@ -49,6 +50,7 @@ MethodDetailsView::MethodDetailsView(const MethodViewConfig& config, QWidget* pa
     , mGuardInfo        (nullptr)
     , mBody             (nullptr)
     , mDescription      (nullptr)
+    , mLogValue         (nullptr)
     , mDeprecated       (nullptr)
     , mDeprecateHint    (nullptr)
     , mForm             (nullptr)
@@ -173,8 +175,12 @@ void MethodDetailsView::buildUi()
     mDescription->setPlaceholderText(tr("Describe method here"));
     mForm->addRow(tr("Description:"), mDescription);
 
+    mLogValue = new LogValueCheck(details);
+    mForm->addRow(mLogValue, mLogValue->ctrlHint());
+
     mDeprecated = new QCheckBox(tr("Deprecated:"), details);
     mDeprecated->setLayoutDirection(Qt::RightToLeft);
+    mLogValue->setMinimumWidth(mDeprecated->sizeHint().width());
     mDeprecateHint = new QLineEdit(details);
     mForm->addRow(mDeprecated, mDeprecateHint);
 
@@ -244,6 +250,11 @@ QPlainTextEdit* MethodDetailsView::ctrlDescription() const
     return mDescription;
 }
 
+LogValueCheck* MethodDetailsView::ctrlLogValue() const
+{
+    return mLogValue;
+}
+
 QCheckBox* MethodDetailsView::ctrlDeprecated() const
 {
     return mDeprecated;
@@ -279,6 +290,11 @@ void MethodDetailsView::setBodyVisible(bool visible)
     {
         mForm->setRowVisible(mBody, visible);
     }
+}
+
+void MethodDetailsView::setLogValueVisible(bool visible)
+{
+    mForm->setRowVisible(mLogValue, visible);
 }
 
 void MethodDetailsView::setGuardInfoVisible(bool visible)

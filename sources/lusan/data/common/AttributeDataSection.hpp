@@ -127,6 +127,9 @@ public:
      **/
     void validate(const DataTypeDataSection& dataTypes);
 
+    //!< True if at least one attribute keeps its values out of the logs.
+    bool hasHiddenLogValue() const;
+
 
     /**
      * \brief   Repoints every attribute declared with the old data type to the new one.

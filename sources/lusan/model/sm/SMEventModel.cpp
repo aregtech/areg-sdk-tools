@@ -207,6 +207,40 @@ void SMEventModel::setDeprecated(uint32_t id, bool deprecated)
     mFacade.getUndoStack().push(new TDocSetPropertyCommand<DeprecationState>(getNotifier(), id, eDocElementKind::Event, getter, setter, next, QObject::tr("Set deprecated")));
 }
 
+void SMEventModel::setLogValue(uint32_t id, bool isLogged)
+{
+    const SMEventEntry* entry = findEvent(id);
+    if ((entry != nullptr) && (entry->getLogValue() != isLogged))
+    {
+        pushLogValues(QList<uint32_t>{ id }, isLogged);
+    }
+}
+
+void SMEventModel::setLogValues(bool isLogged)
+{
+    // A mark that was set earlier is also cleared when there is nothing to log at the moment.
+    QList<uint32_t> ids;
+    for (const SMEventEntry* entry : getEvents())
+    {
+        if ((entry->getLogValue() != isLogged) && (isLogged || (entry->getElementCount() > 0)))
+        {
+            ids.append(entry->getId());
+        }
+    }
+
+    if (ids.isEmpty() == false)
+    {
+        pushLogValues(ids, isLogged);
+    }
+}
+
+void SMEventModel::pushLogValues(const QList<uint32_t>& ids, bool isLogged)
+{
+    StateMachineModel* facade = &mFacade;
+    auto setter = [facade](uint32_t id, bool value) { SMEventEntry* e = facade->getData().getEvents().findEvent(id); if (e != nullptr) e->setLogValue(value); };
+    mFacade.getUndoStack().push(new DocLogValueCommand(getNotifier(), ids, eDocElementKind::Event, setter, isLogged));
+}
+
 void SMEventModel::setDeprecateHint(uint32_t id, const QString& hint)
 {
     SMEventEntry* entry = findEvent(id);

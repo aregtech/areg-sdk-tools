@@ -144,6 +144,9 @@ public:
      **/
     SMEventEntry* findEvent(uint32_t id) const;
 
+    //!< True if at least one event keeps its values out of the logs.
+    bool hasHiddenLogValue() const;
+
     /**
      * \brief   Deletes and removes all events.
      **/

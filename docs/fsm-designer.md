@@ -55,6 +55,11 @@ The row menu offers the same under **Sort**. Sorting changes only what you see, 
 document. Fields and parameters keep their order, because their order matters. While a list is
 sorted its entries cannot be moved up or down; return to the document order first.
 
+The column **Log values:** marks whose values may be written to the logs: attributes, events and
+triggers with parameters. Everything is checked at the start. Clear the box for a password or
+other private data. The same box is in the details form, and the row menu changes all entries at
+once. A row with nothing to log has no box.
+
 Triggers, events and timers share **one name space** -- a transition names its stimulus and
 the `StimulusKind` attribute says which registry to look it up in, so the same name may not
 be used twice across the three.
@@ -279,12 +284,11 @@ The generator checks the document again before it writes code. Correct every err
   reindenting, no normalization.
 - Every element carries a document-unique numeric `ID` from one monotonic counter. IDs are
   never reused and never renumbered, and every reference between elements uses the ID.
-- `FormatVersion` on the root governs compatibility. A document is saved as **1.1.0**, or as
-  **1.2.0** when it contains a history state. An older
+- `FormatVersion` on the root governs compatibility. A document is saved with the lowest
+  version that carries its content: **1.1.0**, **1.2.0** when it contains a history state, or
+  **1.3.0** when it keeps a value out of the logs (`LogValue="false"`). An older
   document is migrated in memory on open and the file is left untouched until you save. A
-  document written by a newer **major** version is refused, unmodified. A newer minor or patch
-  version opens, and content the current version does not recognize is preserved and written
-  back unchanged.
+  document that states a newer version than Lusan reads is refused and stays unmodified.
 - 1.1.0 folded machine imports into the include list: a `1.0.0` document's `<ImportList>` is
   read and each `<MachineImport>` becomes a `<Location>` carrying `Alias` and `Version`. This is
   the one case where saving does not reproduce the file byte for byte -- the migration is

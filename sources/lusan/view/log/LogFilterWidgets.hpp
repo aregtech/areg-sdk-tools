@@ -226,7 +226,7 @@ public:
     bool pickValue(const NELusanCommon::AnyData& value, bool exclude);
 
     /**
-     * rief   Picks exactly the given values and reports the change once. A value the list does
+     * \brief   Picks exactly the given values and reports the change once. A value the list does
      *          not hold is added to it.
      * param   picked  The values to pick. An empty list drops the filter of the column.
      **/
@@ -235,7 +235,7 @@ public:
 protected:
 
     /**
-     * rief   Returns true if the entry of the list is a part of the picked value.
+     * \brief   Returns true if the entry of the list is a part of the picked value.
      * param   entry   The value of the entry.
      * param   picked  The value to pick.
      **/
@@ -368,7 +368,7 @@ public:
 
 protected:
     /**
-     * rief   Returns true if the picked mask has the priority of the entry.
+     * \brief   Returns true if the picked mask has the priority of the entry.
      **/
     bool isPartOf(const NELusanCommon::AnyData& entry, const NELusanCommon::AnyData& picked) const override;
 };

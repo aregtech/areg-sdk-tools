@@ -118,6 +118,8 @@ public:
      **/
     bool openSucceeded() const override;
 
+    QString openError() const override;
+
     /**
      * \brief   Steps the document's history back one entry.
      **/

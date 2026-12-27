@@ -125,6 +125,23 @@ function(lusan_place_offscreen_plugin)
 endfunction(lusan_place_offscreen_plugin)
 
 # ###########################################################################
+# function ...: lusan_use_utf8_paths
+# usage ......: lusan_use_utf8_paths(<target>)
+# ###########################################################################
+#
+# \brief    Makes UTF-8 the code page of a program on Windows, so the framework and Lusan mean the
+#           same file when a path has letters outside of ASCII. Other systems need nothing.
+# \param    target          The program.
+#
+function(lusan_use_utf8_paths target)
+
+    if (MSVC)
+        target_sources(${target} PRIVATE "${LUSAN_BASE}/lusan/res/lusan.manifest")
+    endif()
+
+endfunction(lusan_use_utf8_paths)
+
+# ###########################################################################
 # function ...: lusan_add_core
 # usage ......: lusan_add_core(<target>)
 # ###########################################################################
@@ -307,6 +324,7 @@ function(lusan_add_application target)
 
     qt_create_translation(QM_FILES ${LUSAN_ROOT} ${LA_INCLUDES} ${_translations})
     qt_add_executable(${target} MANUAL_FINALIZATION ${_target_sources})
+    lusan_use_utf8_paths(${target})
 
     target_include_directories(${target} PRIVATE ${LUSAN_BASE} ${LUSAN_THIRDPARTY} ${LA_INCLUDES})
     target_compile_definitions(${target} PRIVATE ${LA_DEFINES})

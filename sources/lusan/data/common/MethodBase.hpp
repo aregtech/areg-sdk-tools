@@ -129,6 +129,12 @@ public:
      **/
     void setDescription(const QString& description);
 
+    //!< Returns true if the parameter values may be written to the logs.
+    inline bool getLogValue() const;
+
+    //!< Allows or forbids to write the parameter values to the logs.
+    inline void setLogValue(bool isLogged);
+
     /**
      * \brief   Appends a new parameter to the method.
      *
@@ -417,6 +423,21 @@ protected:
 protected:
     QString mName;          //!< The method name.
     QString mDescription;   //!< The method description.
+    bool    mLogValue;      //!< True if the parameter values may be written to the logs.
 };
+
+//////////////////////////////////////////////////////////////////////////
+// MethodBase inline methods
+//////////////////////////////////////////////////////////////////////////
+
+inline bool MethodBase::getLogValue() const
+{
+    return mLogValue;
+}
+
+inline void MethodBase::setLogValue(bool isLogged)
+{
+    mLogValue = isLogged;
+}
 
 #endif // LUSAN_DATA_COMMON_METHODBASE_HPP

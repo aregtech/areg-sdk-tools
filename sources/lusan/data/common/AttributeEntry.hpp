@@ -226,6 +226,12 @@ public:
      **/
     void setNotification(const QString& notification);
 
+    //!< Returns true if the attribute value may be written to the logs.
+    inline bool getLogValue() const;
+
+    //!< Allows or forbids to write the attribute value to the logs.
+    inline void setLogValue(bool isLogged);
+
 //////////////////////////////////////////////////////////////////////////
 // Overrides
 //////////////////////////////////////////////////////////////////////////
@@ -276,7 +282,22 @@ private:
     eNotification   mNotification;  //!< The notification type of the attribute.
     QString         mValue;         //!< The default value of the attribute.
     AttributeConfig mConfig;        //!< What this attribute carries, from the section it lives in.
+    bool            mLogValue;      //!< True if the value may be written to the logs.
 };
+
+//////////////////////////////////////////////////////////////////////////
+// AttributeEntry inline methods
+//////////////////////////////////////////////////////////////////////////
+
+inline bool AttributeEntry::getLogValue() const
+{
+    return mLogValue;
+}
+
+inline void AttributeEntry::setLogValue(bool isLogged)
+{
+    mLogValue = isLogged;
+}
 
 #endif // LUSAN_DATA_COMMON_ATTRIBUTEENTRY_HPP
 

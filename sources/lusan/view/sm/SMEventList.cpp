@@ -39,7 +39,8 @@ namespace
                                 , QStringList{ QObject::tr("Name:"), QObject::tr("Type:"), QObject::tr("Value:") }
                                 , QObject::tr("entry")
                                 , QObject::tr("parameter")
-                                , false };
+                                , false
+                                , true };
     }
 }
 

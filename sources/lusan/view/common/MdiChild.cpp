@@ -155,6 +155,11 @@ bool MdiChild::openSucceeded() const
     return false;
 }
 
+QString MdiChild::openError() const
+{
+    return QString();
+}
+
 QTabWidget* MdiChild::pageTabWidget()
 {
     return nullptr;

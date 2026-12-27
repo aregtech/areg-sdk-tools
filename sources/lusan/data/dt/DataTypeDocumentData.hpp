@@ -111,6 +111,11 @@ public:
     inline bool openSucceeded(void) const;
 
     /**
+     * \brief   Returns the reason why the document was not opened. Empty if it was opened.
+     **/
+    inline const QString& getOpenError(void) const;
+
+    /**
      * \brief   The format version the document declared.
      **/
     inline const VersionNumber& getCurrentDocumentVersion(void) const;
@@ -137,6 +142,7 @@ private:
     DataTypeDataSection mDataTypeData;  //!< The data types it declares.
     IncludeDataSection  mIncludeData;   //!< The C++ headers those types need.
     bool                mOpenSuccess;   //!< Whether the file was read.
+    QString             mOpenError;     //!< The reason why the file was not read.
 
     //!< The blocks of the opened file this build could not place, dropped on the next save.
     QList<DocUnknownElement> mUnknownElements;
@@ -194,6 +200,11 @@ inline const IncludeDataSection& DataTypeDocumentData::getIncludeData(void) cons
 inline IncludeDataSection& DataTypeDocumentData::getIncludeData(void)
 {
     return mIncludeData;
+}
+
+inline const QString& DataTypeDocumentData::getOpenError(void) const
+{
+    return mOpenError;
 }
 
 inline bool DataTypeDocumentData::openSucceeded(void) const

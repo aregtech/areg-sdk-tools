@@ -27,6 +27,7 @@
 #include <QList>
 #include <QString>
 #include <QStringList>
+#include <cstdint>
 
 /************************************************************************
  * Dependencies
@@ -48,6 +49,7 @@ struct ElementListConfig
     QString     entryName;  //!< What one top level row is called, in the tool tips and the menu.
     QString     childName;  //!< What a child row is called; empty when the list has no child rows.
     bool        flatList;   //!< The list holds no child rows and draws no expander.
+    bool        logValues;  //!< The last column tells whose values are written to the logs.
 };
 
 /**
@@ -63,6 +65,10 @@ struct ElementListConfig
  *          A click on the header of the first column sorts the rows by it: ascending, descending,
  *          then the order of the document again. Sorting changes only what is shown, never the
  *          document. Child rows, such as fields and parameters, keep their order.
+ *
+ *          A list with values to log has a last column with a check box in every row that has such
+ *          values. The panel only reports what the user asks for. The page changes the document
+ *          and fills the rows again, so a check box always shows what the document says.
  *
  *          The panel is controller-agnostic: it builds the widgets and hands them out through the
  *          ctrl*() accessors. The page controller owns the rows, the selection and the button
@@ -156,6 +162,18 @@ public:
      **/
     void buildContextMenu(QMenu& menu);
 
+    //!< The column with the check boxes of the logged values, or -1 if the list has none.
+    inline int logValueColumn(void) const;
+
+    /**
+     * \brief   Shows the check box of the logged values in the given row. A row with nothing to
+     *          log does not get one, its cell stays empty.
+     * \param   row         The row to change.
+     * \param   id          The ID of the element the row stands for.
+     * \param   isLogged    True if the values may be written to the logs.
+     **/
+    void setLogValue(QTreeWidgetItem& row, uint32_t id, bool isLogged);
+
 //////////////////////////////////////////////////////////////////////////
 // Signals
 //////////////////////////////////////////////////////////////////////////
@@ -165,6 +183,19 @@ signals:
      *          in the field that names the row.
      **/
     void signalRenameRequested(void);
+
+    /**
+     * \brief   The user wants to change whether the values of one element are logged.
+     * \param   id          The ID of the element.
+     * \param   isLogged    True to write the values to the logs.
+     **/
+    void signalLogValueRequested(uint32_t id, bool isLogged);
+
+    /**
+     * \brief   The user wants to change it for all elements of the list.
+     * \param   isLogged    True to write the values to the logs.
+     **/
+    void signalLogValuesRequested(bool isLogged);
 
 //////////////////////////////////////////////////////////////////////////
 // Overrides
@@ -219,8 +250,14 @@ private slots:
     //!< Switches to the next order if the header of the first column is clicked.
     void onHeaderClicked(int column);
 
+    //!< Reports a clicked check box of the logged values.
+    void onItemChanged(QTreeWidgetItem* item, int column);
+
 private:
     void buildUi(void);
+
+    //!< Appends the entries that change which values are logged.
+    void addLogValueEntries(QMenu& menu);
 
     //!< Sets the order after a cell that is still edited has handed its text over.
     void requestRowOrder(eRowOrder order);
@@ -286,6 +323,11 @@ inline bool ElementListView::hasChildRows(void) const
 inline ElementListView::eRowOrder ElementListView::rowOrder(void) const
 {
     return mRowOrder;
+}
+
+inline int ElementListView::logValueColumn(void) const
+{
+    return (mListConfig.logValues ? static_cast<int>(mListConfig.headers.size()) : -1);
 }
 
 inline QGroupBox* ElementListView::ctrlGroupBox(void) const

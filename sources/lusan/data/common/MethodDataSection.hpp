@@ -157,6 +157,9 @@ public:
      **/
     QList<MethodEntry*> methodsOfKind(int kind) const;
 
+    //!< True if at least one method keeps its values out of the logs.
+    bool hasHiddenLogValue() const;
+
     /**
      * \brief   Resolves every parameter's declared type against the document's data types, so
      *          the type-based icons and checks reflect the current registry right after a file

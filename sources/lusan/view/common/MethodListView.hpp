@@ -48,7 +48,8 @@ struct MethodListConfig
  *          methods and whose child rows are the method parameters. The Add split button always
  *          adds a method; its drop-down offers the method kinds explicitly.
  *
- *          Columns are always Name / Method Type / Value, with an optional fourth Reply column.
+ *          Columns are always Name / Method Type / Value, with an optional fourth Reply column. The
+ *          last column says whose values are logged, \ref ElementListView gives its index.
  **/
 class MethodListView : public ElementListView
 {
@@ -63,7 +64,7 @@ public:
           ColName  = 0 //!< The method / parameter name.
         , ColType  = 1 //!< The method kind / parameter data type.
         , ColValue = 2 //!< The parameter default value (empty for methods).
-        , ColReply = 3 //!< The method that answers this one (Service Interface only).
+        , ColReply = 3 //!< The method that answers this one (Service Interface only, see hasReplyColumn).
     };
 
     explicit MethodListView(const MethodListConfig& config, QWidget* parent = nullptr);
@@ -71,8 +72,21 @@ public:
     //!< The Add drop-down action for the given method kind, or nullptr if out of range.
     QAction* typeAction(int index) const;
 
+    //!< True if the list has the Reply column.
+    inline bool hasReplyColumn(void) const;
+
 private:
     QList<QAction*> mTypeActions;    //!< The Add drop-down entries, one per method kind.
+    bool            mHasReply;       //!< The list has the Reply column.
 };
+
+//////////////////////////////////////////////////////////////////////////
+// MethodListView inline methods
+//////////////////////////////////////////////////////////////////////////
+
+inline bool MethodListView::hasReplyColumn(void) const
+{
+    return mHasReply;
+}
 
 #endif  // LUSAN_VIEW_COMMON_METHODLISTVIEW_HPP

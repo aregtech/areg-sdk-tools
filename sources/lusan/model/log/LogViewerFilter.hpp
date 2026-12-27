@@ -89,7 +89,7 @@ public:
     };
 
     /**
-     * rief   While the object exists, a changed filter does not ask the rows. They are asked
+     * \brief   While the object exists, a changed filter does not ask the rows. They are asked
      *          once when the last object is gone.
      **/
     class Hold
