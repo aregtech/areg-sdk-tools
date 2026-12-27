@@ -31,6 +31,7 @@
 #include "lusan/model/common/IEDocumentModel.hpp"
 #include "lusan/model/common/DocRuleChecks.hpp"
 #include "lusan/view/common/AttributeDetailsView.hpp"
+#include "lusan/view/common/LogValueCheck.hpp"
 #include "lusan/view/common/PendingEditWatcher.hpp"
 #include "lusan/view/common/WidgetHighlight.hpp"
 
@@ -220,6 +221,8 @@ void AttributePage::setupSignals(void)
     connect(scAdd   , &QShortcut::activated, this, &AttributePage::onAddClicked);
     connect(scRename, &QShortcut::activated, this, &AttributePage::focusNameField);
     connect(mList, &ElementListView::signalRenameRequested, this, &AttributePage::focusNameField);
+    connect(mList, &ElementListView::signalLogValueRequested, this, [this](uint32_t id, bool isLogged) { mModel.setLogValue(id, isLogged); });
+    connect(mList, &ElementListView::signalLogValuesRequested, this, [this](bool isLogged) { mModel.setLogValues(isLogged); });
 
     // A commit from an inline editor rebuilds the list. Let the delegate close first.
     connect(mTableCell, &TableCell::signalEditorDataChanged, this, &AttributePage::onEditorDataChanged, Qt::QueuedConnection);
@@ -247,6 +250,7 @@ void AttributePage::setupSignals(void)
         connect(mDetails->ctrlNotification(), &QComboBox::currentIndexChanged, this, &AttributePage::onNotificationChanged);
     }
 
+    connect(mDetails->ctrlLogValue()     , &QCheckBox::toggled        , this, &AttributePage::onLogValueToggled);
     connect(mDetails->ctrlDeprecated()   , &QCheckBox::toggled        , this, &AttributePage::onDeprecatedToggled);
     connect(mDetails->ctrlDeprecateHint(), &QLineEdit::editingFinished, this, &AttributePage::onDeprecateHintCommitted);
     mDetails->ctrlDescription()->installEventFilter(this);
@@ -413,6 +417,7 @@ void AttributePage::setNodeText(QTreeWidgetItem* node, const AttributeEntry& ent
     node->setIcon(colExtra, reason.isEmpty() ? QIcon() : NELusanCommon::iconWarning(NELusanCommon::SizeSmall));
     node->setText(colExtra, entry.getString(ElementBase::eDisplay::DisplayValue));
     node->setToolTip(colExtra, reason);
+    mList->setLogValue(*node, entry.getId(), entry.getLogValue());
 }
 
 void AttributePage::onCurCellChanged(QTreeWidgetItem* current, QTreeWidgetItem* /*previous*/)
@@ -449,6 +454,7 @@ void AttributePage::selectedAttribute(const AttributeEntry* entry)
 
     updateValueControl(entry);
     applyDeprecatedDisplay(mDetails->ctrlDeprecated(), mDetails->ctrlDeprecateHint(), entry);
+    mDetails->ctrlLogValue()->showState(entry->getLogValue(), true);
 
     mDetails->ctrlName()->setEnabled(true);
     mDetails->ctrlTypes()->setEnabled(true);
@@ -461,6 +467,7 @@ void AttributePage::selectedAttribute(const AttributeEntry* entry)
 void AttributePage::showClean(void)
 {
     applyDeprecatedDisplay(mDetails->ctrlDeprecated(), mDetails->ctrlDeprecateHint(), nullptr);
+    mDetails->ctrlLogValue()->showNothing();
     updateValueControl(nullptr);
 
     const QSignalBlocker blockName(mDetails->ctrlName());
@@ -675,6 +682,19 @@ void AttributePage::onValueTextChanged(const QString& text)
         item->setText(colExtra, text);
         item->setIcon(colExtra, reason.isEmpty() ? QIcon() : NELusanCommon::iconWarning(NELusanCommon::SizeSmall));
         item->setToolTip(colExtra, reason);
+    }
+}
+
+void AttributePage::onLogValueToggled(bool checked)
+{
+    const uint32_t id = currentAttributeId();
+    if (id == 0)
+        return;
+
+    mModel.setLogValue(id, checked);
+    if (const AttributeEntry* entry = mModel.findAttribute(id))
+    {
+        mDetails->ctrlLogValue()->showState(entry->getLogValue(), true);
     }
 }
 

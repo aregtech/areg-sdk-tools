@@ -24,6 +24,7 @@ MethodBase::MethodBase(ElementBase* parent /*= nullptr*/)
     : TEDataContainer< MethodParameter, DocumentElem >(parent)
     , mName         ()
     , mDescription  ()
+    , mLogValue     (true)
 {
 }
 
@@ -31,6 +32,7 @@ MethodBase::MethodBase(uint32_t id, const QString& name, const QString& descript
     : TEDataContainer< MethodParameter, DocumentElem >(id, parent)
     , mName         (name)
     , mDescription  (description)
+    , mLogValue     (true)
 {
 }
 
@@ -38,6 +40,7 @@ MethodBase::MethodBase(const MethodBase& src)
     : TEDataContainer< MethodParameter, DocumentElem >(src)
     , mName         (src.mName)
     , mDescription  (src.mDescription)
+    , mLogValue     (src.mLogValue)
 {
 }
 
@@ -45,6 +48,7 @@ MethodBase::MethodBase(MethodBase&& src) noexcept
     : TEDataContainer< MethodParameter, DocumentElem >(std::move(src))
     , mName         (std::move(src.mName))
     , mDescription  (std::move(src.mDescription))
+    , mLogValue     (src.mLogValue)
 {
 }
 
@@ -59,6 +63,7 @@ MethodBase& MethodBase::operator = (const MethodBase& other)
         TEDataContainer< MethodParameter, DocumentElem >::operator = (other);
         mName       = other.mName;
         mDescription= other.mDescription;
+        mLogValue   = other.mLogValue;
     }
 
     return *this;
@@ -71,6 +76,7 @@ MethodBase& MethodBase::operator = (MethodBase&& other) noexcept
         TEDataContainer< MethodParameter, DocumentElem >::operator = (std::move(other));
         mName       = std::move(other.mName);
         mDescription= std::move(other.mDescription);
+        mLogValue   = other.mLogValue;
     }
 
     return *this;

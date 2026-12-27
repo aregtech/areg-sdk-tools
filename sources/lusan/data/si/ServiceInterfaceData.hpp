@@ -44,7 +44,8 @@ class ServiceInterfaceData  : protected QObject
 public:    
     static constexpr const char* const  XML_VERRSION_100    { "1.0.0" };            //!< The XML version attribute.
     static constexpr const char* const  XML_VERRSION_110    { "1.1.0" };            //!< The XML version attribute.
-    static constexpr const char* const  XML_FORMAT_DEFAULT  { XML_VERRSION_110 };   //!< The XML format default version.
+    static constexpr const char* const  XML_VERRSION_120    { "1.2.0" };            //!< The XML version attribute.
+    static constexpr const char* const  XML_FORMAT_DEFAULT  { XML_VERRSION_120 };   //!< The highest XML format version this build reads.
     
 private:
     static constexpr const uint32_t     MINIMUM_ID          { 50u };                //!< The invalid ID value.
@@ -73,7 +74,7 @@ public:
      * \brief   Returns the file format version.
      * \return  The file format version.
      **/
-    inline QString getFileFormatVersion() const;
+    QString getFileFormatVersion() const;
 
     /**
      * \brief   Reads data from a file.
@@ -202,11 +203,6 @@ private:
 //////////////////////////////////////////////////////////////////////////
 // ServiceInterfaceData inline methods
 //////////////////////////////////////////////////////////////////////////
-
-inline QString ServiceInterfaceData::getFileFormatVersion() const
-{
-    return ServiceInterfaceData::XML_FORMAT_DEFAULT;
-}
 
 inline const QString& ServiceInterfaceData::getFilePath() const
 {

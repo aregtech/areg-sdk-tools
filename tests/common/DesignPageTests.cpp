@@ -335,7 +335,7 @@ namespace
         const bool hasReply = (replyKind.isEmpty() == false);
 
         CHECK(table->headerItem()->text(MethodListView::ColType) == QStringLiteral("Method Type:"));
-        CHECK((table->columnCount() > static_cast<int>(MethodListView::ColReply)) == hasReply);
+        CHECK(page->getList()->hasReplyColumn() == hasReply);
         if (hasReply)
         {
             CHECK(table->headerItem()->text(MethodListView::ColReply) == QStringLiteral("Reply:"));
@@ -1065,8 +1065,11 @@ namespace
         std::printf("    %s\n", entries.join(QStringLiteral(" | ")).toUtf8().constData());
         CHECK(entries.isEmpty() == false);
         CHECK(enabled > 0);
-        // Every toolbar command is offered, plus sort, rename, copy and the tree commands.
+        // Every toolbar command is offered, plus sort, the logged values, rename, copy and the tree commands.
         CHECK(entries.contains(QStringLiteral("Sort")));
+        CHECK(entries.contains(QStringLiteral("Log Values")));
+        CHECK(entries.contains(QStringLiteral("Log Values of All")));
+        CHECK(entries.contains(QStringLiteral("Log Values of None")));
         CHECK(entries.size() == expectedEntries);
     }
 
@@ -1155,7 +1158,7 @@ namespace
         CHECK(list->ctrlButtonMoveDown()->isEnabled() == false);
 
         // 7. The row context menu carries the same commands as the toolbar.
-        checkContextMenu("Methods context menu", list, 13);
+        checkContextMenu("Methods context menu", list, 16);
 
         // 8. Delete removes the selected parameter, not the method that declares it.
         tree->setCurrentItem(methodRow()->child(2));
@@ -1254,7 +1257,7 @@ namespace
                 QApplication::processEvents();
                 CHECK(tree->topLevelItemCount() == (before + 2));
                 checkMoveKeepsSelection("attribute move keeps the selection", tree, list->ctrlButtonMoveUp(), list->ctrlButtonMoveDown(), tree->topLevelItem(before + 1));
-                checkContextMenu("Attributes context menu", list, 8);
+                checkContextMenu("Attributes context menu", list, 11);
                 CHECK(tree->contextMenuPolicy() == Qt::CustomContextMenu);
             }
 

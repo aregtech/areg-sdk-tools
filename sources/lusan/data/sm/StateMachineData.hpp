@@ -88,7 +88,8 @@ public:
     static constexpr const char* const  XML_FORMAT_100      { "1.0.0" };
     static constexpr const char* const  XML_FORMAT_110      { "1.1.0" };
     static constexpr const char* const  XML_FORMAT_120      { "1.2.0" };
-    static constexpr const char* const  XML_FORMAT_DEFAULT  { XML_FORMAT_120 };
+    static constexpr const char* const  XML_FORMAT_130      { "1.3.0" };
+    static constexpr const char* const  XML_FORMAT_DEFAULT  { XML_FORMAT_130 };
 
     /**
      * \struct  IdRepair
@@ -368,11 +369,20 @@ private:
 
     /**
      * \brief   True when any state anywhere in the machine is a Kind="History" pseudo-state.
-     *          Decides the FormatVersion this document writes: 1.2.0 when true, 1.1.0
-     *          otherwise, recomputed on every save so removing the last History marker saves
-     *          the document back down to 1.1.0.
      **/
     bool usesHistoryPseudoState() const;
+
+    /**
+     * \brief   True when an attribute, an event or a trigger keeps its values out of the logs.
+     **/
+    bool hasHiddenLogValue() const;
+
+    /**
+     * \brief   Returns the lowest format version that carries the content of the document:
+     *          1.3.0 with a value kept out of the logs, 1.2.0 with a History pseudo-state,
+     *          1.1.0 otherwise. Recomputed on every save.
+     **/
+    const char* neededFormatVersion() const;
 
     //!< Reads a pre-1.1.0 `<ImportList>` and folds each `MachineImport` into the include list.
     void readLegacyImportList(QXmlStreamReader& xml);

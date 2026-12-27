@@ -25,6 +25,7 @@
 #include "lusan/common/ElementBase.hpp"
 #include <QSize>
 
+class QXmlStreamAttributes;
 class QXmlStreamReader;
 class QXmlStreamWriter;
 
@@ -118,6 +119,21 @@ protected:
      * \param   skipIfEmpty     If true, the element is skipped if the value is empty.
      **/
     void writeTextElem(QXmlStreamWriter& xml, QLatin1StringView elemName, const QString& elemValue, bool skipIfEmpty) const;
+
+    /**
+     * \brief   Reads the mark that says if the values of the element may be written to the logs.
+     * \param   attributes  The attributes of the XML element.
+     * \return  False only if the document says so. An absent mark reads as true.
+     **/
+    static bool readLogValue(const QXmlStreamAttributes& attributes);
+
+    /**
+     * \brief   Writes the mark that keeps the values of the element out of the logs. Nothing is
+     *          written if the values may be logged.
+     * \param   xml         The XML stream writer, inside of the start tag of the element.
+     * \param   isLogged    True if the values may be written to the logs.
+     **/
+    static void writeLogValue(QXmlStreamWriter& xml, bool isLogged);
 };
 
 #endif  // LUSAN_DATA_COMMON_DOCUMENTELEM_HPP

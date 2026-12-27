@@ -146,6 +146,7 @@ private slots:
 
     void onEventNameTextChanged(const QString& text);
     void onEventNameCommitted();
+    void onEventLogValueToggled(bool checked);
     void onEventDeprecatedToggled(bool checked);
     void onEventDeprecateHintCommitted();
 

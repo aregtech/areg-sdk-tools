@@ -35,13 +35,14 @@ namespace
             headers.append(QObject::tr("Reply:"));
         }
 
-        return ElementListConfig{ config.groupTitle, headers, QObject::tr("method"), QObject::tr("parameter"), false };
+        return ElementListConfig{ config.groupTitle, headers, QObject::tr("method"), QObject::tr("parameter"), false, true };
     }
 }
 
 MethodListView::MethodListView(const MethodListConfig& config, QWidget* parent /*= nullptr*/)
     : ElementListView (listConfigOf(config), parent)
     , mTypeActions    ( )
+    , mHasReply       (config.hasReplyColumn)
 {
     // The Add split button: a plain click creates the default (the first kind), the drop-down
     // offers the method kinds explicitly.

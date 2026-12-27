@@ -50,6 +50,7 @@ AttributeEntry::AttributeEntry(ElementBase* parent /*= nullptr*/)
     , mNotification(eNotification::NotifyOnChange)
     , mValue( )
     , mConfig(DEFAULT_CONFIG)
+    , mLogValue(true)
 {
 }
 
@@ -65,6 +66,7 @@ AttributeEntry::AttributeEntry(   uint32_t id
     , mNotification(notification)
     , mValue( )
     , mConfig(DEFAULT_CONFIG)
+    , mLogValue(true)
 {
 }
 
@@ -76,6 +78,7 @@ AttributeEntry::AttributeEntry(   uint32_t id
     , mNotification(notification)
     , mValue( )
     , mConfig(DEFAULT_CONFIG)
+    , mLogValue(true)
 {
 }
 
@@ -84,6 +87,7 @@ AttributeEntry::AttributeEntry(const AttributeEntry& src)
     , mNotification(src.mNotification)
     , mValue(src.mValue)
     , mConfig(src.mConfig)
+    , mLogValue(src.mLogValue)
 {
 }
 
@@ -92,6 +96,7 @@ AttributeEntry::AttributeEntry(AttributeEntry&& src) noexcept
     , mNotification(src.mNotification)
     , mValue(std::move(src.mValue))
     , mConfig(src.mConfig)
+    , mLogValue(src.mLogValue)
 {
 }
 
@@ -101,6 +106,7 @@ AttributeEntry& AttributeEntry::operator = (const AttributeEntry& other)
     mNotification = other.mNotification;
     mValue = other.mValue;
     mConfig = other.mConfig;
+    mLogValue = other.mLogValue;
     return *this;
 }
 
@@ -110,6 +116,7 @@ AttributeEntry& AttributeEntry::operator = (AttributeEntry&& other) noexcept
     mNotification = other.mNotification;
     mValue = std::move(other.mValue);
     mConfig = other.mConfig;
+    mLogValue = other.mLogValue;
     return *this;
 }
 
@@ -188,6 +195,7 @@ bool AttributeEntry::readFromXml(QXmlStreamReader& xml)
     QString notifyValue = attributes.hasAttribute(XmlSI::xmlSIAttributeNotify) ? attributes.value(XmlSI::xmlSIAttributeNotify).toString() : NOTIFY_ONCHANGE;
     mNotification = fromString(notifyValue);
     mValue = attributes.value(XmlSI::xmlSIAttributeValue).toString();
+    mLogValue = readLogValue(attributes);
 
     QString depValue  = attributes.hasAttribute(XmlSI::xmlSIAttributeIsDeprecated) ? attributes.value(XmlSI::xmlSIAttributeIsDeprecated).toString() : "";
     setIsDeprecated( depValue.compare(XmlSI::xmlSIValueTrue, Qt::CaseSensitivity::CaseInsensitive) == 0);
@@ -234,6 +242,7 @@ void AttributeEntry::writeToXml(QXmlStreamWriter& xml, const AttributeConfig& co
         xml.writeAttribute(XmlSI::xmlSIAttributeValue, mValue);
     }
 
+    writeLogValue(xml, mLogValue);
     if (getIsDeprecated())
     {
         xml.writeAttribute(XmlSI::xmlSIAttributeIsDeprecated, XmlSI::xmlSIValueTrue);

@@ -37,7 +37,7 @@ namespace
             headers.append(QObject::tr("Notification Type:"));
         }
 
-        return ElementListConfig{ QObject::tr("Attributes List:"), headers, QObject::tr("attribute"), QString(), true };
+        return ElementListConfig{ QObject::tr("Attributes List:"), headers, QObject::tr("attribute"), QString(), true, true };
     }
 }
 

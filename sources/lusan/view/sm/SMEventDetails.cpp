@@ -19,6 +19,8 @@
 
 #include "lusan/view/sm/SMEventDetails.hpp"
 
+#include "lusan/view/common/LogValueCheck.hpp"
+
 #include <QCheckBox>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -32,6 +34,7 @@ SMEventDetails::SMEventDetails(QWidget* parent /*= nullptr*/)
     , mName             (nullptr)
     , mNameHint         (nullptr)
     , mDescription      (nullptr)
+    , mLogValue         (nullptr)
     , mDeprecated       (nullptr)
     , mDeprecateHint    (nullptr)
 {
@@ -66,8 +69,12 @@ void SMEventDetails::buildUi()
     mDescription->setPlaceholderText(tr("Describe event here"));
     form->addRow(tr("Description:"), mDescription);
 
+    mLogValue = new LogValueCheck(details);
+    form->addRow(mLogValue, mLogValue->ctrlHint());
+
     mDeprecated = new QCheckBox(tr("Deprecated:"), details);
     mDeprecated->setLayoutDirection(Qt::RightToLeft);
+    mLogValue->setMinimumWidth(mDeprecated->sizeHint().width());
     mDeprecateHint = new QLineEdit(details);
     form->addRow(mDeprecated, mDeprecateHint);
 
@@ -82,6 +89,11 @@ QLineEdit* SMEventDetails::ctrlName() const
 QPlainTextEdit* SMEventDetails::ctrlDescription() const
 {
     return mDescription;
+}
+
+LogValueCheck* SMEventDetails::ctrlLogValue() const
+{
+    return mLogValue;
 }
 
 QCheckBox* SMEventDetails::ctrlDeprecated() const

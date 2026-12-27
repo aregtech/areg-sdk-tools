@@ -29,6 +29,9 @@
 #include "lusan/common/ElementBase.hpp"
 #include "lusan/data/common/TEDataContainer.hpp"
 
+#include <QList>
+#include <QObject>
+
 #include <functional>
 #include <type_traits>
 
@@ -204,6 +207,47 @@ private:
     Value           mNew;
     uint32_t        mId;
     eDocElementKind mKind;
+};
+
+/**
+ * \class   DocLogValueCommand
+ * \brief   Allows or forbids to write the values of the given elements to the logs, as one undo
+ *          step with one notification. Every given element must change by it.
+ **/
+class DocLogValueCommand : public DocCommand
+{
+public:
+    using Setter = std::function<void(uint32_t id, bool isLogged)>;
+
+    DocLogValueCommand(DocModelNotifier& notifier, const QList<uint32_t>& ids, eDocElementKind kind, Setter setter, bool isLogged, QUndoCommand* parent = nullptr)
+        : DocCommand(notifier, isLogged ? QObject::tr("Log values") : QObject::tr("Do not log values"), parent)
+        , mSet      (std::move(setter))
+        , mIds      (ids)
+        , mKind     (kind)
+        , mIsLogged (isLogged)
+    {
+    }
+
+    void redo() override { apply(mIsLogged); }
+    void undo() override { apply(mIsLogged == false); }
+
+private:
+    void apply(bool isLogged)
+    {
+        for (uint32_t id : mIds)
+        {
+            mSet(id, isLogged);
+        }
+
+        // The number 0 stands for several elements of the kind.
+        notifier().notifyElementChanged(mIds.size() == 1 ? mIds.first() : 0u, mKind);
+    }
+
+private:
+    Setter          mSet;
+    QList<uint32_t> mIds;
+    eDocElementKind mKind;
+    bool            mIsLogged;
 };
 
 /**

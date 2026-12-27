@@ -44,6 +44,7 @@ namespace
                                 , QStringList{ QObject::tr("Location:"), QObject::tr("Type:"), QObject::tr("Name:"), QObject::tr("Version:") }
                                 , QObject::tr("include")
                                 , QString()
+                                , false
                                 , false };
     }
 }

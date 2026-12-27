@@ -32,6 +32,7 @@ DataTypeListView::DataTypeListView(QWidget* parent /*= nullptr*/)
                                         , QStringList{ tr("Name:"), tr("Data Type:"), tr("Default Value:") }
                                         , tr("data type")
                                         , tr("field")
+                                        , false
                                         , false }
                      , parent)
     , mActNewStruct    (nullptr)

@@ -73,6 +73,7 @@ namespace XmlSI
     constexpr QLatin1StringView xmlSIAttributeID            { "ID" };
     constexpr QLatin1StringView xmlSIAttributeIsDefault     { "IsDefault" };
     constexpr QLatin1StringView xmlSIAttributeIsDeprecated  { "IsDeprecated" };
+    constexpr QLatin1StringView xmlSIAttributeLogValue      { "LogValue" };
     constexpr QLatin1StringView xmlSIAttributeFormatVersion { "FormatVersion" };
     constexpr QLatin1StringView xmlSIAttributeMethodType    { "MethodType" };
     constexpr QLatin1StringView xmlSIAttributeName          { "Name" };

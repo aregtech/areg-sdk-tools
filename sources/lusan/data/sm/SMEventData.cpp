@@ -24,6 +24,8 @@
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 
+#include <algorithm>
+
 namespace
 {
     //!< Writes a `.fsml` `ParamList` for a method/event; the default value is carried as
@@ -205,6 +207,7 @@ bool SMEventEntry::readFromXml(QXmlStreamReader& xml)
     mIsDeprecated = attributes.hasAttribute(XmlSM::xmlSMAttributeIsDeprecated)
         && (attributes.value(XmlSM::xmlSMAttributeIsDeprecated).toString().compare(XmlSM::xmlSMValueTrue, Qt::CaseInsensitive) == 0);
     mDeprecateHint.clear();
+    setLogValue(readLogValue(attributes));
 
     while (!xml.atEnd() && !(xml.tokenType() == QXmlStreamReader::EndElement && xml.name() == XmlSM::xmlSMElementEvent))
     {
@@ -235,6 +238,7 @@ void SMEventEntry::writeToXml(QXmlStreamWriter& xml) const
     xml.writeStartElement(XmlSM::xmlSMElementEvent);
     xml.writeAttribute(XmlSM::xmlSMAttributeID, QString::number(getId()));
     xml.writeAttribute(XmlSM::xmlSMAttributeName, getName());
+    writeLogValue(xml, getLogValue());
     if (mIsDeprecated)
     {
         xml.writeAttribute(XmlSM::xmlSMAttributeIsDeprecated, XmlSM::xmlSMValueTrue);
@@ -326,6 +330,12 @@ SMEventEntry* SMEventData::findEvent(uint32_t id) const
 {
     SMEventEntry* const* found = findElement(id);
     return (found != nullptr) ? *found : nullptr;
+}
+
+bool SMEventData::hasHiddenLogValue() const
+{
+    const QList<SMEventEntry*>& entries = getElements();
+    return std::any_of(entries.cbegin(), entries.cend(), [](const SMEventEntry* entry) { return entry->getLogValue() == false; });
 }
 
 void SMEventData::removeAll()

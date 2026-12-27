@@ -182,10 +182,17 @@ bool ServiceInterfaceData::readFromXml(QXmlStreamReader& xml)
     return false;
 }
 
+QString ServiceInterfaceData::getFileFormatVersion() const
+{
+    // The lowest version that carries the content, so an older editor can still open the file.
+    const bool hasHidden = mAttributeData.hasHiddenLogValue() || mMethodData.hasHiddenLogValue();
+    return QString::fromLatin1(hasHidden ? XML_VERRSION_120 : XML_VERRSION_110);
+}
+
 void ServiceInterfaceData::writeToXml(QXmlStreamWriter& xml) const
 {
     xml.writeStartElement(XmlSI::xmlSIElementServiceInterface);
-    xml.writeAttribute(XmlSI::xmlSIAttributeFormatVersion, XML_FORMAT_DEFAULT);
+    xml.writeAttribute(XmlSI::xmlSIAttributeFormatVersion, getFileFormatVersion());
 
     mOverviewData.writeToXml(xml);
     mDataTypeData.writeToXml(xml);

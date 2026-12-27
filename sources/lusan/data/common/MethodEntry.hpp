@@ -46,6 +46,7 @@ struct MethodKind
     bool    hasReturn;      //!< A method of this kind declares the type it returns.
     bool    hasImplement;   //!< A method of this kind says how it is implemented, and carries a
                             //!< verbatim body when it is implemented here.
+    bool    hasLogValue;    //!< The parameter values of a method of this kind are written to the logs.
 };
 
 /**
@@ -143,6 +144,10 @@ public:
     inline bool isReplyKind() const;
     inline bool hasReturn() const;
     inline bool hasImplement() const;
+    //!< True if the kind of the method writes its parameter values to the logs.
+    inline bool hasLogValue() const;
+    //!< True if the method keeps its parameter values out of the logs.
+    inline bool isLogValueHidden() const;
 
     //!< The name of the method that answers this one, empty when none is named.
     inline const QString& getReply() const;
@@ -240,6 +245,16 @@ inline bool MethodEntry::hasReturn() const
 inline bool MethodEntry::hasImplement() const
 {
     return kind().hasImplement;
+}
+
+inline bool MethodEntry::hasLogValue() const
+{
+    return kind().hasLogValue;
+}
+
+inline bool MethodEntry::isLogValueHidden() const
+{
+    return hasLogValue() && (getLogValue() == false);
 }
 
 inline const QString& MethodEntry::getReply() const

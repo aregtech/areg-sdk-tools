@@ -40,6 +40,7 @@ list(APPEND LUSAN_SRC
     ${LUSAN}/view/common/NaviTabRail.cpp
     ${LUSAN}/view/common/OptionPageBase.cpp
     ${LUSAN}/view/common/LogRowsPreview.cpp
+    ${LUSAN}/view/common/LogValueCheck.cpp
     ${LUSAN}/view/common/OptionPageDisplay.cpp
     ${LUSAN}/view/common/OptionPageUser.cpp
     ${LUSAN}/view/common/OptionPageLogging.cpp
@@ -101,6 +102,7 @@ list(APPEND LUSAN_HDR
     ${LUSAN}/view/common/NaviTabRail.hpp
     ${LUSAN}/view/common/OptionPageBase.hpp
     ${LUSAN}/view/common/LogRowsPreview.hpp
+    ${LUSAN}/view/common/LogValueCheck.hpp
     ${LUSAN}/view/common/OptionPageDisplay.hpp
     ${LUSAN}/view/common/OptionPageUser.hpp
     ${LUSAN}/view/common/OptionPageLogging.hpp

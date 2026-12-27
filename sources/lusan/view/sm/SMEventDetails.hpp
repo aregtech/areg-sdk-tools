@@ -21,6 +21,7 @@
 
 #include <QWidget>
 
+class LogValueCheck;
 class QCheckBox;
 class QLabel;
 class QLineEdit;
@@ -42,6 +43,7 @@ public:
 
     QLineEdit* ctrlName() const;
     QPlainTextEdit* ctrlDescription() const;
+    LogValueCheck* ctrlLogValue() const;
     QCheckBox* ctrlDeprecated() const;
     QLineEdit* ctrlDeprecateHint() const;
 
@@ -55,6 +57,7 @@ private:
     QLineEdit*      mName;
     QLabel*         mNameHint;
     QPlainTextEdit* mDescription;
+    LogValueCheck*  mLogValue;
     QCheckBox*      mDeprecated;
     QLineEdit*      mDeprecateHint;
 };

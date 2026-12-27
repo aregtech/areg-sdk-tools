@@ -26,7 +26,8 @@ ConstantListView::ConstantListView(QWidget* parent /*= nullptr*/)
                                         , QStringList{ tr("Name:"), tr("Data Type:"), tr("Value:") }
                                         , tr("constant")
                                         , QString()
-                                        , true }
+                                        , true
+                                        , false }
                      , parent)
 {
 }

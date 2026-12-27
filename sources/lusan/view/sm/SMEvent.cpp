@@ -33,6 +33,7 @@
 #include "lusan/model/sm/SMEventModel.hpp"
 #include "lusan/model/sm/SMTimerModel.hpp"
 #include "lusan/model/sm/SMWhereUsed.hpp"
+#include "lusan/view/common/LogValueCheck.hpp"
 #include "lusan/view/common/PendingEditWatcher.hpp"
 #include "lusan/view/common/WidgetHighlight.hpp"
 #include "lusan/view/sm/SMEventDetails.hpp"
@@ -200,7 +201,10 @@ void SMEvent::setupSignals()
     mDetails->ctrlName()->setValidator(NELusanCommon::createIdentifierValidator(mDetails->ctrlName()));
     connect(mDetails->ctrlName()   , &QLineEdit::textChanged    , this, &SMEvent::onEventNameTextChanged);
     connect(mDetails->ctrlName()   , &QLineEdit::editingFinished, this, &SMEvent::onEventNameCommitted);
+    connect(mDetails->ctrlLogValue()     , &QCheckBox::toggled        , this, &SMEvent::onEventLogValueToggled);
     connect(mDetails->ctrlDeprecated()   , &QCheckBox::toggled        , this, &SMEvent::onEventDeprecatedToggled);
+    connect(mList, &ElementListView::signalLogValueRequested , this, [this](uint32_t id, bool isLogged) { mEventModel.setLogValue(id, isLogged); });
+    connect(mList, &ElementListView::signalLogValuesRequested, this, [this](bool isLogged) { mEventModel.setLogValues(isLogged); });
     connect(mDetails->ctrlDeprecateHint(), &QLineEdit::editingFinished, this, &SMEvent::onEventDeprecateHintCommitted);
     mDetails->ctrlDescription()->installEventFilter(this);
 
@@ -376,6 +380,11 @@ QTreeWidgetItem* SMEvent::createEventNode(SMEventEntry* event) const
 {
     QTreeWidgetItem* item = new QTreeWidgetItem();
     setNodeText(item, event);
+    if (event->getElementCount() > 0)
+    {
+        mList->setLogValue(*item, event->getId(), event->getLogValue());
+    }
+
     const QString reason = stimulusCollisionReason(event->getName(), event->getId());
     if (reason.isEmpty() == false)
     {
@@ -531,6 +540,7 @@ void SMEvent::showCleanForm()
     mDetails->ctrlName()->setEnabled(false);
     mDetails->ctrlDescription()->setEnabled(false);
     applyDeprecatedDisplay(mDetails->ctrlDeprecated(), mDetails->ctrlDeprecateHint(), false, QString());
+    mDetails->ctrlLogValue()->showNothing();
 }
 
 void SMEvent::updateToolbar(eRowKind kind)
@@ -571,6 +581,7 @@ void SMEvent::selectedEvent(SMEventEntry* event)
         mDetails->ctrlDescription()->setPlainText(event->getDescription());
     }
     applyDeprecatedDisplay(mDetails->ctrlDeprecated(), mDetails->ctrlDeprecateHint(), event->getIsDeprecated(), event->getDeprecateHint());
+    mDetails->ctrlLogValue()->showState(event->getLogValue(), event->getElementCount() > 0);
     mDetails->showNameHint(stimulusCollisionReason(event->getName(), event->getId()));
 
     updateToolbar(eRowKind::Event);
@@ -1115,6 +1126,16 @@ void SMEvent::onEventNameCommitted()
     if ((event != nullptr) && (currentKind() == eRowKind::Event))
     {
         mEventModel.renameEvent(event->getId(), mDetails->ctrlName()->text());
+    }
+}
+
+void SMEvent::onEventLogValueToggled(bool checked)
+{
+    SMEventEntry* event = currentEvent();
+    if ((event != nullptr) && (currentKind() == eRowKind::Event))
+    {
+        mEventModel.setLogValue(event->getId(), checked);
+        mDetails->ctrlLogValue()->showState(event->getLogValue(), event->getElementCount() > 0);
     }
 }
 

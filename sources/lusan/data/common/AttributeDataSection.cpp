@@ -23,6 +23,8 @@
 #include "lusan/data/common/DataTypeCustom.hpp"
 #include "lusan/data/common/DataTypeDataSection.hpp"
 
+#include <algorithm>
+
 AttributeDataSection::AttributeDataSection(const AttributeConfig& config, ElementBase* parent /*= nullptr*/)
     : TEDataContainer<AttributeEntry, DocumentElem>(parent)
     , mConfig(config)
@@ -104,6 +106,12 @@ AttributeEntry* AttributeDataSection::insertAttribute(int position, const QStrin
     AttributeEntry entry(getNextId(), name, AttributeEntry::eNotification::NotifyOnChange, this);
     entry.setConfig(mConfig);
     return insertElement(position, std::move(entry), true) ? findElement(name) : nullptr;
+}
+
+bool AttributeDataSection::hasHiddenLogValue() const
+{
+    const QList<AttributeEntry>& entries = getElements();
+    return std::any_of(entries.cbegin(), entries.cend(), [](const AttributeEntry& entry) { return entry.getLogValue() == false; });
 }
 
 void AttributeDataSection::validate(const DataTypeDataSection& dataTypes)
