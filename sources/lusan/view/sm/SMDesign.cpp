@@ -422,6 +422,12 @@ SMDesign::SMDesign(StateMachineModel& model, QWidget* parent /*= nullptr*/)
 
     DocModelNotifier& notifier = mModel.getNotifier();
     connect(&notifier, &DocModelNotifier::documentReloaded, this, &SMDesign::onDocumentReloaded);
+    connect(&notifier, &DocModelNotifier::readOnlyChanged, this, [this](bool readOnly) {
+        if (mToolBar != nullptr)
+        {
+            mToolBar->setEnabled(readOnly == false);
+        }
+    });
     connect(&notifier, &DocModelNotifier::layoutChanged, this, &SMDesign::onModelLayoutChanged);
     connect(&notifier, &DocModelNotifier::nameChanged, this, [this](uint32_t, const QString&, const QString&) {
         rebuildBreadcrumb();

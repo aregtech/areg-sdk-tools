@@ -23,6 +23,7 @@
  * Includes
  ************************************************************************/
 #include <QGraphicsItem>
+#include <QString>
 
 #include <cstdint>
 
@@ -46,6 +47,33 @@ public:
         , Outgoing  //!< Leaves a selected state.
         , Incoming  //!< Enters a selected state.
         , Both      //!< Both ends touch the selection (self- or intra-selection edge).
+    };
+
+    /**
+     * \enum    eRunState
+     * \brief   What the element does in a run of the state machine that the diagram shows.
+     **/
+    enum class eRunState
+    {
+          None      //!< The diagram shows no run.
+        , Idle      //!< Not a part of the current step.
+        , Active    //!< The state is active.
+        , Taken     //!< The transition was taken in the current step.
+        , Missed    //!< The state is active and did not process the stimulus.
+        , Unreached //!< The run never came here.
+    };
+
+    //!< The run state of an element, and the texts drawn below its box.
+    struct sRunInfo
+    {
+        eRunState   state   { eRunState::None };
+        QString     inner   { };    //!< The active states inside a composite state. A click looks inside.
+        QString     note    { };    //!< What went wrong here.
+
+        inline bool operator == (const sRunInfo& other) const
+        {
+            return (state == other.state) && (inner == other.inner) && (note == other.note);
+        }
     };
 
 //////////////////////////////////////////////////////////////////////////
@@ -76,6 +104,17 @@ public:
     void setConnHighlight(eConnHighlight highlight);
 
     /**
+     * \brief   The run state. Set by the scene, drawn by the item.
+     **/
+    inline const sRunInfo& getRunInfo() const;
+    void setRunInfo(const sRunInfo& info);
+
+    /**
+     * \brief   Returns true if the scene of the item only shows the document and changes nothing.
+     **/
+    bool isViewOnly() const;
+
+    /**
      * \brief   Re-reads the rendered element's model and layout state. Called by the
      *          scene when a change notification names this item's element.
      **/
@@ -93,6 +132,11 @@ public:
 // Overrides
 //////////////////////////////////////////////////////////////////////////
 protected:
+    /**
+     * \brief   Returns the opacity the item is drawn with in its run state.
+     **/
+    double runOpacity() const;
+
     virtual QVariant itemChange(GraphicsItemChange change, const QVariant& value) override;
 
     /**
@@ -108,6 +152,7 @@ protected:
 private:
     const uint32_t  mElementId;     //!< The rendered document element's ID.
     eConnHighlight  mConnHighlight; //!< The connection-highlight overlay state.
+    sRunInfo        mRunInfo;       //!< The run state.
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -122,6 +167,11 @@ inline uint32_t SMCanvasItem::getElementId() const
 inline SMCanvasItem::eConnHighlight SMCanvasItem::getConnHighlight() const
 {
     return mConnHighlight;
+}
+
+inline const SMCanvasItem::sRunInfo& SMCanvasItem::getRunInfo() const
+{
+    return mRunInfo;
 }
 
 #endif  // LUSAN_VIEW_SM_SMCANVASITEM_HPP

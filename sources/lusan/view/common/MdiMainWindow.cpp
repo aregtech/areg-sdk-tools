@@ -269,6 +269,13 @@ bool MdiMainWindow::openFile(const QString& fileName)
     if (QMdiSubWindow* existing = findMdiChild(fileName))
     {
         mMdiArea.setActiveSubWindow(existing);
+        StateMachine* machine = qobject_cast<StateMachine*>(existing->widget());
+        if (machine != nullptr)
+        {
+            // The view of an import may still be open. Opened on its own, the document can be edited.
+            machine->allowEdit();
+        }
+
         result = true;
     }
     else if (loadFile(fileName))

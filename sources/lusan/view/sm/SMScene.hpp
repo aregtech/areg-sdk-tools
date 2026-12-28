@@ -25,6 +25,7 @@
 #include <QGraphicsScene>
 
 #include "lusan/view/sm/NESMDesign.hpp"
+#include "lusan/view/sm/SMCanvasItem.hpp"
 #include "lusan/view/sm/SMCanvasTool.hpp"
 
 #include "lusan/data/sm/SMReferences.hpp"
@@ -37,7 +38,6 @@
 /************************************************************************
  * Dependencies
  ************************************************************************/
-class SMCanvasItem;
 class SMEdgeItem;
 class SMNoteItem;
 class SMStateItem;
@@ -85,6 +85,20 @@ public:
      *          placed only where this is false.
      **/
     bool isRootLevel() const;
+
+    /**
+     * \brief   Lets the scene only show the document. Clicks select, a double click asks to edit,
+     *          and nothing moves, changes, or opens an editor. The document is not touched.
+     **/
+    void setViewOnly(bool isViewOnly);
+    inline bool isViewOnly() const;
+
+    /**
+     * \brief   Shows a run of the state machine. States and transitions without an entry are idle.
+     *          An empty list shows the plain diagram.
+     * \param   infos   The run states by the ID of the element.
+     **/
+    void setRunInfos(const QHash<uint32_t, SMCanvasItem::sRunInfo>& infos);
 
     /**
      * \brief   Returns the document facade.
@@ -400,6 +414,21 @@ signals:
     void signalGridChanged();
 
     /**
+     * \brief   View only: the element was clicked, or 0 for the empty canvas.
+     **/
+    void signalElementClicked(uint32_t elementId);
+
+    /**
+     * \brief   View only: the element was double-clicked, the user wants to edit it.
+     **/
+    void signalEditRequested(uint32_t elementId);
+
+    /**
+     * \brief   View only: the user wants to see the inside of the state.
+     **/
+    void signalLookInside(uint32_t stateId);
+
+    /**
      * \brief   Emitted when the active tool mode changed.
      **/
     void signalToolChanged(NESMDesign::eCanvasTool tool);
@@ -483,6 +512,23 @@ private:
      *          undo step; items without model backing are moved directly.
      * \return  True when a selection was moved.
      **/
+    /**
+     * \brief   The mouse and the keys while the scene only shows the document. The items get no events.
+     **/
+    void viewOnlyPress(QGraphicsSceneMouseEvent* event);
+    void viewOnlyDoubleClick(QGraphicsSceneMouseEvent* event);
+    void viewOnlyKey(QKeyEvent* event);
+
+    /**
+     * \brief   Returns the topmost canvas item at a position, or nullptr.
+     **/
+    SMCanvasItem* canvasItemAt(const QPointF& scenePos) const;
+
+    /**
+     * \brief   Gives an item its run state.
+     **/
+    void applyRunInfo(SMCanvasItem& item) const;
+
     bool nudgeSelection(int dx, int dy, bool pixelWise);
 
     /**
@@ -584,6 +630,9 @@ private:
     NESMDesign::eGridStyle          mGridStyle;     //!< The grid rendering style (lines or dots).
     int                             mGridDotSize;   //!< The dotted-grid dot diameter (device pixels).
     bool                            mSnapToGrid;    //!< Snap interactive moves to the grid.
+    bool                            mIsViewOnly;    //!< The scene only shows the document.
+    QHash<uint32_t, SMCanvasItem::sRunInfo>
+                                    mRunInfos;      //!< The run states by element ID.
     bool                            mMouseDrag;     //!< A mouse drag is in progress.
     const QGraphicsItem*            mDragLeader;    //!< The item the running move drag started on.
     QPointF                         mDragLeaderPos; //!< Its position when the drag started.
@@ -607,6 +656,11 @@ inline uint32_t SMScene::getLevelId() const
 inline StateMachineModel& SMScene::getModel() const
 {
     return mModel;
+}
+
+inline bool SMScene::isViewOnly() const
+{
+    return mIsViewOnly;
 }
 
 inline int SMScene::getGridSize() const

@@ -874,6 +874,25 @@ namespace
                 check(with == expected, "the entries of an extension stand in their own section before the view entries, and adding none leaves the menu as it is");
             }
 
+            if ((offline != nullptr) && (table != nullptr))
+            {
+                check(offline->getSideSplitter() == nullptr, "a log window without a side panel has no splitter");
+                const int alone{ table->width() };
+                QPointer<QLabel> side{ new QLabel(QStringLiteral("Side")) };
+                offline->setSidePanel(side);
+                LusanTest::waitFor([&side, table, alone]() { return side->isVisible() && (table->width() < alone); }, 20000);
+                check(side->isVisible() && table->isVisible() && (table->width() < alone), "the side panel stands beside the logs");
+                check(side->mapToGlobal(QPoint(0, 0)).x() >= table->mapToGlobal(QPoint(table->width(), 0)).x(), "the side panel is at the right");
+
+                offline->setSidePanel(nullptr);
+                LusanTest::waitFor([table, alone]() { return table->width() == alone; }, 20000);
+                check(table->width() == alone, "without the panel the logs take the whole width again");
+                check((side.isNull() == false) && (side->parentWidget() == nullptr), "a panel taken away belongs to the caller");
+                offline->setSidePanel(side);
+                delete side;
+                check(offline->getLoggingTable()->isVisible(), "the panel may be deleted while it is shown");
+            }
+
             if (area != nullptr)
             {
                 activated.clear();

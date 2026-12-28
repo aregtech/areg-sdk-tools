@@ -98,10 +98,31 @@ namespace
         return image;
     }
 
+    //!< Returns the ink that a file icon of one colour names for the dark themes, invalid if it names none.
+    QColor darkInkOf(const QString& fileName)
+    {
+        static const QRegularExpression _ink{ QStringLiteral("data-dark-color=\"(#[0-9a-fA-F]{6})\"") };
+        QFile file(fileName);
+        if (file.open(QFile::OpenModeFlag::ReadOnly) == false)
+            return QColor();
+
+        const QRegularExpressionMatch found{ _ink.match(QString::fromUtf8(file.readAll())) };
+        return (found.hasMatch() ? QColor(found.captured(1)) : QColor());
+    }
+
+    //!< Gives all pixels of the picture one ink and keeps their opacity.
+    void inkPixmap(QPixmap& pixmap, const QColor& ink)
+    {
+        QPainter painter(&pixmap);
+        painter.setCompositionMode(QPainter::CompositionMode::CompositionMode_SourceIn);
+        painter.fillRect(QRectF(QPointF(0.0, 0.0), pixmap.deviceIndependentSize()), ink);
+    }
+
     /**
      * \brief   Draws a file icon with the ink the active theme asks for. The choice is made
      *          at every paint, so a theme change reaches an icon that is already handed to a
-     *          menu, a toolbar or a view.
+     *          menu, a toolbar or a view. An icon that names its ink for the dark themes has
+     *          one colour, and takes the colour of the text on a selected row.
      **/
     class ThemedIconEngine : public QIconEngine
     {
@@ -110,6 +131,8 @@ namespace
             : QIconEngine   ( )
             , mFileName     ( fileName )
             , mSource       ( fileName )
+            , mDarkInk      ( darkInkOf(fileName) )
+            , mSelectedInk  ( )
             , mCache        ( )
         {
         }
@@ -137,13 +160,32 @@ namespace
         QPixmap scaledPixmap(const QSize& size, QIcon::Mode mode, QIcon::State state, qreal scale) override
         {
             const bool isDark{ _darkThemeIcons };
+            const bool isInked{ mDarkInk.isValid() };
+            const QColor selectedInk{ isInked ? QApplication::palette().color(QPalette::ColorRole::HighlightedText) : QColor() };
+            if (selectedInk != mSelectedInk)
+            {
+                mSelectedInk = selectedInk;
+                mCache.clear();
+            }
+
             const quint64 key{ cacheKey(size, mode, state, scale, isDark) };
             const auto found = mCache.constFind(key);
             if (found != mCache.constEnd())
                 return found.value();
 
             QPixmap ready{ mSource.pixmap(size, scale, QIcon::Mode::Normal, state) };
-            if ((ready.isNull() == false) && isDark)
+            if ((ready.isNull() == false) && isInked && (mode == QIcon::Mode::Selected))
+            {
+                inkPixmap(ready, selectedInk);
+                mCache.insert(key, ready);
+                return ready;
+            }
+
+            if ((ready.isNull() == false) && isDark && isInked)
+            {
+                inkPixmap(ready, mDarkInk);
+            }
+            else if ((ready.isNull() == false) && isDark)
             {
                 QPixmap lightened{ QPixmap::fromImage(adaptImageToDark(ready.toImage())) };
                 lightened.setDevicePixelRatio(ready.devicePixelRatio());
@@ -201,6 +243,8 @@ namespace
 
         QString                 mFileName;  //!< The file the icon is read from.
         QIcon                   mSource;    //!< The icon as it is stored in the file.
+        QColor                  mDarkInk;   //!< The ink of the icon in a dark theme, invalid if the file names none.
+        QColor                  mSelectedInk; //!< The ink on a selected row that the ready pixmaps have.
         QHash<quint64, QPixmap> mCache;     //!< Ready pixmaps, keyed by extent, ratio, mode, state and ink.
     };
 }

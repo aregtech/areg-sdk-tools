@@ -59,6 +59,7 @@ class QModelIndex;
 class QPoint;
 class QString;
 class QTableView;
+class QSplitter;
 class QTimer;
 class QToolButton;
 class QWidget;
@@ -296,6 +297,18 @@ public:
      *          is active, Edit > Undo and Redo act on it. The caller owns the history.
      **/
     void setUndoStack(QUndoStack* stack);
+
+    /**
+     * \brief   Shows a panel at the right side of the logs, with a splitter between them, or takes it
+     *          away with nullptr. The window deletes the panel it still has when it closes.
+     **/
+    void setSidePanel(QWidget* panel);
+
+    /**
+     * \brief   Returns the splitter between the logs and the side panel, or nullptr if there was
+     *          never a panel.
+     **/
+    inline QSplitter* getSideSplitter(void) const;
 
     /**
      * \brief   Returns true when a long message is broken over several lines.
@@ -843,6 +856,8 @@ protected:
     LogFlatRowsModel*           mFlat;      //!< The rows the table draws: the filtered log rows with their child rows.
     LogTableView*               mLogTable;  //!< The table view widget that displays the logs in the log viewer.
     SearchLineEdit*             mLogSearch; //!< The search line edit control, used for searching logs in the log viewer.
+    QSplitter*                  mSideSplitter;  //!< The splitter of the side panel, made with the first panel.
+    QPointer<QWidget>           mSidePanel; //!< The panel beside the logs.
     QWidget*                    mMdiWindow; //!< MDI window widget, used for displaying the log viewer in a multi-document interface.
     LogTableHeader*             mHeader;    //!< Log table header object, used for managing the header of the log table.
     LogSearchModel              mSearch;    //!< The search model, used for searching logs in the log viewer.
@@ -884,6 +899,11 @@ private:
 inline LoggingModelBase* LogViewerBase::getLoggingModel() const
 {
     return mLogModel;
+}
+
+inline QSplitter* LogViewerBase::getSideSplitter(void) const
+{
+    return mSideSplitter;
 }
 
 inline LogViewerFilter* LogViewerBase::getViewFilter() const

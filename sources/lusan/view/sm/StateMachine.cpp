@@ -719,6 +719,16 @@ void StateMachine::openReadOnly(const QString& origin)
     setWindowTitle(tr("%1 [read only]").arg(userFriendlyCurrentFile()));
 }
 
+void StateMachine::allowEdit()
+{
+    if (mModel.isReadOnly())
+    {
+        mModel.setReadOnly(false);
+        setWindowTitle(userFriendlyCurrentFile());
+        refreshModified();
+    }
+}
+
 bool StateMachine::maybeSave()
 {
     if (isModified() == false)

@@ -28,6 +28,8 @@ SMSceneManager::SMSceneManager(StateMachineModel& model, QObject* parent /*= nul
     , mModel    (model)
     , mScenes   ( )
     , mPath     ( )
+    , mIsViewOnly(false)
+    , mRunInfos ( )
 {
     DocModelNotifier& notifier = mModel.getNotifier();
     connect(&notifier, &DocModelNotifier::elementRemoved, this, &SMSceneManager::onElementRemoved);
@@ -109,6 +111,24 @@ void SMSceneManager::goToParent()
     }
 }
 
+void SMSceneManager::setViewOnly(bool isViewOnly)
+{
+    mIsViewOnly = isViewOnly;
+    for (SMScene* scene : std::as_const(mScenes))
+    {
+        scene->setViewOnly(isViewOnly);
+    }
+}
+
+void SMSceneManager::setRunInfos(const QHash<uint32_t, SMCanvasItem::sRunInfo>& infos)
+{
+    mRunInfos = infos;
+    for (SMScene* scene : std::as_const(mScenes))
+    {
+        scene->setRunInfos(infos);
+    }
+}
+
 void SMSceneManager::reset()
 {
     const QList<SMScene*> stale{ mScenes.values() };
@@ -157,6 +177,11 @@ SMScene* SMSceneManager::sceneForLevel(uint32_t levelId)
         connect(scene, &SMScene::signalInternalEditRequested, this, &SMSceneManager::signalInternalEditRequested);
         connect(scene, &SMScene::signalRequestSubstate, this, &SMSceneManager::signalRequestSubstate);
         connect(scene, &SMScene::signalToolChanged, this, &SMSceneManager::signalToolChanged);
+        connect(scene, &SMScene::signalElementClicked, this, &SMSceneManager::signalElementClicked);
+        connect(scene, &SMScene::signalEditRequested, this, &SMSceneManager::signalEditRequested);
+        connect(scene, &SMScene::signalLookInside, this, &SMSceneManager::signalLookInside);
+        scene->setViewOnly(mIsViewOnly);
+        scene->setRunInfos(mRunInfos);
     }
 
     return scene;
