@@ -31,6 +31,7 @@ namespace areg
 
 class LogViewerBase;
 class OptionPageBase;
+class StateMachineModel;
 class QWidget;
 
 /**
@@ -77,6 +78,28 @@ namespace NELusanExt
         LogViewerBase*  viewer  { nullptr };    //!< The log window the row belongs to, or nullptr.
         uint32_t        rowId   { 0u };         //!< The database id of the row, or 0 if the menu is not on a row.
         uint32_t        childId { 0u };         //!< The id an extension gave the child row the menu is on, or 0 on a log row.
+    };
+
+    /**
+     * \brief   What the menu of the state machine diagram is opened on.
+     **/
+    enum class eCanvasElement : int
+    {
+          Canvas        = 0 //!< The free area of the diagram.
+        , State             //!< A state.
+        , Transition        //!< A transition between two states.
+        , Note              //!< A note.
+    };
+
+    /**
+     * \brief   The place in the state machine diagram a menu is opened on.
+     **/
+    struct sCanvasPlace
+    {
+        StateMachineModel*  model       { nullptr };    //!< The document of the diagram.
+        uint32_t            levelId     { 0u };         //!< The id of the level that is shown.
+        eCanvasElement      element     { eCanvasElement::Canvas }; //!< What the menu is opened on.
+        uint32_t            elementId   { 0u };         //!< The id of the state, transition or note, or 0.
     };
 
     //!< Returns true if the log passes. Called for each log row, so it must be fast.

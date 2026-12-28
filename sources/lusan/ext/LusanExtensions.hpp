@@ -118,6 +118,11 @@ public:
     static void populateLogRowMenu(QMenu& menu, const NELusanExt::sLogRow& row);
 
     /**
+     * \brief   Lets every extension add entries to the menu of the state machine diagram.
+     **/
+    static void populateCanvasMenu(QMenu& menu, const NELusanExt::sCanvasPlace& place);
+
+    /**
      * \brief   Returns the first filter panel an extension gives the Duration column, or nullptr.
      * \param   parent  The widget that becomes the parent of the panel.
      **/

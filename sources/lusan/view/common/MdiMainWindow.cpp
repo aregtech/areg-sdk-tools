@@ -306,6 +306,19 @@ bool MdiMainWindow::openStateMachineReadOnly(const QString& filePath, const QStr
     return true;
 }
 
+void MdiMainWindow::showToolView(MdiChild& view, const QString& title, const QIcon& icon)
+{
+    Q_ASSERT(view.isToolViewWindow());
+    view.setWindowTitle(title);
+    QMdiSubWindow* window{ mMdiArea.addSubWindow(&view) };
+    view.setMdiSubwindow(window);
+    window->setWindowIcon(icon);
+    window->setWindowTitle(title);
+    connect(&view, &QWidget::windowTitleChanged, window, &QWidget::setWindowTitle);
+    mMdiArea.setActiveSubWindow(window);
+    window->showMaximized();
+}
+
 bool MdiMainWindow::loadFile(const QString& fileName)
 {
     bool succeeded{false};
@@ -1549,7 +1562,7 @@ void MdiMainWindow::onSubWindowActivated(QMdiSubWindow* mdiSubWindow)
     const bool isStateMachine = (qobject_cast<StateMachine*>(mdiActive) != nullptr);
     // A source viewer shows a file Lusan does not own and cannot change, so the commands that
     // would write to it are off rather than enabled and inert.
-    const bool isWritable = hasMdiChild && (mdiActive->isSourceViewerWindow() == false);
+    const bool isWritable = hasMdiChild && (mdiActive->isSourceViewerWindow() == false) && (mdiActive->isToolViewWindow() == false);
     mActFileSave.setEnabled(isWritable);
     mActFileSaveAs.setEnabled(isWritable);
     mActEditPaste.setEnabled(isWritable);
@@ -2483,7 +2496,7 @@ QMdiSubWindow* MdiMainWindow::findMdiChild(const QString& fileName) const
     for (QMdiSubWindow* window : subWindows)
     {
         MdiChild* mdiChild = (window != nullptr) ? qobject_cast<MdiChild*>(window->widget()) : nullptr;
-        if ((mdiChild != nullptr) && (mdiChild->isClosing() == false) && (mdiChild->currentFile() == canonicalFilePath))
+        if ((mdiChild != nullptr) && (mdiChild->isClosing() == false) && (mdiChild->isToolViewWindow() == false) && (mdiChild->currentFile() == canonicalFilePath))
         {
             result = window;
             break;

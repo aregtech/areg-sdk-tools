@@ -290,7 +290,9 @@ static void testElementIconsAreReadable(void)
 
     const QPalette before{ QApplication::palette() };
     for (const char* name : { "data method request", "data method response", "data method broadcast", "data method param", "data-attribute"
-                            , "sm method trigger", "sm method action", "sm method condition", "sm-event", "sm-timer" })
+                            , "sm method trigger", "sm method action", "sm method condition", "sm-event", "sm-timer"
+                            , "data-constant", "data type container", "data type enum", "data type enum field", "data type import", "data type struct field"
+                            , "log-prio-debug", "log-prio-info", "log-prio-warning", "log-prio-error", "log-prio-fatal", "log-prio-scope" })
     {
         const QIcon icon{ NELusanCommon::loadIcon(QStringLiteral(":/icons/") + QLatin1String(name)) };
 
