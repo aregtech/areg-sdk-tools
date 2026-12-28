@@ -84,6 +84,9 @@ lusan_add_test(sm_serialization_tests TARGET lusan_sm_serialization_tests LABEL 
 # The structural and reference validation, including the sweep over the reference documents.
 lusan_add_test(sm_validation_tests TARGET lusan_sm_validation_tests LABEL unit SOURCE sm/SMValidationTests.cpp)
 
+# The signature that names the content of a document in the logs.
+lusan_add_test(doc_signature_tests TARGET lusan_doc_signature_tests LABEL unit SOURCE common/DocSignatureTests.cpp)
+
 # The undo and redo commands of the state machine and the service interface.
 lusan_add_test(sm_command_tests TARGET lusan_sm_command_tests LABEL unit SOURCE sm/SMCommandTests.cpp)
 lusan_add_test(si_command_tests TARGET lusan_si_command_tests LABEL unit SOURCE si/SICommandTests.cpp)

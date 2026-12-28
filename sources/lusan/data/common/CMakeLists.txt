@@ -15,6 +15,7 @@
     ${LUSAN}/data/common/DataTypePrimitive.cpp
     ${LUSAN}/data/common/DataTypeStructure.cpp
     ${LUSAN}/data/common/DocFormatVersion.cpp
+    ${LUSAN}/data/common/DocSignature.cpp
     ${LUSAN}/data/common/DocumentElem.cpp
     ${LUSAN}/data/common/EnumEntry.cpp
     ${LUSAN}/data/common/FieldEntry.cpp
@@ -49,6 +50,7 @@ list(APPEND LUSAN_HDR
     ${LUSAN}/data/common/DataTypePrimitive.hpp
     ${LUSAN}/data/common/DataTypeStructure.cpp
     ${LUSAN}/data/common/DocFormatVersion.hpp
+    ${LUSAN}/data/common/DocSignature.hpp
     ${LUSAN}/data/common/DocumentElem.hpp
     ${LUSAN}/data/common/EnumEntry.hpp
     ${LUSAN}/data/common/FieldEntry.hpp
