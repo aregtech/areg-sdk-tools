@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<StateMachine FormatVersion="1.2.0">
+    <Overview ID="1" Name="Door" Version="1.0.0" Threading="OwnerThread">
+        <Description>Opens and closes a door.</Description>
+    </Overview>
+    <AttributeList>
+        <Attribute ID="2" Name="retries" DataType="uint32" Value="0"/>
+    </AttributeList>
+    <EventList>
+        <Event ID="3" Name="Moved">
+            <ParamList>
+                <Parameter ID="4" Name="position" DataType="uint32"/>
+            </ParamList>
+        </Event>
+    </EventList>
+    <TimerList>
+        <Timer ID="5" Name="MoveTimeout" Timeout="300" Repeat="1"/>
+    </TimerList>
+    <MethodList>
+        <Method ID="6" Name="open" MethodType="Trigger">
+            <ParamList>
+                <Parameter ID="7" Name="user" DataType="String"/>
+                <Parameter ID="8" Name="speed" DataType="uint32"/>
+            </ParamList>
+        </Method>
+        <Method ID="9" Name="close" MethodType="Trigger"/>
+        <Method ID="10" Name="motor_on" MethodType="Action"/>
+        <Method ID="11" Name="is_free" MethodType="Condition" Return="bool" Implement="Handler"/>
+    </MethodList>
+    <StateList>
+        <State ID="20" Name="Begin" Kind="Start">
+            <TransitionList>
+                <Transition ID="21" Kind="Initial" To="22"/>
+            </TransitionList>
+        </State>
+        <State ID="22" Name="Closed" Kind="Normal">
+            <TransitionList>
+                <Transition ID="23" Kind="External" StimulusKind="Trigger" Stimulus="open" To="25"/>
+                <Transition ID="24" Kind="Internal" StimulusKind="Trigger" Stimulus="close"/>
+            </TransitionList>
+        </State>
+        <State ID="25" Name="Moving" Kind="Normal">
+            <TransitionList>
+                <Transition ID="26" Kind="External" StimulusKind="Event" Stimulus="Moved" To="22"/>
+                <Transition ID="27" Kind="External" StimulusKind="Timer" Stimulus="MoveTimeout" To="22"/>
+            </TransitionList>
+            <StateList>
+                <State ID="30" Name="MovingBegin" Kind="Start">
+                    <TransitionList>
+                        <Transition ID="31" Kind="Initial" To="33"/>
+                    </TransitionList>
+                </State>
+                <State ID="32" Name="Last" Kind="History" HistoryDepth="Shallow"/>
+                <State ID="33" Name="Accelerate" Kind="Normal"/>
+            </StateList>
+        </State>
+    </StateList>
+</StateMachine>

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<ServiceInterface FormatVersion="1.2.0">
+    <Overview ID="1" Name="Locker" Version="1.0.0" Category="Public">
+        <Description>Opens a locker with a code.</Description>
+    </Overview>
+    <DataTypeList>
+        <DataType ID="2" Name="LockState" Type="Enumeration" Values="default">
+            <FieldList>
+                <EnumEntry ID="3" Name="Closed"/>
+                <EnumEntry ID="4" Name="Open"/>
+            </FieldList>
+        </DataType>
+    </DataTypeList>
+    <AttributeList>
+        <Attribute ID="5" Name="lock_state" DataType="LockState" Notify="OnChange"/>
+        <Attribute ID="6" Name="battery" DataType="uint32" Notify="Always"/>
+    </AttributeList>
+    <MethodList>
+        <Method ID="7" Name="open" MethodType="Request" Response="open">
+            <ParamList>
+                <Parameter ID="8" Name="user" DataType="String"/>
+                <Parameter ID="9" Name="code" DataType="uint32"/>
+            </ParamList>
+        </Method>
+        <Method ID="10" Name="open" MethodType="Response">
+            <ParamList>
+                <Parameter ID="11" Name="success" DataType="bool"/>
+            </ParamList>
+        </Method>
+        <Method ID="12" Name="beep" MethodType="Request"/>
+        <Method ID="13" Name="low_battery" MethodType="Broadcast"/>
+    </MethodList>
+</ServiceInterface>
