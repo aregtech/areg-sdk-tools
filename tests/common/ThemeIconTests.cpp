@@ -30,6 +30,7 @@
 #include <QPalette>
 #include <QPixmap>
 #include <QString>
+#include <cmath>
 #include <cstdio>
 
 //////////////////////////////////////////////////////////////////////////
@@ -250,6 +251,69 @@ static void testEditorAreaFollowsTheTheme(void)
 }
 
 //////////////////////////////////////////////////////////////////////////
+// The icons of the document elements
+//////////////////////////////////////////////////////////////////////////
+
+//!< Returns the colour of the most opaque pixel, invalid if the picture is empty.
+static QColor inkOf(const QIcon& icon, QIcon::Mode mode)
+{
+    const QImage image{ icon.pixmap(QSize(64, 64), mode).toImage().convertToFormat(QImage::Format_ARGB32) };
+    QRgb best{ 0u };
+    for (int y = 0; y < image.height(); ++y)
+    {
+        for (int x = 0; x < image.width(); ++x)
+        {
+            best = (qAlpha(image.pixel(x, y)) > qAlpha(best) ? image.pixel(x, y) : best);
+        }
+    }
+
+    return (qAlpha(best) > 0 ? QColor::fromRgb(best) : QColor());
+}
+
+//!< Contrast of two colours as WCAG 2 defines it, from 1 to 21.
+static double contrast(const QColor& first, const QColor& second)
+{
+    auto luminance = [](const QColor& color)
+    {
+        auto channel = [](double value) { return (value <= 0.04045 ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4)); };
+        return 0.2126 * channel(color.redF()) + 0.7152 * channel(color.greenF()) + 0.0722 * channel(color.blueF());
+    };
+
+    const double one{ luminance(first) + 0.05 };
+    const double two{ luminance(second) + 0.05 };
+    return (one > two ? one / two : two / one);
+}
+
+static void testElementIconsAreReadable(void)
+{
+    std::printf("[element icons] readable on every ground, and in the colour of the text on a selected row\n");
+
+    const QPalette before{ QApplication::palette() };
+    for (const char* name : { "data method request", "data method response", "data method broadcast", "data method param", "data-attribute"
+                            , "sm method trigger", "sm method action", "sm method condition", "sm-event", "sm-timer" })
+    {
+        const QIcon icon{ NELusanCommon::loadIcon(QStringLiteral(":/icons/") + QLatin1String(name)) };
+
+        // WCAG 2 asks for a contrast of at least 3 for graphics.
+        NELusanCommon::setIconsForDarkTheme(false);
+        check(contrast(inkOf(icon, QIcon::Mode::Normal), QColor(Qt::GlobalColor::white)) >= 3.0, name);
+        NELusanCommon::setIconsForDarkTheme(true);
+        check(contrast(inkOf(icon, QIcon::Mode::Normal), QColor(QStringLiteral("#1b1e24"))) >= 3.0, name);
+        NELusanCommon::setIconsForDarkTheme(false);
+
+        for (const QColor& text : { QColor(Qt::GlobalColor::white), QColor(Qt::GlobalColor::black) })
+        {
+            QPalette palette{ before };
+            palette.setColor(QPalette::ColorRole::HighlightedText, text);
+            QApplication::setPalette(palette);
+            check(inkOf(icon, QIcon::Mode::Selected).rgb() == text.rgb(), name);
+        }
+
+        QApplication::setPalette(before);
+    }
+}
+
+//////////////////////////////////////////////////////////////////////////
 // main
 //////////////////////////////////////////////////////////////////////////
 
@@ -264,6 +328,7 @@ int main(int argc, char* argv[])
     testTimeUnitFormatting();
     testTimeUnitKeys();
     testEditorAreaFollowsTheTheme();
+    testElementIconsAreReadable();
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
     return (gFailures == 0) ? 0 : 1;

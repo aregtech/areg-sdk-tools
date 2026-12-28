@@ -208,6 +208,7 @@ void IncludePage::setupSignals(void)
         }
     };
     connect(&notifier, &DocModelNotifier::documentReloaded, this, &IncludePage::onNotifierChanged);
+    connect(&notifier, &DocModelNotifier::readOnlyChanged , this, &IncludePage::onNotifierChanged);
     connect(&notifier, &DocModelNotifier::elementAdded  , this, onKind);
     connect(&notifier, &DocModelNotifier::elementRemoved, this, onKind);
     connect(&notifier, &DocModelNotifier::elementChanged, this, onKind);

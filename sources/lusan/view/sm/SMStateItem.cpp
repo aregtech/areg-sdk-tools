@@ -238,6 +238,13 @@ namespace
         return text;
     }
 
+    //!< The font of the texts of a run below the box.
+    QFont _runFont()
+    {
+        QFont font;
+        font.setPixelSize(NESMDesign::RunTextFont);
+        return font;
+    }
 }
 
 SMStateItem::SMStateItem(uint32_t stateId, QGraphicsItem* parent /*= nullptr*/)
@@ -350,7 +357,14 @@ double SMStateItem::visibleHeight() const
 QRectF SMStateItem::boundingRect() const
 {
     const double margin = NESMDesign::HandleSize;
-    const QRectF rect(-margin, -margin, mSize.width() + 2.0 * margin, visibleHeight() + 2.0 * margin);
+    QRectF rect(-margin, -margin, mSize.width() + 2.0 * margin, visibleHeight() + 2.0 * margin);
+    if (getRunInfo().state != eRunState::None)
+    {
+        const double frame = NESMDesign::RunFrameGap + NESMDesign::RunFrameWidth;
+        rect = rect.united(QRectF(-frame, -frame, mSize.width() + 2.0 * frame, visibleHeight() + 2.0 * frame))
+                   .united(runInnerRect()).united(runNoteRect());
+    }
+
     if (mKind != SMStateEntry::eStateKind::History)
     {
         return rect;
@@ -385,6 +399,7 @@ void SMStateItem::paint(QPainter* painter, const QStyleOptionGraphicsItem* /*opt
     const QRectF   box{ 0.0, 0.0, mSize.width(), visibleHeight() };
 
     painter->setRenderHint(QPainter::Antialiasing, true);
+    painter->setOpacity(painter->opacity() * runOpacity());
 
     if (isMarker())
     {
@@ -438,7 +453,10 @@ void SMStateItem::paint(QPainter* painter, const QStyleOptionGraphicsItem* /*opt
         if (mExpanded)
         {
             paintBodyRows(painter, box, bodyColor);
-            paintMiniature(painter, box, bodyColor);
+            if (runInnerRect().intersects(miniatureRect()) == false)
+            {
+                paintMiniature(painter, box, bodyColor);
+            }
         }
     }
 
@@ -446,7 +464,91 @@ void SMStateItem::paint(QPainter* painter, const QStyleOptionGraphicsItem* /*opt
     {
         const QRectF frame = box.adjusted(-2.0, -2.0, 2.0, 2.0);
         NESMDesign::paintSelectionFrame(painter, frame, palette, hasFocus());
-        paintHandles(painter, palette);
+        if (isViewOnly() == false)
+        {
+            paintHandles(painter, palette);
+        }
+    }
+
+    if (getRunInfo().state != eRunState::None)
+    {
+        paintRun(painter, box, palette);
+    }
+}
+
+QRectF SMStateItem::runInnerRect() const
+{
+    if (getRunInfo().inner.isEmpty())
+    {
+        return QRectF();
+    }
+
+    const double height = NESMDesign::RunTextHeight;
+    const double width  = QFontMetricsF{ _runFont() }.horizontalAdvance(getRunInfo().inner) + 12.0;
+    const double pad    = NESMDesign::StatePadding;
+    const QRectF inside{ pad, visibleHeight() - pad - height, mSize.width() - (2.0 * pad), height };
+    bool hasRoom = (width <= inside.width()) && (inside.top() > NESMDesign::StateHeaderHeight);
+    for (const RowSlot& slot : bodyRowLayout())
+    {
+        hasRoom = hasRoom && (slot.y + NESMDesign::StateRowHeight <= inside.top());
+    }
+
+    if (hasRoom)
+    {
+        return inside;
+    }
+
+    const double below = std::max(width, mSize.width());
+    return QRectF((mSize.width() - below) / 2.0, visibleHeight() + NESMDesign::RunFrameGap + NESMDesign::RunFrameWidth + 2.0, below, height);
+}
+
+QRectF SMStateItem::runNoteRect() const
+{
+    if (getRunInfo().note.isEmpty())
+    {
+        return QRectF();
+    }
+
+    const QRectF inner = runInnerRect();
+    const double top   = std::max(visibleHeight() + NESMDesign::RunFrameGap + NESMDesign::RunFrameWidth, inner.bottom()) + 2.0;
+    const double width = QFontMetricsF{ _runFont() }.horizontalAdvance(getRunInfo().note) + 12.0;
+    return QRectF((mSize.width() - width) / 2.0, top, width, NESMDesign::RunTextHeight);
+}
+
+void SMStateItem::paintRun(QPainter* painter, const QRectF& box, const QPalette& palette) const
+{
+    const sRunInfo& run    = getRunInfo();
+    const QColor    accent = NESMDesign::selectionColor(palette);
+    const QColor    error  = NEGuardStyle::severityColor(NEGuardStyle::eSeverity::Err);
+    if ((run.state == eRunState::Active) || (run.state == eRunState::Missed))
+    {
+        // The frame keeps a distance, so it is seen beside a state of any colour.
+        const double gap    = NESMDesign::RunFrameGap + NESMDesign::RunFrameWidth / 2.0;
+        const double radius = boxCornerRadius() + gap;
+        painter->setBrush(Qt::NoBrush);
+        painter->setPen(QPen(run.state == eRunState::Missed ? error : accent, NESMDesign::RunFrameWidth));
+        painter->drawRoundedRect(box.adjusted(-gap, -gap, gap, gap), radius, radius);
+    }
+
+    painter->setFont(_runFont());
+    const QRectF inner = runInnerRect();
+    if (inner.isNull() == false)
+    {
+        painter->setPen(QPen(accent, 1.0));
+        painter->setBrush(palette.color(QPalette::Base));
+        painter->drawRoundedRect(inner.adjusted(0.5, 0.5, -0.5, -0.5), 4.0, 4.0);
+        painter->setPen(palette.color(QPalette::Text));
+        painter->drawText(inner, Qt::AlignCenter, run.inner);
+    }
+
+    const QRectF note = runNoteRect();
+    if (note.isNull() == false)
+    {
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(error);
+        painter->drawRoundedRect(note, 4.0, 4.0);
+        painter->setPen(NESMDesign::contrastTextColor(error));
+        painter->drawText(note, Qt::AlignCenter, run.note);
     }
 }
 

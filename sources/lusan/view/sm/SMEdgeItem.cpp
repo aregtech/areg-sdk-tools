@@ -1038,7 +1038,7 @@ QPainterPath SMEdgeItem::shape() const
 
 QColor SMEdgeItem::strokeColor(const QPalette& palette) const
 {
-    if (isSelected())
+    if (isSelected() || (getRunInfo().state == eRunState::Taken))
     {
         return NESMDesign::selectionColor(palette);
     }
@@ -1136,6 +1136,7 @@ void SMEdgeItem::paint(QPainter* painter, const QStyleOptionGraphicsItem* /*opti
     const QColor   color = strokeColor(palette);
 
     painter->setRenderHint(QPainter::Antialiasing, true);
+    painter->setOpacity(painter->opacity() * runOpacity());
 
     QPen pen{ color, NESMDesign::EdgeLineWidth };
     pen.setJoinStyle(Qt::RoundJoin);
@@ -1145,6 +1146,11 @@ void SMEdgeItem::paint(QPainter* painter, const QStyleOptionGraphicsItem* /*opti
         // Keep the selected/highlighted line clearly thin -- selection is already signalled by hue,
         // waypoint handles and endpoint rings, so only a slight width bump is needed for emphasis.
         pen.setWidthF(NESMDesign::EdgeLineWidth + 0.2);
+    }
+
+    if (getRunInfo().state == eRunState::Taken)
+    {
+        pen.setWidthF(NESMDesign::RunLineWidth);
     }
 
     painter->setPen(pen);
@@ -1178,7 +1184,7 @@ void SMEdgeItem::paint(QPainter* painter, const QStyleOptionGraphicsItem* /*opti
     // The labels (stimulus, guard, action summary) and the note badge are painted by the scene's
     // foreground pass (paintLabels), so they stay above the state boxes and readable.
 
-    if (isSelected())
+    if (isSelected() && (isViewOnly() == false))
     {
         const double h = NESMDesign::WaypointHandleSize;
         for (int i = 0; i < mWaypoints.size(); ++i)
@@ -1255,6 +1261,8 @@ void SMEdgeItem::paintLabels(QPainter* painter, const QPalette& palette)
         return;
     }
 
+    const double opacity = painter->opacity();
+    painter->setOpacity(opacity * runOpacity());
     painter->setRenderHint(QPainter::Antialiasing, true);
     painter->setBrush(Qt::NoBrush);
     painter->setFont(labelFont());
@@ -1382,6 +1390,8 @@ void SMEdgeItem::paintLabels(QPainter* painter, const QPalette& palette)
             painter->drawLine(QPointF(region.left(), y), QPointF(region.right(), y));
         }
     }
+
+    painter->setOpacity(opacity);
 }
 
 void SMEdgeItem::hoverMoveEvent(QGraphicsSceneHoverEvent* event)

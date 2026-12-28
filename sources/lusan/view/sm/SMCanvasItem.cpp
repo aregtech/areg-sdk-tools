@@ -19,6 +19,7 @@
 
 #include "lusan/view/sm/SMCanvasItem.hpp"
 
+#include "lusan/view/sm/NESMDesign.hpp"
 #include "lusan/view/sm/SMScene.hpp"
 
 #include <QGraphicsSceneMouseEvent>
@@ -27,6 +28,7 @@ SMCanvasItem::SMCanvasItem(uint32_t elementId, QGraphicsItem* parent /*= nullptr
     : QGraphicsItem (parent)
     , mElementId    (elementId)
     , mConnHighlight(eConnHighlight::None)
+    , mRunInfo      ( )
 {
     setFlag(QGraphicsItem::ItemSendsGeometryChanges, true);
 }
@@ -37,6 +39,33 @@ void SMCanvasItem::setConnHighlight(eConnHighlight highlight)
     {
         mConnHighlight = highlight;
         update();
+    }
+}
+
+void SMCanvasItem::setRunInfo(const sRunInfo& info)
+{
+    if ((info == mRunInfo) == false)
+    {
+        // The frame and the texts lie outside the box.
+        prepareGeometryChange();
+        mRunInfo = info;
+        update();
+    }
+}
+
+bool SMCanvasItem::isViewOnly() const
+{
+    const SMScene* canvas = qobject_cast<const SMScene*>(scene());
+    return (canvas != nullptr) && canvas->isViewOnly();
+}
+
+double SMCanvasItem::runOpacity() const
+{
+    switch (mRunInfo.state)
+    {
+    case eRunState::Idle:       return NESMDesign::RunIdleOpacity;
+    case eRunState::Unreached:  return NESMDesign::RunUnreachedOpacity;
+    default:                    return 1.0;
     }
 }
 

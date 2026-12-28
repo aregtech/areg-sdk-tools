@@ -157,9 +157,12 @@ void SMNoteItem::paint(QPainter* painter, const QStyleOptionGraphicsItem* /*opti
     if (isSelected())
     {
         NESMDesign::paintSelectionFrame(painter, box.adjusted(-2.0, -2.0, 2.0, 2.0), palette, hasFocus());
-        painter->setPen(QPen(palette.color(QPalette::Base), 1.0));
-        painter->setBrush(NESMDesign::selectionColor(palette));
-        painter->drawRect(handleRect());
+        if (isViewOnly() == false)
+        {
+            painter->setPen(QPen(palette.color(QPalette::Base), 1.0));
+            painter->setBrush(NESMDesign::selectionColor(palette));
+            painter->drawRect(handleRect());
+        }
     }
 }
 

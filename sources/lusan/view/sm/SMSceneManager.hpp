@@ -26,6 +26,7 @@
 
 #include "lusan/data/sm/SMReferences.hpp"
 #include "lusan/view/sm/NESMDesign.hpp"
+#include "lusan/view/sm/SMCanvasItem.hpp"
 
 #include <QHash>
 #include <QList>
@@ -110,6 +111,16 @@ public:
     void goToParent();
 
     /**
+     * \brief   Lets every scene, now and later, only show the document.
+     **/
+    void setViewOnly(bool isViewOnly);
+
+    /**
+     * \brief   Shows a run of the state machine on every level. An empty list shows the plain diagram.
+     **/
+    void setRunInfos(const QHash<uint32_t, SMCanvasItem::sRunInfo>& infos);
+
+    /**
      * \brief   Drops every cached scene and navigates to the root level. Called when the
      *          document content is replaced.
      **/
@@ -124,6 +135,13 @@ signals:
      * \param   levelId The new level owner ID.
      **/
     void signalLevelChanged(uint32_t levelId);
+
+    /**
+     * \brief   Re-emitted from any level's scene that only shows the document.
+     **/
+    void signalElementClicked(uint32_t elementId);
+    void signalEditRequested(uint32_t elementId);
+    void signalLookInside(uint32_t stateId);
 
     /**
      * \brief   Re-emitted from any level's scene: focus a transition's Conditions tab
@@ -189,6 +207,8 @@ private:
     StateMachineModel&          mModel;     //!< The document facade.
     QHash<uint32_t, SMScene*>   mScenes;    //!< Level owner ID to cached scene.
     QList<uint32_t>             mPath;      //!< The current level's ancestor chain, root first.
+    bool                        mIsViewOnly;//!< The scenes only show the document.
+    QHash<uint32_t, SMCanvasItem::sRunInfo> mRunInfos;  //!< The run states by element ID.
 };
 
 //////////////////////////////////////////////////////////////////////////

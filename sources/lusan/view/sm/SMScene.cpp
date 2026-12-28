@@ -69,6 +69,8 @@ SMScene::SMScene(StateMachineModel& model, uint32_t levelId, QObject* parent /*=
     , mGridStyle    (NESMDesign::eGridStyle::Lines)
     , mGridDotSize  (NESMDesign::GridDotSizeDefault)
     , mSnapToGrid   (true)
+    , mIsViewOnly   (false)
+    , mRunInfos     ( )
     , mMouseDrag    (false)
     , mDragLeader   (nullptr)
     , mDragLeaderPos( )
@@ -205,8 +207,140 @@ QPointF SMScene::snapDragPosition(const QGraphicsItem& item, const QPointF& posi
     return (*origin + (NESMDesign::snapPoint(reference + step, mGridSize) - reference));
 }
 
+void SMScene::setViewOnly(bool isViewOnly)
+{
+    if (isViewOnly == mIsViewOnly)
+    {
+        return;
+    }
+
+    cancelActiveGesture();
+    closeInlineEditors();
+    hideSubmachinePeek();
+    mIsViewOnly = isViewOnly;
+    for (SMCanvasItem* item : std::as_const(mItems))
+    {
+        // The hover cursors and links belong to editing.
+        item->setAcceptHoverEvents(isViewOnly == false);
+    }
+
+    update();
+}
+
+void SMScene::setRunInfos(const QHash<uint32_t, SMCanvasItem::sRunInfo>& infos)
+{
+    mRunInfos = infos;
+    for (SMCanvasItem* item : std::as_const(mItems))
+    {
+        applyRunInfo(*item);
+    }
+
+    // The labels of the transitions are drawn by the scene.
+    update();
+}
+
+void SMScene::applyRunInfo(SMCanvasItem& item) const
+{
+    SMCanvasItem::sRunInfo info = mRunInfos.value(item.getElementId());
+    const bool isNote = (dynamic_cast<const SMNoteItem*>(&item) != nullptr);
+    if ((info.state == SMCanvasItem::eRunState::None) && (mRunInfos.isEmpty() == false) && (isNote == false))
+    {
+        info.state = SMCanvasItem::eRunState::Idle;
+    }
+
+    item.setRunInfo(info);
+}
+
+SMCanvasItem* SMScene::canvasItemAt(const QPointF& scenePos) const
+{
+    for (QGraphicsItem* item : items(scenePos))
+    {
+        SMCanvasItem* canvasItem = dynamic_cast<SMCanvasItem*>(item);
+        if (canvasItem != nullptr)
+        {
+            return canvasItem;
+        }
+    }
+
+    // The label of a transition is as good a target as its line.
+    for (SMCanvasItem* item : std::as_const(mItems))
+    {
+        const SMEdgeItem* edge = dynamic_cast<const SMEdgeItem*>(item);
+        if ((edge != nullptr) && edge->labelBounds().contains(edge->mapFromScene(scenePos)))
+        {
+            return item;
+        }
+    }
+
+    return nullptr;
+}
+
+void SMScene::viewOnlyPress(QGraphicsSceneMouseEvent* event)
+{
+    event->accept();
+    if (event->button() != Qt::LeftButton)
+    {
+        return;
+    }
+
+    for (SMCanvasItem* item : std::as_const(mItems))
+    {
+        const SMStateItem* state = dynamic_cast<const SMStateItem*>(item);
+        if ((state != nullptr) && state->runInnerRect().contains(state->mapFromScene(event->scenePos())))
+        {
+            emit signalLookInside(state->getElementId());
+            return;
+        }
+    }
+
+    SMCanvasItem* item = canvasItemAt(event->scenePos());
+    mModel.getSelectionModel().setSelection(item != nullptr ? QList<uint32_t>{ item->getElementId() } : QList<uint32_t>());
+    emit signalElementClicked(item != nullptr ? item->getElementId() : 0u);
+}
+
+void SMScene::viewOnlyDoubleClick(QGraphicsSceneMouseEvent* event)
+{
+    event->accept();
+    if (event->modifiers().testFlag(Qt::AltModifier))
+    {
+        emit signalGoToParent();
+        return;
+    }
+
+    const SMCanvasItem* item = (event->button() == Qt::LeftButton ? canvasItemAt(event->scenePos()) : nullptr);
+    if (item != nullptr)
+    {
+        emit signalEditRequested(item->getElementId());
+    }
+}
+
+void SMScene::viewOnlyKey(QKeyEvent* event)
+{
+    const QList<SMStateItem*> selection{ selectedStateItems() };
+    if (event->key() == Qt::Key_Backspace)
+    {
+        emit signalGoToParent();
+        event->accept();
+    }
+    else if (((event->key() == Qt::Key_Return) || (event->key() == Qt::Key_Enter)) && (selection.size() == 1))
+    {
+        emit signalLookInside(selection.first()->getElementId());
+        event->accept();
+    }
+    else
+    {
+        // The window around the diagram can use the other keys.
+        event->ignore();
+    }
+}
+
 void SMScene::setActiveTool(NESMDesign::eCanvasTool tool, bool sticky /*= false*/)
 {
+    if (mIsViewOnly && (tool != NESMDesign::eCanvasTool::Select))
+    {
+        return;
+    }
+
     if ((mTool != nullptr) && (mTool->getKind() == tool))
     {
         mToolSticky = sticky;
@@ -282,6 +416,12 @@ void SMScene::selectAll()
 void SMScene::registerCanvasItem(SMCanvasItem& item)
 {
     mItems.insert(item.getElementId(), &item);
+    if (mIsViewOnly)
+    {
+        item.setAcceptHoverEvents(false);
+    }
+
+    applyRunInfo(item);
 }
 
 void SMScene::unregisterCanvasItem(SMCanvasItem& item)
@@ -364,6 +504,12 @@ void SMScene::drawBackground(QPainter* painter, const QRectF& rect)
 
 void SMScene::mousePressEvent(QGraphicsSceneMouseEvent* event)
 {
+    if (mIsViewOnly)
+    {
+        viewOnlyPress(event);
+        return;
+    }
+
     mToolModifiers = event->modifiers();
     if (event->button() == Qt::LeftButton)
     {
@@ -409,6 +555,11 @@ void SMScene::mousePressEvent(QGraphicsSceneMouseEvent* event)
 
 void SMScene::mouseMoveEvent(QGraphicsSceneMouseEvent* event)
 {
+    if (mIsViewOnly)
+    {
+        return;
+    }
+
     mToolModifiers = event->modifiers();
     if ((mTool == nullptr) || (mTool->mouseMove(event) == false))
     {
@@ -418,6 +569,11 @@ void SMScene::mouseMoveEvent(QGraphicsSceneMouseEvent* event)
 
 void SMScene::mouseReleaseEvent(QGraphicsSceneMouseEvent* event)
 {
+    if (mIsViewOnly)
+    {
+        return;
+    }
+
     mToolModifiers = event->modifiers();
     const bool handled = (mTool != nullptr) && mTool->mouseRelease(event);
     if (handled == false)
@@ -435,6 +591,12 @@ void SMScene::mouseReleaseEvent(QGraphicsSceneMouseEvent* event)
 
 void SMScene::mouseDoubleClickEvent(QGraphicsSceneMouseEvent* event)
 {
+    if (mIsViewOnly)
+    {
+        viewOnlyDoubleClick(event);
+        return;
+    }
+
     mToolModifiers = event->modifiers();
     if (event->modifiers().testFlag(Qt::AltModifier))
     {
@@ -451,6 +613,12 @@ void SMScene::mouseDoubleClickEvent(QGraphicsSceneMouseEvent* event)
 
 void SMScene::keyPressEvent(QKeyEvent* event)
 {
+    if (mIsViewOnly)
+    {
+        viewOnlyKey(event);
+        return;
+    }
+
     if (hasInlineEditorFocus(*this))
     {
         // A canvas-owned key must never win while a proxy-backed inline editor is active:
@@ -959,6 +1127,11 @@ uint32_t SMScene::placeNewState(SMStateEntry::eStateKind kind, const QRectF& box
 
 bool SMScene::startRenameOfSelection()
 {
+    if (mIsViewOnly)
+    {
+        return false;
+    }
+
     const QList<SMStateItem*> states{ selectedStateItems() };
     if (states.size() == 1)
     {

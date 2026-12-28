@@ -182,6 +182,10 @@ lusan_add_test(delivered_files_tests TARGET lusan_delivered_files_tests LABEL un
 # The extension registry and the anchors of the main window.
 lusan_add_test(extension_tests TARGET lusan_extension_tests LABEL ui SOURCE common/ExtensionTests.cpp)
 
+# The diagram that only shows a document, and the run it draws.
+lusan_add_test(sm_run_view_tests TARGET lusan_sm_run_view_tests LABEL ui SOURCE sm/SMRunViewTests.cpp
+               ARGS ${LUSAN_TEST_DATA}/TrafficLight.fsml ${CMAKE_CURRENT_BINARY_DIR}/run-view-shots)
+
 # The workspace tree and the open documents follow the files changed on disk.
 lusan_add_test(workspace_watch_tests TARGET lusan_workspace_watch_tests LABEL ui SOURCE common/WorkspaceWatchTests.cpp)
 

@@ -133,6 +133,10 @@ if ($Lint) {
             $line = $lines[$i]
             if ($i -eq 0) { $line = $line -replace "^$([char]0xFEFF)", "" }
             if ($line -match 'tr\s*\(|translate\s*\(') { $line = $line -replace '"[^"]*"', '""' }
+            # Units and signs of values are allowed in a comment and in a string:
+            # degree, micro, ohm, square, cubic, per mille, plus-minus, times, divided, dot, minus,
+            # comparison signs, root, infinity, sum, delta and the fractions.
+            $line = [regex]::Replace($line, '"[^"]*"|//.*$|^\s*/?\*.*$|^\s*#.*$', { param($m) $m.Value -replace '[\u00B0\u00B5\u03BC\u03A9\u2126\u00B2\u00B3\u2030\u00B1\u00D7\u00F7\u00B7\u2212\u2264\u2265\u2260\u2248\u221A\u221E\u03A3\u0394\u00BC\u00BD\u00BE]', '' })
             $hits = [regex]::Matches($line, "[^\x00-\x7F]")
             if ($hits.Count -gt 0) {
                 $badCount += $hits.Count

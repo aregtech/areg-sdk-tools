@@ -106,6 +106,11 @@ public:
     void openReadOnly(const QString& origin);
 
     /**
+     * \brief   Lets the document of a read-only view be edited here. Does nothing if it can be edited already.
+     **/
+    void allowEdit();
+
+    /**
      * \brief   Returns the Design page if it has already been built, or nullptr - never
      *          forces its (expensive) construction just to be queried (used by
      *          MdiMainWindow to populate the Design menu).

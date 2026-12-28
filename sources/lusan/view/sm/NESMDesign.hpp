@@ -234,6 +234,16 @@ namespace NESMDesign
     //!< The drawn width of an edge line (a little narrower than a full 2px stroke so the
     //!< transition reads as a fine line, not a rule).
     constexpr double    EdgeLineWidth       { 1.0 };
+
+    //!< The look of a run: the opacity of what is not active and of what was never reached, the
+    //!< frame around an active state, the line of a taken transition, and the texts below a box.
+    constexpr double    RunIdleOpacity      { 0.5 };
+    constexpr double    RunUnreachedOpacity { 0.25 };
+    constexpr double    RunFrameWidth       { 3.0 };
+    constexpr double    RunFrameGap         { 4.0 };
+    constexpr double    RunLineWidth        { 3.0 };
+    constexpr double    RunTextHeight       { 18.0 };
+    constexpr int       RunTextFont         { 12 };
     //!< The side length of a waypoint handle drawn on a selected edge.
     constexpr double    WaypointHandleSize  { 7.0 };
     //!< The pick radius for grabbing an endpoint or waypoint with the mouse.

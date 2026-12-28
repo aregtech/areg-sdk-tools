@@ -246,6 +246,18 @@ public:
     virtual void paint(QPainter* painter, const QStyleOptionGraphicsItem* option, QWidget* widget) override;
 
     /**
+     * \brief   The place of the active inner states of a run, in item coordinates: at the bottom of
+     *          the box if there is room, else below it. A click there looks inside. Empty if the
+     *          state has no such text.
+     **/
+    QRectF runInnerRect() const;
+
+    /**
+     * \brief   The place of the note of a run below the box. Empty if there is no note.
+     **/
+    QRectF runNoteRect() const;
+
+    /**
      * \brief   Re-reads the state element and its Node layout entry: name, kind, badges,
      *          colors, behavior rows, geometry, and the collapsed flag.
      **/
@@ -320,6 +332,11 @@ private:
      *          has no real submachine, is collapsed, or is too short to give the corner away.
      **/
     QRectF miniatureRect() const;
+
+    /**
+     * \brief   Draws the frame of an active state and the run texts.
+     **/
+    void paintRun(QPainter* painter, const QRectF& box, const QPalette& palette) const;
 
     /**
      * \brief   Paints the submachine hint of a composite state into the bottom-right body corner:

@@ -51,6 +51,7 @@
 #include <QHeaderView>
 #include <QGuiApplication>
 #include <QItemSelectionModel>
+#include <QSplitter>
 #include <QVBoxLayout>
 #include <QKeyEvent>
 #include <QMdiSubWindow>
@@ -99,6 +100,8 @@ LogViewerBase::LogViewerBase(MdiChild::eMdiWindow windowType, LoggingModelBase* 
     , mFlat     (nullptr)
     , mLogTable (nullptr)
     , mLogSearch(nullptr)
+    , mSideSplitter(nullptr)
+    , mSidePanel( )
     , mMdiWindow(new QWidget())
     , mHeader   (nullptr)
     , mSearch   (nullptr)
@@ -1484,6 +1487,41 @@ void LogViewerBase::setRowMarks(const LogHitMap::RowMarks& marks)
     {
         mHitMap->setRowMarks(marks);
     }
+}
+
+void LogViewerBase::setSidePanel(QWidget* panel)
+{
+    if (panel == mSidePanel)
+    {
+        return;
+    }
+
+    if (mSidePanel != nullptr)
+    {
+        mSidePanel->hide();
+        mSidePanel->setParent(nullptr);
+    }
+
+    mSidePanel = panel;
+    if (panel == nullptr)
+    {
+        return;
+    }
+
+    if (mSideSplitter == nullptr)
+    {
+        mSideSplitter = new QSplitter(Qt::Horizontal, this);
+        mSideSplitter->setObjectName(QStringLiteral("logSideSplitter"));
+        mSideSplitter->setChildrenCollapsible(false);
+        delete layout()->replaceWidget(mMdiWindow, mSideSplitter);
+        mSideSplitter->addWidget(mMdiWindow);
+        mSideSplitter->show();
+    }
+
+    mSideSplitter->addWidget(panel);
+    mSideSplitter->setStretchFactor(0, 1);
+    mSideSplitter->setStretchFactor(1, 1);
+    panel->show();
 }
 
 void LogViewerBase::setUndoStack(QUndoStack* stack)
