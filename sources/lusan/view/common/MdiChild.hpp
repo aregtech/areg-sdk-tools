@@ -55,6 +55,7 @@ public:
         , MdiLogViewer              //!< Log Viewer MDI Window type
         , MdiOfflineLogViewer       //!< Offline Log Viewer MDI window type
         , MdiSourceViewer           //!< Read-only text / source file MDI window type
+        , MdiToolView               //!< A window of an extension. It has no file and nothing to save.
     };
 
 //////////////////////////////////////////////////////////////////////////
@@ -119,6 +120,11 @@ public:
      * \return  True if it is a source viewer window, false otherwise.
      **/
     inline bool isSourceViewerWindow() const;
+
+    /**
+     * \brief   Checks if the MDI child is a window of an extension without a file.
+     **/
+    inline bool isToolViewWindow() const;
 
 //////////////////////////////////////////////////////////////////////////
 // Actions
@@ -542,6 +548,11 @@ inline bool MdiChild::isSourceViewerWindow() const
     return (mMdiWindowType == MdiSourceViewer);
 }
 
+inline bool MdiChild::isToolViewWindow() const
+{
+    return (mMdiWindowType == MdiToolView);
+}
+
 inline const QString & MdiChild::currentFile() const
 {
     return mCurFile;
@@ -549,7 +560,7 @@ inline const QString & MdiChild::currentFile() const
 
 inline bool MdiChild::isEditableDocument() const
 {
-    return (mMdiWindowType != MdiLogViewer) && (mMdiWindowType != MdiOfflineLogViewer) && (mMdiWindowType != MdiSourceViewer);
+    return (mMdiWindowType != MdiLogViewer) && (mMdiWindowType != MdiOfflineLogViewer) && (mMdiWindowType != MdiSourceViewer) && (mMdiWindowType != MdiToolView);
 }
 
 inline bool MdiChild::isFileMissing() const

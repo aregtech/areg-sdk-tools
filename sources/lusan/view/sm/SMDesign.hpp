@@ -1023,7 +1023,6 @@ private:
     int                 mPlaceProperties; //!< Cached Properties placement (for the context menu check marks).
     int                 mPlaceOutline;  //!< Cached Outline placement (for the context menu check marks).
     uint32_t            mShownLevel;    //!< The level the viewport currently shows.
-    uint32_t            mViewGesture;   //!< The coalescing key of this level visit's viewport writes.
     bool                mRestoringView; //!< A viewport restore is in progress; do not persist.
     bool                mSyncingGrid;   //!< A programmatic grid-action resync is in progress; do not push a command.
     int                 mPanelWidth;    //!< The width the Properties dock is kept at.

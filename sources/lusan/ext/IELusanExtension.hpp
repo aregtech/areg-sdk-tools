@@ -138,6 +138,16 @@ public:
     }
 
     /**
+     * \brief   Adds entries to the menu of the state machine diagram in the editor, in a section
+     *          before the entries of the view. The menu is built each time it opens.
+     * \param   menu    The menu to add entries to.
+     * \param   place   The document and what the menu is opened on.
+     **/
+    virtual void populateCanvasMenu(QMenu& /*menu*/, const NELusanExt::sCanvasPlace& /*place*/)
+    {
+    }
+
+    /**
      * \brief   Returns true if the extension shows the markers of a log file itself. The log
      *          windows then neither read the markers nor draw their own marks.
      **/

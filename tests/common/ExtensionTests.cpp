@@ -42,6 +42,13 @@
 #include "lusan/view/common/OptionPageBase.hpp"
 #include "lusan/view/common/OutputDock.hpp"
 #include "lusan/view/common/ProjectSettings.hpp"
+#include "lusan/view/sm/SMDesign.hpp"
+#include "lusan/view/sm/SMGraphicsView.hpp"
+#include "lusan/view/sm/SMScene.hpp"
+#include "lusan/view/sm/SMStateItem.hpp"
+#include "lusan/data/sm/SMState.hpp"
+#include "lusan/data/sm/StateMachineData.hpp"
+#include "lusan/model/sm/StateMachineModel.hpp"
 #include "lusan/view/log/LiveLogViewer.hpp"
 #include "lusan/view/log/LogFilterWidgets.hpp"
 #include "lusan/view/log/LogTableHeader.hpp"
@@ -81,6 +88,7 @@
 #include <QTabWidget>
 #include <QTableView>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QToolBar>
 #include <QUrl>
 
@@ -111,6 +119,9 @@ namespace
 
     //!< The text of the entry the test extension adds to the menu of a log row.
     const QString RowEntry{ QStringLiteral("ext-log-row") };
+
+    //!< The text of the entry the test extension adds to the menu of the diagram.
+    const QString CanvasEntry{ QStringLiteral("ext-canvas") };
 
     //!< Writes a log file with one process and one log.
     bool writeLogFile(const QString& path)
@@ -342,6 +353,15 @@ namespace
             }
         }
 
+        void populateCanvasMenu(QMenu& menu, const NELusanExt::sCanvasPlace& place) override
+        {
+            places.append(place);
+            if (addEntries)
+            {
+                menu.addAction(CanvasEntry);
+            }
+        }
+
         LogFilterBase* createDurationFilter(QWidget& parent) override
         {
             return addEntries ? new TestDurationPanel(&parent) : nullptr;
@@ -371,6 +391,7 @@ namespace
         bool    isLogPage{ false };
         QList<LogViewerBase*> attached;
         QList<NELusanExt::sLogRow> rows;
+        QList<NELusanExt::sCanvasPlace> places;
 
     private:
         QString         mName;
@@ -1010,6 +1031,133 @@ namespace
     }
 }
 
+namespace
+{
+    //!< A window of an extension. It has no file.
+    class TestToolView : public MdiChild
+    {
+    public:
+        explicit TestToolView(MdiMainWindow& window)
+            : MdiChild(MdiChild::MdiToolView, &window)
+        {
+        }
+    };
+
+    //!< Opens the menu of the diagram at a point of the scene and returns its entries, a separator as "|".
+    QStringList canvasMenuEntries(SMDesign& design, const QPointF& where)
+    {
+        QStringList result;
+        QTimer::singleShot(0, &design, [&result]()
+            {
+                QMenu* menu{ qobject_cast<QMenu*>(QApplication::activePopupWidget()) };
+                if (menu != nullptr)
+                {
+                    for (const QAction* action : menu->actions())
+                    {
+                        result.append(action->isSeparator() ? QStringLiteral("|") : action->text());
+                    }
+
+                    menu->close();
+                }
+            });
+        emit design.getView().signalContextMenuRequested(design.getView().mapFromScene(where));
+        QApplication::processEvents();
+        return result;
+    }
+
+    void testCanvasMenu(LusanApplication& app)
+    {
+        std::printf("[canvas menu] an extension adds to the menu of the diagram, and adding none leaves it as it is\n");
+        StateMachineModel model;
+        check(model.loadFromFile(QStringLiteral(LUSAN_TEST_DATA_DIR "/TrafficLight.fsml")), "the state machine is read");
+        SMDesign design(model);
+        design.resize(1200, 800);
+        design.show();
+        QApplication::processEvents();
+
+        SMStateEntry* entry{ model.getData().findState(QStringLiteral("LightOff")) };
+        SMStateItem* item{ entry != nullptr ? design.getScene().stateItem(entry->getId()) : nullptr };
+        check(item != nullptr, "the diagram shows the state");
+        if (item == nullptr)
+            return;
+
+        design.getView().centerOn(item);
+        QApplication::processEvents();
+        const QPointF onState{ item->sceneBoundingRect().center() };
+        const QPointF outside{ design.getScene().contentBounds().topLeft() - QPointF(60.0, 60.0) };
+        const QStringList plainState{ canvasMenuEntries(design, onState) };
+        const QStringList plainEmpty{ canvasMenuEntries(design, outside) };
+        check((plainState.size() > 3) && (plainEmpty.isEmpty() == false) && (plainState != plainEmpty), "the state and the free area have their own menus");
+
+        QStringList journal;
+        TestExtension ext(QStringLiteral("canvas"), 0, true, journal);
+        LusanExtensions::registerExtension(ext);
+        LusanExtensions::initialize(app);
+        check(canvasMenuEntries(design, onState) == plainState, "an extension that adds nothing leaves the menu as it is");
+        check(ext.places.size() == 1, "the extension is asked once for a menu");
+        const NELusanExt::sCanvasPlace place{ ext.places.value(0) };
+        check((place.model == &model) && (place.levelId == design.getScene().getLevelId()), "the menu names the document and its level");
+        check((place.element == NELusanExt::eCanvasElement::State) && (place.elementId == entry->getId()), "the menu names the state");
+
+        ext.addEntries = true;
+        const QStringList with{ canvasMenuEntries(design, onState) };
+        QStringList expected{ plainState };
+        const int view{ static_cast<int>(plainState.indexOf(SMDesign::tr("View"))) };
+        check(view > 0, "the menu of the diagram has the entries of the view");
+        expected.insert(view - 1, CanvasEntry);
+        expected.insert(view - 1, QStringLiteral("|"));
+        check(with == expected, "the entries of the extension stand in their own section before the entries of the view");
+
+        check(canvasMenuEntries(design, outside).contains(CanvasEntry), "the menu of the free area carries the entry too");
+        const NELusanExt::sCanvasPlace empty{ ext.places.isEmpty() ? place : ext.places.last() };
+        check((empty.element == NELusanExt::eCanvasElement::Canvas) && (empty.elementId == 0u), "the free area is named as such");
+        LusanExtensions::shutdown();
+        LusanExtensions::unregisterExtension(ext);
+    }
+
+    void testToolView(void)
+    {
+        std::printf("[tool view] a window of an extension is a tab that is never saved\n");
+        MdiMainWindow window;
+        window.show();
+        QApplication::processEvents();
+        QMdiArea* area{ window.findChild<QMdiArea*>() };
+        check(area != nullptr, "the main window has its window area");
+        if (area == nullptr)
+            return;
+
+        QPointer<TestToolView> view{ new TestToolView(window) };
+        window.showToolView(*view, QStringLiteral("My Tool"), QIcon());
+        QApplication::processEvents();
+        QMdiSubWindow* frame{ area->activeSubWindow() };
+        check((area->subWindowList().size() == 1) && (frame != nullptr) && (frame->widget() == view), "the window stands in the area and is the active one");
+        check((frame != nullptr) && (frame->windowTitle() == QStringLiteral("My Tool")), "the tab shows the title");
+        check((window.getActiveWindow() == view) && view->isToolViewWindow() && view->currentFile().isEmpty(), "the window is active and has no file");
+        for (const QAction* action : window.findChildren<QAction*>())
+        {
+            if ((action->shortcut() == QKeySequence(QKeySequence::Save)) || (action->shortcut() == QKeySequence(QKeySequence::SaveAs)))
+            {
+                check(action->isEnabled() == false, "a window without a file cannot be saved");
+            }
+        }
+
+        view->setWindowTitle(QStringLiteral("Other"));
+        check((frame != nullptr) && (frame->windowTitle() == QStringLiteral("Other")), "the tab follows the title of the window");
+        const QString file{ QStringLiteral(LUSAN_TEST_DATA_DIR "/TrafficLight.fsml") };
+        check(window.openFile(file) && (area->subWindowList().size() == 2), "a document opens beside the window");
+        if (frame != nullptr)
+        {
+            area->setActiveSubWindow(frame);
+            check(frame->close(), "the window closes without a question");
+        }
+
+        QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QApplication::processEvents();
+        check(view.isNull() && (area->subWindowList().size() == 1), "the closed window is deleted and the document stays");
+        area->closeAllSubWindows();
+    }
+}
+
 int main(int argc, char* argv[])
 {
     LusanTest::prepareUiEnvironment();
@@ -1024,6 +1172,8 @@ int main(int argc, char* argv[])
     testMainWindow(app);
     testLogPage(app);
     testDurationFilter(app);
+    testCanvasMenu(app);
+    testToolView();
 
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return (gFailures == 0 ? 0 : 1);

@@ -24,6 +24,7 @@
 #include "lusan/data/sm/SMState.hpp"
 #include "lusan/data/sm/SMTransition.hpp"
 #include "lusan/data/sm/StateMachineData.hpp"
+#include "lusan/ext/LusanExtensions.hpp"
 #include "lusan/model/common/DocElementCommands.hpp"
 #include "lusan/model/sm/SMDocumentIndex.hpp"
 #include "lusan/model/sm/SMLayoutCommands.hpp"
@@ -285,7 +286,6 @@ SMDesign::SMDesign(StateMachineModel& model, QWidget* parent /*= nullptr*/)
     , mPlaceProperties(1)   // eDesignPlace::InDesign
     , mPlaceOutline (1)     // eDesignPlace::InDesign
     , mShownLevel   (0u)
-    , mViewGesture  (0u)
     , mRestoringView(false)
     , mSyncingGrid  (false)
     , mPanelWidth   (NESMDesign::PanelDefaultWidth)
@@ -1398,6 +1398,31 @@ void SMDesign::onViewContextMenuRequested(const QPoint& pos)
         menu.addAction(mActAddTransition);
         menu.addAction(mActUndo);
         menu.addAction(mActRedo);
+    }
+
+    QAction* section{ menu.addSeparator() };
+    const qsizetype fixed{ menu.actions().size() };
+    NELusanExt::sCanvasPlace place{ &mModel, mShownLevel };
+    if (state != nullptr)
+    {
+        place.element   = NELusanExt::eCanvasElement::State;
+        place.elementId = state->getElementId();
+    }
+    else if (edge != nullptr)
+    {
+        place.element   = NELusanExt::eCanvasElement::Transition;
+        place.elementId = edge->getElementId();
+    }
+    else if (note != nullptr)
+    {
+        place.element   = NELusanExt::eCanvasElement::Note;
+        place.elementId = note->getElementId();
+    }
+
+    LusanExtensions::populateCanvasMenu(menu, place);
+    if (menu.actions().size() == fixed)
+    {
+        delete section;
     }
 
     menu.addSeparator();
@@ -2655,8 +2680,7 @@ void SMDesign::onLevelChanged(uint32_t levelId)
     restoreViewport(levelId, true);
     mRestoringView = false;
 
-    mShownLevel  = levelId;
-    mViewGesture = SMMoveNodeCommand::takeNextGesture();
+    mShownLevel = levelId;
     rebuildBreadcrumb();
     updateNavActions();
 
@@ -2744,9 +2768,13 @@ void SMDesign::onViewportChanged()
         return;
     }
 
-    mModel.getUndoStack().push(new SMSetViewCommand(  mModel.getData(), mModel.getNotifier()
-                                                    , mShownLevel, mViewGesture, value
-                                                    , tr("Change level view")));
+    // Looking around changes nothing in the document. The view is stored when the document is saved.
+    if (entry == nullptr)
+    {
+        entry = &mModel.getData().getLayout().addView(mShownLevel);
+    }
+
+    *entry = value;
 }
 
 void SMDesign::onModelLayoutChanged(const QList<uint32_t>& ownerIds)
@@ -2775,7 +2803,7 @@ void SMDesign::onModelLayoutChanged(const QList<uint32_t>& ownerIds)
         return;
     }
 
-    // An undo/redo rewrote the displayed level's View entry: bring the viewport along.
+    // An undo that restored the level brought its view back.
     SMLayoutView* entry = mModel.getData().getLayout().findView(mShownLevel);
     if (entry == nullptr)
     {

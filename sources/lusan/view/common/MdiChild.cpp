@@ -347,7 +347,7 @@ void MdiChild::commitPendingEdits(void)
 
 QString MdiChild::userFriendlyCurrentFile()
 {
-    return strippedName(mCurFile);
+    return (isToolViewWindow() ? windowTitle() : strippedName(mCurFile));
 }
 
 void MdiChild::closeEvent(QCloseEvent* event)

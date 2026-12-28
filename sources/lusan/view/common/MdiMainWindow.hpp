@@ -156,6 +156,15 @@ public:
     bool openStateMachineReadOnly(const QString& filePath, const QString& origin);
 
     /**
+     * \brief   Shows a window of an extension as a tab beside the documents and makes it active.
+     *          The window has no file: nothing is saved, watched or reopened for it.
+     * \param   view    A new window of the type MdiToolView. The main window takes it over.
+     * \param   title   The text of the tab. It is changed later with `setWindowTitle` of the view.
+     * \param   icon    The icon of the tab.
+     **/
+    void showToolView(MdiChild& view, const QString& title, const QIcon& icon);
+
+    /**
      * \brief   Call to notify the main window that application is connected to log collector service and is ready to receive log messages.
      * \param   isConnected     True if connected, false if disconnected.
      * \param   address         The IP address of the log collector service.

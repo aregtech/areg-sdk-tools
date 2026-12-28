@@ -1084,6 +1084,33 @@ int main(int argc, char* argv[])
         CHECK((reopenedView != nullptr) && (reopenedView->zoom == 150));
     }
 
+    std::printf("sect: looking around changes nothing\n");
+    {
+        StateMachineModel seen;
+        CHECK(seen.loadFromFile(QString::fromLocal8Bit(argv[1])));
+        SMDesign page(seen);
+        page.resize(1000, 700);
+        page.show();
+        QApplication::processEvents();
+        const uint32_t composite{ seen.getData().findState("LightOn")->getId() };
+        page.getView().setZoom(140);
+        page.getView().horizontalScrollBar()->setValue(page.getView().horizontalScrollBar()->value() + 40);
+        page.getView().verticalScrollBar()->setValue(page.getView().verticalScrollBar()->value() + 40);
+        page.navigateToIssue(composite, eDocElementKind::State);
+        page.getSceneManager().enterSubmachine(composite);
+        QApplication::processEvents();
+        page.getView().setZoom(60);
+        QApplication::processEvents();
+        CHECK(seen.getUndoStack().isClean() && (seen.getUndoStack().count() == 0));
+
+        // --- A look around keeps the steps that can be redone ---
+        seen.getUndoStack().push(new SMSetGridSizeCommand(seen.getData(), seen.getNotifier(), 40, QStringLiteral("grid 40")));
+        seen.getUndoStack().undo();
+        page.getView().setZoom(80);
+        QApplication::processEvents();
+        CHECK(seen.getUndoStack().canRedo() && seen.getUndoStack().isClean());
+    }
+
     std::printf("sect: leave via Alt+double-click and breadcrumb\n");
     dblClickScene(view, QPointF(-4000.0, -4000.0), Qt::AltModifier);         // empty canvas
     CHECK(manager.getCurrentLevel() == onState->getId());
@@ -1116,9 +1143,9 @@ int main(int argc, char* argv[])
     CHECK(design.actionAddSubstate()->isEnabled());
     CHECK(design.actionEnterSubmachine()->isEnabled());                      // fix #514: enter creates a submachine on the fly
 
-    const int undoBeforeConvert = model.getUndoStack().count();
+    const int undoBeforeConvert = model.getUndoStack().index();
     design.actionAddSubstate()->trigger();
-    CHECK(model.getUndoStack().count() == undoBeforeConvert + 1);            // one undo step
+    CHECK(model.getUndoStack().index() == undoBeforeConvert + 1);            // one undo step
     CHECK(standby->hasNestedStates());
     CHECK(standby->getNestedStates()->getElementCount() == 1);               // exactly one state
     SMStateEntry* standbyStart = standby->getNestedStates()->getStartState();

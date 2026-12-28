@@ -189,6 +189,11 @@ void LusanExtensions::populateLogRowMenu(QMenu& menu, const NELusanExt::sLogRow&
     _forEachActive([&](IELusanExtension& extension) { extension.populateLogRowMenu(menu, row); });
 }
 
+void LusanExtensions::populateCanvasMenu(QMenu& menu, const NELusanExt::sCanvasPlace& place)
+{
+    _forEachActive([&](IELusanExtension& extension) { extension.populateCanvasMenu(menu, place); });
+}
+
 LogFilterBase* LusanExtensions::createDurationFilter(QWidget& parent)
 {
     LogFilterBase* result{ nullptr };
