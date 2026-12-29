@@ -23,6 +23,7 @@
 #include <QChildEvent>
 #include <QEvent>
 #include <QMdiSubWindow>
+#include <QMenu>
 #include <QMetaObject>
 #include <QPalette>
 #include <QSignalBlocker>
@@ -152,5 +153,13 @@ void MdiArea::onSubWindowActivated(QMdiSubWindow* window)
     {
         mActivationOrder.removeIf([window](const QPointer<QMdiSubWindow>& entry) { return (entry.isNull() || (entry.data() == window)); });
         mActivationOrder.append(window);
+
+        // The main window owns the key that closes a document, a second owner would disable it.
+        const QMenu* system{ window->systemMenu() };
+        const QList<QAction*> actions{ system != nullptr ? system->actions() : QList<QAction*>() };
+        for (QAction* action : actions)
+        {
+            action->setShortcuts(QList<QKeySequence>());
+        }
     }
 }

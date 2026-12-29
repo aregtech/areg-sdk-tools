@@ -23,15 +23,11 @@
  * Include files.
  ************************************************************************/
 #include <QDialog>
-#include <memory>
 
 /************************************************************************
  * Dependencies 
  ************************************************************************/
 class OptionPageProjectDirs;
-namespace Ui {
-    class WorkspaceSetupDialog;
-}
 
 /**
  * \brief   Dialog to setup directories of the new workspace.
@@ -44,7 +40,7 @@ class WorkspaceSetupDialog : public QDialog
 public:
     WorkspaceSetupDialog();
 
-    virtual ~WorkspaceSetupDialog();
+    virtual ~WorkspaceSetupDialog() = default;
 
 //////////////////////////////////////////////////////////////////////////
 // Hidden member variables
@@ -59,7 +55,6 @@ public:
 // Hidden member variables
 //////////////////////////////////////////////////////////////////////////
 private:
-    Ui::WorkspaceSetupDialog*   mUi;                //!< The user interface object.
     OptionPageProjectDirs*      mOptionProjectDirs; //!< The directory settings.
 };
 

@@ -51,6 +51,9 @@ public:
     QSize sizeHint() const override;
     void setGeometry(const QRect& rect) override;
 
+    //!< Places items of different height on the middle line of their row, not at its top.
+    void setCentered(bool isCentered);
+
     //!< Removes and deletes every managed widget/item.
     void clearItems();
 
@@ -62,6 +65,7 @@ private:
     QList<QLayoutItem*> mItems;     //!< The managed items in flow order.
     int                 mHSpace;    //!< The horizontal gap between items.
     int                 mVSpace;    //!< The vertical gap between rows.
+    bool                mCentered;  //!< True to center the items in the height of their row.
 };
 
 #endif  // LUSAN_VIEW_SM_SMFLOWLAYOUT_HPP

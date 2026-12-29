@@ -1,9 +1,14 @@
-option(CMAKE_AUTOUIC "Handle UIC automatically for Qt targets" ON)
 option(CMAKE_AUTOMOC "Handle MOC automatically for Qt targets" ON)
 option(CMAKE_AUTORCC "Handle RCC automatically for Qt targets" ON)
 
-find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Widgets LinguistTools)
-find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets LinguistTools)
+# Qt before 6.10 asks CMake for an outdated order of the linked libraries, and CMake 4 warns about it
+# for each program. This switch of Qt selects the current order. Other versions of Qt accept it too.
+if (NOT DEFINED QT_FORCE_CMP0156_TO_NEW)
+    set(QT_FORCE_CMP0156_TO_NEW ON)
+endif()
+
+find_package(QT 6.4 NAMES Qt6 REQUIRED COMPONENTS Widgets LinguistTools)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets LinguistTools)
 
 include(FetchContent)
 

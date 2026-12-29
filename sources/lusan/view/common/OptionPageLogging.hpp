@@ -27,14 +27,10 @@
 #include "areg/component/ServiceDefs.hpp"
 
 #include <QValidator>
-#include <memory>
 
  /************************************************************************
   * Dependencies
   ************************************************************************/
-namespace Ui {
-    class OptionPageLoggingForm;
-}
 class QDialog;
 class QLineEdit;
 class QPushButton;
@@ -172,6 +168,11 @@ private slots:
 private:
 
     /**
+     * \brief   Creates the controls and places them.
+     **/
+    void setupWidgets();
+
+    /**
      * \brief   Initializes the dialog settings.
      **/
     void setupDialog();
@@ -243,7 +244,13 @@ private:
 // Hidden member variables
 //////////////////////////////////////////////////////////////////////////
 private:
-    std::unique_ptr<Ui::OptionPageLoggingForm>    ui;             //!< The user interface object.
+    QLineEdit*                              mEditLocation;  //!< The folder of the log files.
+    QLineEdit*                              mEditFileName;  //!< The name of the log file.
+    QLineEdit*                              mEditAddress;   //!< The address of the log collector service.
+    QLineEdit*                              mEditPort;      //!< The port of the log collector service.
+    QTextEdit*                              mTextStatus;    //!< The result of the connection test.
+    QPushButton*                            mButtonBrowse;  //!< Selects the folder of the log files.
+    QPushButton*                            mButtonTest;    //!< Tests the connection.
     QRegularExpressionValidator             mPortValidator; //!< The validator for the port number input.
     bool                                    mTestTriggered; //!< Flag indicating if the test connection is triggered.
     bool                                    mLoaded;        //!< True once the fields were filled from the configuration.

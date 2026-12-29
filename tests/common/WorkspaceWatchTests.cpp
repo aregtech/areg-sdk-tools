@@ -45,6 +45,8 @@
 #include <QFileDialog>
 #include <QImage>
 #include <QItemSelectionModel>
+#include <QKeyEvent>
+#include <QLineEdit>
 #include <QMdiArea>
 #include <QMdiSubWindow>
 #include <QMessageBox>
@@ -313,6 +315,48 @@ int main(int argc, char* argv[])
         check(QDir(dirA + "/E").removeRecursively(), "the selected folder is deleted on disk");
         checkArrives([&]() { return shows(dirA + "/E") == false; }, "the deleted folder disappears");
         check(tree->currentIndex().isValid() == false, "the selection is cleared when the selected folder is deleted");
+    }
+
+    std::printf("[keys] Enter opens the selected file and F2 renames it, on every system\n");
+    {
+        const QString file{ root + "/P/q.fsml" };
+        const auto press = [tree](Qt::Key key) {
+                tree->setFocus();
+                QKeyEvent event(QEvent::KeyPress, key, Qt::NoModifier);
+                QApplication::sendEvent(tree, &event);
+                QApplication::processEvents();
+            };
+        const auto editor = [tree]() { return tree->viewport()->findChild<QLineEdit*>(); };
+
+        window.activateWindow();
+        tree->setCurrentIndex(expandTo(*tree, *model, file));
+        for (const Qt::Key key : { Qt::Key_Return, Qt::Key_Enter })
+        {
+            press(key);
+            MdiChild* opened{ activeChild(*area) };
+            check((opened != nullptr) && (QFileInfo(opened->currentFile()) == QFileInfo(file)), "Enter opens the selected file");
+            check(editor() == nullptr, "Enter starts no renaming");
+            if (opened != nullptr)
+            {
+                opened->setModified(false);
+                opened->getMdiSubwindow()->close();
+                QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+                QApplication::processEvents();
+            }
+        }
+
+        press(Qt::Key_F2);
+        check(editor() != nullptr, "F2 starts renaming the selected file");
+        check(activeChild(*area) == nullptr, "F2 opens no file");
+        if (editor() != nullptr)
+        {
+            QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+            QApplication::sendEvent(editor(), &escape);
+            QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            QApplication::processEvents();
+        }
+
+        check(QFile::exists(file), "Escape leaves the name as it was");
     }
 
     std::printf("[documents] an open document whose file is gone\n");

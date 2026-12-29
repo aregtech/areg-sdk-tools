@@ -19,6 +19,7 @@
 
 #include "lusan/view/sm/SMGuardCallsOutline.hpp"
 
+#include "lusan/view/common/NEItemViewKeys.hpp"
 #include "lusan/data/common/MethodParameter.hpp"
 #include "lusan/data/sm/SMGuardTree.hpp"
 #include "lusan/data/sm/SMMethodKind.hpp"
@@ -72,6 +73,7 @@ SMGuardCallsOutline::SMGuardCallsOutline(StateMachineModel& model, QWidget* pare
 
     // Only itemActivated, which fires once per gesture. Wiring itemDoubleClicked as well inserted
     // the reference twice and nested it, since the first insert leaves the caret between the parens.
+    NEItemViewKeys::install(*mList);
     connect(mList, &QListWidget::itemActivated, this, &SMGuardCallsOutline::onItemActivated);
     connect(mList, &QListWidget::customContextMenuRequested, this, &SMGuardCallsOutline::onContextMenu);
 

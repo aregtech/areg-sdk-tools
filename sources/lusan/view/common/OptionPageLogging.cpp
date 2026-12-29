@@ -18,7 +18,6 @@
  ************************************************************************/
 
 #include "lusan/view/common/OptionPageLogging.hpp"
-#include "ui/ui_OptionPageLogging.h"
 
 #include "lusan/app/LusanApplication.hpp"
 #include "lusan/common/LogCollectorClient.hpp"
@@ -32,10 +31,16 @@
 #include <QAbstractButton>
 #include <QDialog>
 #include <QFileDialog>
+#include <QGridLayout>
+#include <QLabel>
+#include <QLineEdit>
 #include <QString>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QSignalBlocker>
 #include <QShowEvent>
+#include <QTextEdit>
+#include <QVBoxLayout>
 #include <string>
 
 const QString   OptionPageLogging::_textNoChanges         { tr("No data changed yet ...") };
@@ -50,7 +55,13 @@ const QString   OptionPageLogging::_textTestCanceled      { tr("WARNING: Connect
 
 OptionPageLogging::OptionPageLogging(QDialog* parent)
     : OptionPageBase{parent}
-    , ui            {std::make_unique<Ui::OptionPageLoggingForm>()}
+    , mEditLocation {nullptr}
+    , mEditFileName {nullptr}
+    , mEditAddress  {nullptr}
+    , mEditPort     {nullptr}
+    , mTextStatus   {nullptr}
+    , mButtonBrowse {nullptr}
+    , mButtonTest   {nullptr}
     , mPortValidator{QRegularExpression("[0-9]{2,5}"), this}
     , mTestTriggered{false}
     , mLoaded       {false}
@@ -62,7 +73,7 @@ OptionPageLogging::OptionPageLogging(QDialog* parent)
     , mTestConnect  {}
     , mTestMessage  {}
 {
-    ui->setupUi(this);
+    setupWidgets();
     setupDialog();
     connectSignals();
     
@@ -71,7 +82,13 @@ OptionPageLogging::OptionPageLogging(QDialog* parent)
 
 OptionPageLogging::OptionPageLogging(QDialog *parent, const QString& address, uint16_t port, const QString &logFile, const QString &logLocation)
     : OptionPageBase{parent}
-    , ui            {std::make_unique<Ui::OptionPageLoggingForm>()}
+    , mEditLocation {nullptr}
+    , mEditFileName {nullptr}
+    , mEditAddress  {nullptr}
+    , mEditPort     {nullptr}
+    , mTextStatus   {nullptr}
+    , mButtonBrowse {nullptr}
+    , mButtonTest   {nullptr}
     , mPortValidator{QRegularExpression("[0-9]{2,5}"), this}
     , mTestTriggered{false}
     , mLoaded       {false}
@@ -81,7 +98,7 @@ OptionPageLogging::OptionPageLogging(QDialog *parent, const QString& address, ui
     , mLogFileName  {logFile}
     , mLogLocation  {logLocation}
 {
-    ui->setupUi(this);
+    setupWidgets();
     setupDialog();
     connectSignals();
     
@@ -97,13 +114,68 @@ OptionPageLogging::~OptionPageLogging()
     }
 }
 
+void OptionPageLogging::setupWidgets()
+{
+    const auto addField = [this](const char* name, const QString& hint, const QString& tip, const QString& help) {
+            QLineEdit* edit = new QLineEdit(this);
+            edit->setObjectName(QLatin1String(name));
+            edit->setPlaceholderText(hint);
+            edit->setToolTip(tip);
+            edit->setWhatsThis(help);
+            return edit;
+        };
+
+    const QString location{ tr("Set the location of log files") };
+    const QString address { tr("Set IP-address of the logcollector") };
+    mEditLocation = addField("editLogLocation", location, location, location);
+    mButtonBrowse = new QPushButton(tr("&Browse"), this);
+    mButtonBrowse->setObjectName(QStringLiteral("buttonBrowseDirs"));
+    mButtonBrowse->setToolTip(tr("Browse log file location"));
+    mButtonBrowse->setWhatsThis(tr("Click to select the log file location"));
+    mEditFileName = addField("editLogFileName", tr("Set the log file name with mask like log_%time%"), tr("Set log file names, can have mask like \"log_%time%.sqlog\""), QString());
+    mEditAddress  = addField("editLogAddres", tr("IP-address of the logcollector"), address, address);
+    mEditPort     = addField("editLogPort", QStringLiteral("8282"), tr("Set TCP port number of logcollector, like 8282"), tr("TCP port number of log collector"));
+    mButtonTest   = new QPushButton(tr("&Test"), this);
+    mButtonTest->setObjectName(QStringLiteral("buttonTestConnect"));
+    mButtonTest->setToolTip(tr("Test logcollector connection"));
+    mTextStatus   = new QTextEdit(this);
+    mTextStatus->setObjectName(QStringLiteral("textConnectStatus"));
+    mTextStatus->setReadOnly(true);
+    mTextStatus->setPlaceholderText(tr("Logcollector connection test status"));
+
+    // The status has the height of 4 lines and the port the width of 5 digits, at any text size.
+    mTextStatus->setFixedHeight(fontMetrics().lineSpacing() * 4 + 16);
+    mEditPort->setSizePolicy(QSizePolicy::Policy::Fixed, QSizePolicy::Policy::Fixed);
+    mEditPort->setFixedWidth(fontMetrics().horizontalAdvance(QStringLiteral("0000000000")) + 20);
+
+    QGridLayout* grid = new QGridLayout();
+    grid->setHorizontalSpacing(3);
+    grid->setVerticalSpacing(7);
+    grid->addWidget(new QLabel(tr("Logs location:"), this)      , 0, 0);
+    grid->addWidget(mEditLocation                               , 0, 1, 1, 2);
+    grid->addWidget(mButtonBrowse                               , 0, 3);
+    grid->addWidget(new QLabel(tr("Logs file name:"), this)     , 1, 0);
+    grid->addWidget(mEditFileName                               , 1, 1, 1, 2);
+    grid->addWidget(new QLabel(tr("IP address and port:"), this), 2, 0);
+    grid->addWidget(mEditAddress                                , 2, 1);
+    grid->addWidget(mEditPort                                   , 2, 2);
+    grid->addWidget(mButtonTest                                 , 2, 3);
+    grid->addWidget(new QLabel(tr("Test Status:"), this)        , 3, 0);
+    grid->addWidget(mTextStatus                                 , 3, 1, 1, 2);
+    grid->setColumnStretch(1, 1);
+
+    QVBoxLayout* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(10, 10, 10, 10);
+    layout->addWidget(createTitle(tr("Logging Settings")));
+    layout->addLayout(grid);
+    layout->addStretch(1);
+}
+
 void OptionPageLogging::setupDialog()
 {
     textPortNumber()->setValidator(&mPortValidator);
     textConnectionStatus()->setTextColor(QColor(Qt::gray));
     textConnectionStatus()->setText(_textNoChanges);
-
-    setFixedSize(size());
 }
 
 void OptionPageLogging::showEvent(QShowEvent* event)
@@ -447,35 +519,35 @@ void OptionPageLogging::onLogInstancesConnected(const std::vector< areg::Connect
 
 inline QLineEdit* OptionPageLogging::textLogLocation() const
 {
-    return ui->editLogLocation;
+    return mEditLocation;
 }
 
 inline QLineEdit* OptionPageLogging::textLogFileName() const
 {
-    return ui->editLogFileName;
+    return mEditFileName;
 }
 
 inline QLineEdit* OptionPageLogging::textIpAddress() const
 {
-    return ui->editLogAddres;
+    return mEditAddress;
 }
 
 inline QLineEdit* OptionPageLogging::textPortNumber() const
 {
-    return ui->editLogPort;
+    return mEditPort;
 }
 
 inline QTextEdit* OptionPageLogging::textConnectionStatus() const
 {
-    return ui->textConnectStatus;
+    return mTextStatus;
 }
 
 inline QPushButton* OptionPageLogging::buttonBrowseDirs() const
 {
-    return ui->buttonBrowseDirs;
+    return mButtonBrowse;
 }
 
 inline QPushButton* OptionPageLogging::buttonTestConnection() const
 {
-    return ui->buttonTestConnect;
+    return mButtonTest;
 }

@@ -19,6 +19,7 @@
 
 #include "lusan/view/sm/SMGuardDataPanel.hpp"
 
+#include "lusan/view/common/NEItemViewKeys.hpp"
 #include "lusan/data/sm/SMGuardTree.hpp"
 #include "lusan/data/sm/SMTransition.hpp"
 #include "lusan/data/sm/StateMachineData.hpp"
@@ -122,6 +123,7 @@ SMGuardDataPanel::SMGuardDataPanel(StateMachineModel& model, QWidget* parent /*=
 
     // itemActivated only (one signal per double-click / Return): wiring itemDoubleClicked as well
     // fires the handler twice for one gesture and inserts the reference twice.
+    NEItemViewKeys::install(*mList);
     connect(mList, &QListWidget::itemActivated, this, &SMGuardDataPanel::onItemActivated);
     connect(mList, &QListWidget::customContextMenuRequested, this, &SMGuardDataPanel::onContextMenu);
     connect(mSearch, &QLineEdit::textChanged, this, [this](const QString&) { rebuild(); });

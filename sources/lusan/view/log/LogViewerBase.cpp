@@ -180,11 +180,12 @@ void LogViewerBase::keyPressEvent(QKeyEvent* event)
     }
     else if (event->key() == Qt::Key_F3)
     {
-        // F3: Find next (same as clicking search button)
-        if (ctrlSearchText()->text().isEmpty() == false)
-        {
-            onSearchClicked(true);
-        }
+        // A row picked after the last hit is where the search goes on.
+        const QModelIndex current{ ctrlTable()->currentIndex() };
+        const bool isOnHit{ current.isValid() && mSearch.isValidPosition(mFoundPos)
+                            && (_filterRow(current.row()) == static_cast<int>(mFoundPos.rowFound)) };
+        const bool isShift{ (event->modifiers() & Qt::KeyboardModifier::ShiftModifier) != 0 };
+        _searchPhrase((mSearch.canSearchNext() == false) || (isOnHit == false), mLogSearch->isBackwardChecked() != isShift);
         event->accept();
         return;
     }
@@ -368,8 +369,8 @@ void LogViewerBase::setupWidgets()
                 }
             });
     connect(mLogSearch  , &SearchLineEdit::signalSearchText             , this
-            , [this](const QString& /*text*/, bool /*isMatchCase*/, bool /*isWholeWord*/, bool /*isWildCard*/, bool /*isBackward*/) {
-                onSearchClicked(mSearch.canSearchNext() == false);
+            , [this](const QString& /*text*/, bool /*isMatchCase*/, bool /*isWholeWord*/, bool /*isWildCard*/, bool isBackward) {
+                _searchPhrase(mSearch.canSearchNext() == false, isBackward);
             });
     
     connect(selection   , &QItemSelectionModel::currentRowChanged       , this
@@ -904,6 +905,11 @@ bool LogViewerBase::writeToFile(const QString& filePath)
 
 void LogViewerBase::onSearchClicked(bool newSearch)
 {
+    _searchPhrase(newSearch, mLogSearch->isBackwardChecked());
+}
+
+void LogViewerBase::_searchPhrase(bool newSearch, bool isBackward)
+{
     Q_ASSERT(mLogSearch != nullptr);
     QString searchPhrase = mLogSearch->text();
     if (searchPhrase.isEmpty())
@@ -947,7 +953,7 @@ void LogViewerBase::onSearchClicked(bool newSearch)
                                         , mLogSearch->isMatchCaseChecked()
                                         , mLogSearch->isMatchWordChecked()
                                         , mLogSearch->isWildCardChecked()
-                                        , mLogSearch->isBackwardChecked());
+                                        , isBackward);
 
         mHits       = mSearch.collectMatches();
         mHiddenHits = 0;
@@ -964,7 +970,7 @@ void LogViewerBase::onSearchClicked(bool newSearch)
     }
     else
     {
-        mFoundPos = mSearch.nextSearch(mFoundRow);
+        mFoundPos = mSearch.stepSearch(mFoundRow, isBackward);
     }
 
     if (mSearch.isValidPosition(mFoundPos))

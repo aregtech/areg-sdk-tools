@@ -672,6 +672,13 @@ private:
     void _showSearchHit(bool allLogs);
 
     /**
+     * \brief   Searches the phrase of the search field and moves to the hit.
+     * \param   newSearch   True starts at the current row, false goes on from the last hit.
+     * \param   isBackward  True to search toward the first row.
+     **/
+    void _searchPhrase(bool newSearch, bool isBackward);
+
+    /**
      * \brief   Draws the counter inside the search field, and the line that names the filters
      *          a revealed row came back from.
      * \param   allLogs True when the search walks every row the window holds.

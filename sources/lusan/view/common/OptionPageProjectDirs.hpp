@@ -22,14 +22,11 @@
 #include "lusan/view/common/OptionPageBase.hpp"
 
 #include <QString>
-#include <memory>
-
-namespace Ui {
-class OptionPageProjectDirsDlg;
-}
 
 class QDialog;
 class QLineEdit;
+class QPlainTextEdit;
+class QPushButton;
 
 //////////////////////////////////////////////////////////////////////////
 // OptionPageProjectDirs class declaration
@@ -94,6 +91,11 @@ private slots:
 //////////////////////////////////////////////////////////////////////////
 private:
     /**
+     * \brief   Creates the controls and places them.
+     **/
+    void setupWidgets();
+
+    /**
      * \brief   Connects the signal handlers.
      **/
     void connectSignalHandlers();
@@ -122,7 +124,16 @@ private:
 // Hidden member variables
 //////////////////////////////////////////////////////////////////////////
 private:
-    std::unique_ptr<Ui::OptionPageProjectDirsDlg> mUi;
+    QLineEdit*      mEditRoot;          //!< The folder of the workspace, read only.
+    QLineEdit*      mEditSources;       //!< The folder of the sources.
+    QLineEdit*      mEditIncludes;      //!< The folder of the includes.
+    QLineEdit*      mEditDelivery;      //!< The folder of the delivery.
+    QLineEdit*      mEditLogs;          //!< The folder of the logs.
+    QPlainTextEdit* mTextDescription;   //!< The description of the workspace.
+    QPushButton*    mBrowseSources;     //!< Selects the folder of the sources.
+    QPushButton*    mBrowseIncludes;    //!< Selects the folder of the includes.
+    QPushButton*    mBrowseDelivery;    //!< Selects the folder of the delivery.
+    QPushButton*    mBrowseLogs;        //!< Selects the folder of the logs.
 
 //////////////////////////////////////////////////////////////////////////
 // Forbidden calls

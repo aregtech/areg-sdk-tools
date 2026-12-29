@@ -17,7 +17,6 @@
  *
  ************************************************************************/
 #include "lusan/view/log/ScopeOutputViewer.hpp"
-#include "ui/ui_ScopeOutputViewer.h"
 
 #include "lusan/model/log/LogFlatRowsModel.hpp"
 #include "lusan/model/log/ScopeLogViewerFilter.hpp"
@@ -29,6 +28,7 @@
 #include "lusan/view/common/OutputDock.hpp"
 #include "lusan/view/log/LogTableView.hpp"
 #include "lusan/view/log/LogViewerBase.hpp"
+#include "lusan/view/sm/SMFlowLayout.hpp"
 
 #include "areg/logging/areg_log.h"
 
@@ -37,18 +37,36 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QClipboard>
+#include <QFrame>
+#include <QHBoxLayout>
 #include <QHeaderView>
+#include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
 #include <QRadioButton>
 #include <QScrollBar>
 #include <QShortcut>
 #include <QTableView>
+#include <QToolButton>
+#include <QVBoxLayout>
 
 #include <algorithm>
 
 ScopeOutputViewer::ScopeOutputViewer(MdiMainWindow* wndMain, QWidget* parent)
     : OutputWindow  (static_cast<int>(OutputDock::eOutputDock::OutputLogging), wndMain, parent)
-    , ui            (new Ui::ScopeOutputViewer)
+    , mToolRow      (nullptr)
+    , mTable        (nullptr)
+    , mDuration     (nullptr)
+    , mShowNext     (nullptr)
+    , mShowPrev     (nullptr)
+    , mShowEnd      (nullptr)
+    , mShowBegin    (nullptr)
+    , mShowLog      (nullptr)
+    , mSession      (nullptr)
+    , mSublogs      (nullptr)
+    , mScope        (nullptr)
+    , mThread       (nullptr)
+    , mProcess      (nullptr)
     , mFilter       (new ScopeLogViewerFilter())
     , mFlat         (new LogFlatRowsModel(this))
     , mLogModel     (nullptr)
@@ -59,7 +77,7 @@ ScopeOutputViewer::ScopeOutputViewer(MdiMainWindow* wndMain, QWidget* parent)
     , mSlowMenu     (nullptr)
     , mSlowUs       (ScopeOutputViewer::SlowCallUs)
 {
-    ui->setupUi(this);
+    setupWidgets();
     mFlat->setSourceModel(mFilter);
     setupCallControls();
     ctrlTable()->setModel(nullptr);
@@ -137,9 +155,6 @@ ScopeOutputViewer::~ScopeOutputViewer()
         delete mFilter;
         mFilter = nullptr;
     }
-    
-    delete ui;
-    ui = nullptr;
 }
 
 bool ScopeOutputViewer::releaseWindow(MdiChild& mdiChild)
@@ -483,9 +498,119 @@ void ScopeOutputViewer::onRadioChecked(bool checked, eRadioType radio)
     }
 }
 
+void ScopeOutputViewer::setupWidgets(void)
+{
+    setWindowTitle(tr("Output Window"));
+    setSizePolicy(QSizePolicy::Policy::Expanding, QSizePolicy::Policy::Preferred);
+
+    QWidget* tools = new QWidget(this);
+    SMFlowLayout* row = new SMFlowLayout(tools, 0, 6, 2);
+    row->setCentered(true);
+    mToolRow = row;
+
+    // The controls of one group stay in one row.
+    const auto addGroup = [tools, row](int spacing) {
+            QWidget* group = new QWidget(tools);
+            QHBoxLayout* layout = new QHBoxLayout(group);
+            layout->setContentsMargins(0, 0, 0, 0);
+            layout->setSpacing(spacing);
+            row->addWidget(group);
+            return layout;
+        };
+    const auto addLine = [tools, row]() {
+            QFrame* line = new QFrame(tools);
+            line->setFrameShape(QFrame::Shape::VLine);
+            line->setFrameShadow(QFrame::Shadow::Sunken);
+            line->setFixedHeight(line->fontMetrics().height() + 8);
+            row->addWidget(line);
+        };
+
+    QHBoxLayout* time{ addGroup(6) };
+    time->setContentsMargins(6, 0, 0, 0);
+    time->addWidget(new QLabel(tr("Scope Duration:"), tools));
+    mDuration = new QLineEdit(tr("N/A"), tools);
+    mDuration->setObjectName(QStringLiteral("editDuration"));
+    mDuration->setMaxLength(64);
+    mDuration->setFrame(false);
+    mDuration->setReadOnly(true);
+    mDuration->setFixedWidth(mDuration->fontMetrics().horizontalAdvance(QStringLiteral("0000000000000")));
+    time->addWidget(mDuration);
+    addLine();
+
+    QHBoxLayout* steps{ addGroup(2) };
+    const auto addTool = [tools, steps](const char* name, const QString& tip) {
+            QToolButton* button = new QToolButton(tools);
+            button->setObjectName(QLatin1String(name));
+            button->setToolTip(tip);
+            button->setWhatsThis(tip);
+            button->setAutoRaise(true);
+            steps->addWidget(button);
+            return button;
+        };
+    mShowNext  = addTool("toolScopeNext" , QString());
+    mShowPrev  = addTool("toolScopePrev" , QString());
+    mShowEnd   = addTool("toolScopeEnd"  , tr("Move to the end of active scope"));
+    mShowBegin = addTool("toolScopeBegin", tr("Move to the begin of active scope"));
+    mShowLog   = addTool("toolLogShow"   , tr("Show selected log in the Log View window"));
+    mShowNext->setIcon(QIcon::fromTheme(QStringLiteral("go-next")));
+    mShowPrev->setIcon(QIcon::fromTheme(QStringLiteral("go-previous")));
+    mShowLog->setIcon(QIcon::fromTheme(QStringLiteral("window-new")));
+    mShowEnd->setArrowType(Qt::ArrowType::RightArrow);
+    mShowBegin->setArrowType(Qt::ArrowType::LeftArrow);
+    for (QToolButton* button : { mShowNext, mShowPrev, mShowLog })
+    {
+        button->setText(QStringLiteral("..."));
+    }
+
+    addLine();
+
+    const auto addChoice = [tools, row](const char* name, const QString& text) {
+            QRadioButton* button = new QRadioButton(text, tools);
+            button->setObjectName(QLatin1String(name));
+            row->addWidget(button);
+            return button;
+        };
+    mSession = addChoice("radioSession", tr("Session Logs"));
+    mSublogs = addChoice("radioSublogs", tr("Session Sublogs"));
+    mScope   = addChoice("radioScope"  , tr("Scope Logs"));
+    mThread  = addChoice("radioThread" , tr("Thread Logs"));
+    mProcess = addChoice("radioProcess", tr("Process Logs"));
+
+    mTable = new LogTableView(this);
+    mTable->setObjectName(QStringLiteral("logTable"));
+    mTable->setSizePolicy(QSizePolicy::Policy::Expanding, QSizePolicy::Policy::Preferred);
+    mTable->setToolTip(tr("Scope Output Window"));
+    mTable->setSizeAdjustPolicy(QAbstractScrollArea::SizeAdjustPolicy::AdjustToContentsOnFirstShow);
+    mTable->setEditTriggers(QAbstractItemView::EditTrigger::EditKeyPressed);
+    mTable->setTabKeyNavigation(false);
+    mTable->setDropIndicatorShown(false);
+    mTable->setDragDropOverwriteMode(false);
+    mTable->setSelectionMode(QAbstractItemView::SelectionMode::SingleSelection);
+    mTable->setSelectionBehavior(QAbstractItemView::SelectionBehavior::SelectRows);
+    mTable->setIconSize(QSize(16, 16));
+    mTable->horizontalHeader()->setCascadingSectionResizes(true);
+    mTable->horizontalHeader()->setDefaultSectionSize(125);
+    mTable->horizontalHeader()->setStretchLastSection(true);
+    mTable->verticalHeader()->setVisible(false);
+    mTable->verticalHeader()->setHighlightSections(false);
+
+    QVBoxLayout* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(4, 4, 4, 4);
+    layout->setSpacing(3);
+    layout->addWidget(tools);
+    layout->addWidget(mTable, 1);
+
+    // The Tab key goes to the ends of the scope first, then to the next and the previous log.
+    setTabOrder(mDuration, mShowEnd);
+    setTabOrder(mShowEnd, mShowBegin);
+    setTabOrder(mShowBegin, mShowNext);
+    setTabOrder(mShowNext, mShowPrev);
+    setTabOrder(mShowPrev, mShowLog);
+}
+
 void ScopeOutputViewer::setupCallControls(void)
 {
-    QLayout* row{ ui->horizontalLayout };
+    QLayout* row{ mToolRow };
     Q_ASSERT(row != nullptr);
 
     auto build = [this, row](const QIcon& icon, const QString& text, const QString& tip) -> QToolButton*
@@ -614,62 +739,62 @@ void ScopeOutputViewer::onFilterChanged(const QModelIndex & indexStart, const QM
 
 inline LogTableView* ScopeOutputViewer::ctrlTable() const
 {
-    return ui->logTable;
+    return mTable;
 }
 
 inline QRadioButton* ScopeOutputViewer::ctrlRadioSession() const
 {
-    return ui->radioSession;
+    return mSession;
 }
 
 inline QRadioButton* ScopeOutputViewer::ctrlRadioSublogs() const
 {
-    return ui->radioSublogs;
+    return mSublogs;
 }
 
 inline QRadioButton* ScopeOutputViewer::ctrlRadioScope() const
 {
-    return ui->radioScope;
+    return mScope;
 }
 
 inline QRadioButton* ScopeOutputViewer::ctrlRadioThread() const
 {
-    return ui->radioThread;
+    return mThread;
 }
 
 inline QRadioButton* ScopeOutputViewer::ctrlRadioProcess() const
 {
-    return ui->radioProcess;
+    return mProcess;
 }
 
 inline QLineEdit* ScopeOutputViewer::ctrlDuration() const
 {
-    return ui->editDuration;
+    return mDuration;
 }
 
 inline QToolButton* ScopeOutputViewer::ctrlLogShow() const
 {
-    return ui->toolLogShow;
+    return mShowLog;
 }
 
 inline QToolButton* ScopeOutputViewer::ctrlScopeBegin() const
 {
-    return ui->toolScopeBegin;
+    return mShowBegin;
 }
 
 inline QToolButton* ScopeOutputViewer::ctrlScopeEnd() const
 {
-    return ui->toolScopeEnd;
+    return mShowEnd;
 }
 
 inline QToolButton* ScopeOutputViewer::ctrlScopeNext() const
 {
-    return ui->toolScopeNext;
+    return mShowNext;
 }
 
 inline QToolButton* ScopeOutputViewer::ctrlScopePrev() const
 {
-    return ui->toolScopePrev;
+    return mShowPrev;
 }
 
 void ScopeOutputViewer::shapeLogTable()

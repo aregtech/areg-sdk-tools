@@ -27,6 +27,7 @@
 
 class QDialog;
 class QFormLayout;
+class QLabel;
 
 /**
  * \brief   The base class of option page in the application settings.
@@ -141,6 +142,11 @@ protected:
      *          page must be laid out by a QVBoxLayout.
      **/
     QFormLayout* addSection(const QString& title);
+
+    /**
+     * \brief   Creates the large title of a page. It grows with the text of the application.
+     **/
+    QLabel* createTitle(const QString& title);
 
     /**
      * \brief   Adds a dimmed line under the section that was last added.

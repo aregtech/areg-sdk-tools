@@ -61,7 +61,7 @@ jobs:
           cache: true
 
       - name: Set up MSVC developer shell
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: ./.github/actions/msvc-shell
 
       - name: Configure
         run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -187,7 +187,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Install Ninja
-        run: brew install ninja
+        run: command -v ninja || brew install ninja
 
       - name: Install Qt (aqt)
         uses: jurplel/install-qt-action@v4

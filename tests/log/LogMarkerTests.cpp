@@ -44,6 +44,7 @@
 #include "lusan/view/log/OfflineLogViewer.hpp"
 #include "lusan/view/log/ScopeOutputViewer.hpp"
 
+#include "tests/common/KeyScan.hpp"
 #include "tests/common/MenuTestEnv.hpp"
 #include "tests/common/UiTestEnv.hpp"
 
@@ -764,6 +765,51 @@ int main(int argc, char* argv[])
             CHECK(place() == Place(beta, 0u));
             phrase->buttonSearchBackward()->setChecked(false);
 
+            // F3 in the table goes to the next hit and Shift+F3 to the one before, around the ends.
+            const auto step = [&table](Qt::KeyboardModifiers modifiers) {
+                        QKeyEvent press(QEvent::KeyPress, Qt::Key_F3, modifiers);
+                        QApplication::sendEvent(&table, &press);
+                        QApplication::processEvents();
+                    };
+            table.setCurrentIndex(table.model()->index(0, 0));
+            search(QStringLiteral("note"));
+            for (const Place& hit : { Place(beta, 0u), Place(gamma, 1u), Place(gamma, 2u), Place(epsilon, 0u), Place(beta, 0u), Place(gamma, 1u) })
+            {
+                step(Qt::NoModifier);
+                CHECK(place() == hit);
+            }
+
+            for (const Place& hit : { Place(beta, 0u), Place(epsilon, 0u), Place(gamma, 2u) })
+            {
+                step(Qt::ShiftModifier);
+                CHECK(place() == hit);
+            }
+
+            // The search goes on from a row picked in between.
+            table.setCurrentIndex(table.model()->index(table.rowOfId(epsilon) + 1, 0));
+            step(Qt::NoModifier);
+            CHECK(place() == Place(beta, 0u));
+
+            // The same keys in the search field.
+            QKeyEvent back(QEvent::KeyPress, Qt::Key_F3, Qt::ShiftModifier);
+            QApplication::sendEvent(phrase, &back);
+            QApplication::processEvents();
+            CHECK(place() == Place(epsilon, 0u));
+
+            // A phrase with a single hit stays on it.
+            search(QStringLiteral("second note"));
+            step(Qt::NoModifier);
+            CHECK(place() == Place(gamma, 2u));
+            step(Qt::NoModifier);
+            CHECK(place() == Place(gamma, 2u));
+            step(Qt::ShiftModifier);
+            CHECK(place() == Place(gamma, 2u));
+
+            // The scope panel shares no key with a command that runs while a log is open.
+            CHECK(LusanTest::commandsByKey(window.getNaviOfflineScopes(), false).contains(QStringLiteral("Ctrl+Shift+N")));
+            CHECK(LusanTest::overlappingKeys(window, window.getNaviOfflineScopes()).isEmpty());
+            CHECK(LusanTest::sharedKeys(window).isEmpty());
+
             // Child rows the table does not draw are not searched.
             view->setChildRowsShown(false);
             table.setCurrentIndex(table.model()->index(0, 0));
@@ -789,6 +835,18 @@ int main(int argc, char* argv[])
             table.setCurrentIndex(table.model()->index(0, 0));
             search(QStringLiteral("second note"));
             find();
+            CHECK(place() == Place(gamma, 2u));
+
+            // The same with F3, through a hit on a row that the filter hides.
+            table.setCurrentIndex(table.model()->index(0, 0));
+            search(QStringLiteral("note"));
+            for (const Place& hit : { Place(beta, 0u), Place(gamma, 1u), Place(gamma, 2u), Place(epsilon, 0u) })
+            {
+                step(Qt::NoModifier);
+                CHECK(place() == hit);
+            }
+
+            step(Qt::ShiftModifier);
             CHECK(place() == Place(gamma, 2u));
             bar->ctrlSearchScope()->setChecked(false);
             filter->removeRowCondition(kept);

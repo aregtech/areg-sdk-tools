@@ -1,6 +1,4 @@
-﻿include("${LUSAN}/view/common//ui/CMakeLists.txt")
-
-list(APPEND LUSAN_SRC
+﻿list(APPEND LUSAN_SRC
     ${LUSAN}/view/common/AttributeDetailsView.cpp
     ${LUSAN}/view/common/AttributeListView.cpp
     ${LUSAN}/view/common/ConstantDetailsView.cpp
@@ -28,6 +26,7 @@ list(APPEND LUSAN_SRC
     ${LUSAN}/view/common/MethodListView.cpp
     ${LUSAN}/view/common/MethodPage.cpp
     ${LUSAN}/view/common/MethodParamDetailsView.cpp
+    ${LUSAN}/view/common/NEItemViewKeys.cpp
     ${LUSAN}/view/common/NaviDesignPanel.cpp
     ${LUSAN}/view/common/NaviFileSystem.cpp
     ${LUSAN}/view/common/NaviFsmToolbar.cpp
@@ -90,6 +89,7 @@ list(APPEND LUSAN_HDR
     ${LUSAN}/view/common/MethodListView.hpp
     ${LUSAN}/view/common/MethodPage.hpp
     ${LUSAN}/view/common/MethodParamDetailsView.hpp
+    ${LUSAN}/view/common/NEItemViewKeys.hpp
     ${LUSAN}/view/common/NaviDesignPanel.hpp
     ${LUSAN}/view/common/NaviFileSystem.hpp
     ${LUSAN}/view/common/NaviFsmToolbar.hpp

@@ -20,45 +20,30 @@
 #include "lusan/view/common/WorkspaceSetupDialog.hpp"
 #include "lusan/app/NEAppThemes.hpp"
 #include "lusan/view/common/OptionPageProjectDirs.hpp"
-#include "ui/ui_WorkspaceSetupDialog.h"
 
-#include <QVBoxLayout>
 #include <QDialogButtonBox>
+#include <QVBoxLayout>
 
 WorkspaceSetupDialog::WorkspaceSetupDialog()
     : QDialog           (nullptr)
-    , mUi               (new Ui::WorkspaceSetupDialog())
     , mOptionProjectDirs(nullptr)
 {
     // Opened before the main window on a first run, so it carries the theme itself.
     NEAppThemes::applyThemeToWindow(*this);
-    mUi->setupUi(this);
-    mOptionProjectDirs = new OptionPageProjectDirs(this);
-    QSize size{mOptionProjectDirs->size()};
-    
-    mOptionProjectDirs->setFixedSize(size);
-    mOptionProjectDirs->setSizePolicy(QSizePolicy::Policy::Expanding, QSizePolicy::Policy::Expanding);
-    mUi->verticalLayout->addWidget(mOptionProjectDirs, 1);
-    mUi->verticalLayout->setStretch(0, 1);
     setWindowTitle(tr("Setup New Workspace"));
-    
-    QDialogButtonBox *buttonBox = mUi->buttonBox;
-    // buttonBox->setFixedWidth(size.width());
-    // Connect buttons
+
+    QDialogButtonBox* buttonBox = new QDialogButtonBox(QDialogButtonBox::StandardButton::Ok | QDialogButtonBox::StandardButton::Cancel, this);
+    buttonBox->setObjectName(QStringLiteral("buttonBox"));
+    mOptionProjectDirs = new OptionPageProjectDirs(this);
+
+    QVBoxLayout* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(5, 3, 5, 5);
+    layout->addWidget(mOptionProjectDirs, 1);
+    layout->addWidget(buttonBox);
+    resize(sizeHint().expandedTo(QSize(561, 440)));
+
     connect(buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
-}
-
-WorkspaceSetupDialog::~WorkspaceSetupDialog()
-{
-    delete mUi;
-    mUi = nullptr;
-    
-    if (mOptionProjectDirs != nullptr)
-    {
-        delete mOptionProjectDirs;
-        mOptionProjectDirs = nullptr;
-    }
 }
 
 void WorkspaceSetupDialog::applyDirectories()
