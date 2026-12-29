@@ -20,6 +20,7 @@
  *                 3. Fields and parameters keep their order, headings keep their place.
  *                 4. The selection, the open rows and the text being typed are kept.
  *                 5. A sorted row cannot be moved, and after a delete the next shown row is selected.
+ *                 6. Ctrl+Shift+Y inserts a child row only while the list has the focus.
  *
  *  Usage: lusan_list_sort_tests [picture directory]
  *
@@ -381,6 +382,44 @@ namespace
         checkEqual(names(list), Added, QStringLiteral("the menu returns to the order of the document"));
     }
 
+    void testInsertChildKey(void)
+    {
+        std::printf("--- Ctrl+Shift+Y inserts a child row while the list has the focus\n");
+        StateMachineModel model;
+        DataTypeModel& types = model.getDataTypeModel();
+        types.createField(types.createDataType(QStringLiteral("Point"), DataTypeBase::eCategory::Structure), QStringLiteral("x"));
+        DataTypePage page(types, QStringLiteral("Data Types"));
+        show(page);
+        page.activateWindow();
+        ElementListView& list = *page.getList();
+        const auto fields = [&list]() { return names(list, rowOf(list, QStringLiteral("Point"))); };
+        const auto press = [](QWidget* target, Qt::Key key)
+        {
+            // An accepted override keeps the key away from every shortcut of the window.
+            QKeyEvent ask(QEvent::ShortcutOverride, key, Qt::ControlModifier | Qt::ShiftModifier);
+            ask.ignore();
+            QApplication::sendEvent(target, &ask);
+            QKeyEvent down(QEvent::KeyPress, key, Qt::ControlModifier | Qt::ShiftModifier);
+            QApplication::sendEvent(target, &down);
+            pump();
+            return ask.isAccepted();
+        };
+
+        select(list, QStringLiteral("x"), rowOf(list, QStringLiteral("Point")));
+        list.ctrlTableList()->setFocus();
+        check(list.ctrlTableList()->hasFocus(), QStringLiteral("the list has the focus"));
+        check(press(list.ctrlTableList(), Qt::Key_T) == false, QStringLiteral("Ctrl+Shift+T is left to the window"));
+        check(fields() == QStringList{ QStringLiteral("x") }, QStringLiteral("Ctrl+Shift+T inserts nothing"));
+        check(press(list.ctrlTableList(), Qt::Key_Y), QStringLiteral("the list takes Ctrl+Shift+Y"));
+        check((fields().size() == 2) && (fields().last() == QStringLiteral("x")), QStringLiteral("one field is inserted above the selected one"));
+
+        QLineEdit other(&page);
+        other.show();
+        other.setFocus();
+        check(press(&other, Qt::Key_Y) == false, QStringLiteral("the key is left to the window while a text field has the focus"));
+        check(fields().size() == 2, QStringLiteral("a text field inserts nothing"));
+    }
+
     void testImportedTypes(void)
     {
         std::printf("--- the types of an included document\n");
@@ -522,6 +561,7 @@ int main(int argc, char* argv[])
     testConstants();
     testCellEditedWhileSorting();
     testDataTypes();
+    testInsertChildKey();
     testImportedTypes();
     testMethodsAndAttributes();
     testEvents();

@@ -31,6 +31,8 @@
  *                 7. A document of a newer format is not opened, and the message says why.
  *                 8. The tab of a changed document has the mark of unsaved changes, for all
  *                    three document kinds, until the document is saved or the edit is undone.
+ *                 9. Saving an opened log file keeps its bytes, under every name of the file,
+ *                    and saving it to another file writes an equal copy.
  *
  *  Usage: lusan_mdi_window_tests
  *
@@ -92,6 +94,8 @@
 
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <system_error>
 
 namespace
 {
@@ -708,6 +712,63 @@ int main(int argc, char* argv[])
 
         live.logModel()->closeDatabase();
         QFile::remove(archive);
+    }
+
+    std::printf("[log archive] saving an opened log file keeps the logs\n");
+    if (area != nullptr)
+    {
+        const auto bytesOf = [](const QString& path) {
+                QFile file(path);
+                return (file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray());
+            };
+
+        const QTemporaryDir dir;
+        const QString archive{ dir.filePath(QStringLiteral("kept.sqlog")) };
+        check(writeArchive(archive, 40), "the archive to save is written");
+        const QByteArray before{ bytesOf(archive) };
+        check(before.startsWith("SQLite format 3"), "the archive is a database");
+
+        MdiChild* child{ window.openFile(archive) ? qobject_cast<MdiChild*>(area->activeSubWindow()->widget()) : nullptr };
+        check((child != nullptr) && child->isOfflineLogViewerWindow(), "the archive opens in a log window");
+        if (child != nullptr)
+        {
+            check(child->save(), "saving an archive succeeds");
+            check(bytesOf(archive) == before, "saving an archive keeps its bytes");
+
+            check(child->saveFile(archive), "saving an archive under its own name succeeds");
+            check(bytesOf(archive) == before, "saving an archive under its own name keeps its bytes");
+
+            check(QDir(dir.path()).mkdir(QStringLiteral("sub")), "the folder is made");
+            check(child->saveFile(dir.filePath(QStringLiteral("sub/../kept.sqlog"))), "another spelling of the path succeeds");
+            check(bytesOf(archive) == before, "another spelling of the path keeps the bytes");
+
+            const QString linked{ dir.filePath(QStringLiteral("linked.sqlog")) };
+            std::error_code error;
+            std::filesystem::create_hard_link(archive.toStdU16String(), linked.toStdU16String(), error);
+            if (!error)
+            {
+                check(child->saveFile(linked), "a second name of the same file succeeds");
+                check(bytesOf(archive) == before, "a second name of the same file keeps the bytes");
+            }
+
+            const QString copy{ dir.filePath(QStringLiteral("copy.sqlog")) };
+            check(child->saveFile(copy), "saving to another file succeeds");
+            check(bytesOf(copy) == before, "the other file is an equal copy");
+            check(child->saveFile(copy), "saving over an existing copy succeeds");
+            check(bytesOf(copy) == before, "the replaced copy is equal");
+
+            const QString named{ dir.filePath(QStringLiteral("gr") + QChar(0x00F6) + QChar(0x0414) + QStringLiteral(".sqlog")) };
+            check(child->saveFile(named), "saving to a name with national letters succeeds");
+            check(bytesOf(named) == before, "the file with national letters is an equal copy");
+
+            check(QFileInfo(child->currentFile()) == QFileInfo(archive), "the window stays on the opened archive");
+            child->setModified(false);
+            area->activeSubWindow()->close();
+            QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            LusanTest::letPass(0);
+        }
+
+        check(bytesOf(archive) == before, "the archive is unchanged after its window closes");
     }
 
     std::printf("[navigation] a double click on the current navigator opens or collapses the panel once\n");
