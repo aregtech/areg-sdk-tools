@@ -27,6 +27,7 @@
 #include "lusan/view/log/LogEmptyState.hpp"
 #include "lusan/view/log/LogSessionBar.hpp"
 #include "lusan/view/log/LogTableView.hpp"
+#include "tests/common/TestFolder.hpp"
 #include "tests/common/UiTestEnv.hpp"
 
 #include "areglogger/db/LogSqliteDatabase.hpp"
@@ -239,7 +240,7 @@ namespace
 
     QString tempFile(const char* name)
     {
-        const QString path{ QDir(QDir::tempPath()).filePath(QString::fromLatin1(name)) };
+        const QString path{ QDir(LusanTest::testFolder()).filePath(QString::fromLatin1(name)) };
         QFile::remove(path);
         QFile::remove(path + QStringLiteral("-wal"));
         QFile::remove(path + QStringLiteral("-shm"));

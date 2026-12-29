@@ -350,6 +350,15 @@ void SMInclude::commitBrowsedLocation(uint32_t id, const QString& absolutePath, 
     }
 }
 
+QString SMInclude::pickDocument(eIncludeKind kind)
+{
+    if (kind != eIncludeKind::Document)
+        return IncludePage::pickDocument(kind);
+
+    const QString picked = browseForMachine(mModel, this);
+    return (picked.isEmpty() ? QString() : mModel.storableLocation(picked));
+}
+
 void SMInclude::onAliasCommitted(void)
 {
     const uint32_t id = currentIncludeId();

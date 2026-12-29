@@ -35,6 +35,7 @@
  *
  ************************************************************************/
 
+#include "lusan/app/NEAppThemes.hpp"
 #include "lusan/data/common/AttributeDataSection.hpp"
 #include "lusan/data/common/ConstantDataSection.hpp"
 #include "lusan/data/common/DataTypeCustom.hpp"
@@ -65,11 +66,13 @@
 #include "lusan/view/si/SIOverview.hpp"
 #include "lusan/view/sm/SMAttribute.hpp"
 #include "lusan/view/sm/SMConstant.hpp"
+#include "lusan/view/sm/SMEventList.hpp"
 #include "lusan/view/sm/SMInclude.hpp"
 #include "lusan/view/sm/SMMethod.hpp"
 #include "lusan/view/sm/SMOverview.hpp"
 
 #include <QAbstractButton>
+#include <QAction>
 #include <QApplication>
 #include <QCheckBox>
 #include <QGroupBox>
@@ -77,6 +80,8 @@
 #include <QComboBox>
 #include <QDir>
 #include <QFile>
+#include <QIcon>
+#include <QImage>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QPixmap>
@@ -91,6 +96,7 @@
 
 #include <cstdio>
 #include <functional>
+#include <utility>
 
 //////////////////////////////////////////////////////////////////////////
 // Minimal assertion harness
@@ -1273,6 +1279,238 @@ namespace
 }
 
 //////////////////////////////////////////////////////////////////////////
+// The drop-down of the Add button
+//////////////////////////////////////////////////////////////////////////
+
+namespace
+{
+    //!< True if the icon draws at least one visible pixel.
+    bool isDrawn(const QIcon& icon)
+    {
+        const QImage image{ icon.pixmap(QSize(16, 16)).toImage() };
+        for (int y = 0; y < image.height(); ++y)
+        {
+            for (int x = 0; x < image.width(); ++x)
+            {
+                if (image.pixelColor(x, y).alpha() != 0)
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    //!< Draws the menu in its full size.
+    QImage menuPicture(QMenu& menu)
+    {
+        menu.ensurePolished();
+        menu.resize(menu.sizeHint());
+        return menu.grab().toImage();
+    }
+
+    /**
+     * \brief   Checks that the Add button offers exactly the given kinds, each with an icon of its
+     *          own, and that the row context menu shows the same entries.
+     **/
+    void checkAddMenu(const char* label, ElementListView* list, const QStringList& expected, const QString& picture)
+    {
+        std::printf("--- %s\n", label);
+        CHECK(list != nullptr);
+        if (list == nullptr)
+            return;
+
+        QMenu* menu = list->ctrlButtonAdd()->menu();
+        if (expected.isEmpty())
+        {
+            CHECK(menu == nullptr);
+            return;
+        }
+
+        CHECK(menu != nullptr);
+        if (menu == nullptr)
+            return;
+
+        QStringList entries;
+        QList<QImage> images;
+        for (const QAction* action : menu->actions())
+        {
+            entries.append(action->text());
+            CHECK(isDrawn(action->icon()));
+            CHECK(action->isIconVisibleInMenu());
+            const QImage image{ action->icon().pixmap(QSize(16, 16)).toImage() };
+            CHECK(images.contains(image) == false);
+            images.append(image);
+        }
+
+        std::printf("    %s\n", entries.join(QStringLiteral(" | ")).toUtf8().constData());
+        CHECK(entries == expected);
+
+        QMenu context;
+        list->buildContextMenu(context);
+        const QList<QAction*> shown{ context.actions() };
+        CHECK((shown.isEmpty() == false) && (shown.first()->menu() != nullptr));
+        if ((shown.isEmpty() == false) && (shown.first()->menu() != nullptr))
+        {
+            CHECK(shown.first()->menu()->actions() == menu->actions());
+        }
+
+        // The icons have to be seen in the themes of the application, not only be set.
+        for (const auto& theme : { std::make_pair(OptionsManager::eAppTheme::ModernLight, QStringLiteral("light"))
+                                 , std::make_pair(OptionsManager::eAppTheme::ModernDark , QStringLiteral("dark")) })
+        {
+            NEAppThemes::applyTheme(theme.first);
+            NEAppThemes::applyThemeToWindow(*list->window());
+            const QImage shownIcons{ menuPicture(*menu) };
+            CHECK(shownIcons.save(picture.arg(theme.second)));
+            for (QAction* action : menu->actions())
+            {
+                action->setIconVisibleInMenu(false);
+                CHECK(menuPicture(*menu) != shownIcons);
+                action->setIconVisibleInMenu(true);
+            }
+        }
+    }
+
+    //!< An Includes page that answers the file dialog with a prepared location.
+    template<class Page>
+    class PickedPage : public Page
+    {
+    public:
+        using Page::Page;
+
+        QString             answer;
+        QList<eIncludeKind> asked;
+
+    protected:
+        QString pickDocument(eIncludeKind kind) override
+        {
+            asked.append(kind);
+            return answer;
+        }
+    };
+
+    //!< Adds an include of every kind the page offers through the drop-down of the Add button.
+    template<class Page, class Section>
+    void exerciseIncludeKinds(PickedPage<Page>& page, const Section& section, DocUndoStack& stack, eIncludeKind kind, const QString& location)
+    {
+        IncludeListView* list = page.template findChild<IncludeListView*>();
+        CHECK((list != nullptr) && (list->kindAction(kind) != nullptr));
+        if ((list == nullptr) || (list->kindAction(kind) == nullptr))
+            return;
+
+        QTreeWidget* tree = list->ctrlTableList();
+        const int before = static_cast<int>(section.getElements().size());
+        const int steps  = stack.index();
+
+        // A dialog closed without a choice leaves the document as it was.
+        page.answer.clear();
+        list->kindAction(kind)->trigger();
+        CHECK((page.asked.size() == 1) && (page.asked.last() == kind));
+        CHECK(static_cast<int>(section.getElements().size()) == before);
+        CHECK(stack.index() == steps);
+
+        page.answer = location;
+        list->kindAction(kind)->trigger();
+        CHECK(static_cast<int>(section.getElements().size()) == (before + 1));
+        CHECK(section.getElements().last().getLocation() == location);
+        CHECK(stack.index() == (steps + 1));
+        CHECK((tree->currentItem() != nullptr) && (tree->currentItem()->parent() == list->ctrlGroup(kind)));
+        CHECK((tree->currentItem() != nullptr) && (tree->currentItem()->text(0) == location));
+
+        // The same document again only selects its row.
+        tree->setCurrentItem(list->ctrlGroup(eIncludeKind::Source));
+        list->kindAction(kind)->trigger();
+        CHECK(static_cast<int>(section.getElements().size()) == (before + 1));
+        CHECK((tree->currentItem() != nullptr) && (tree->currentItem()->text(0) == location));
+
+        // An include file is added at once, with its location ready to be typed.
+        page.asked.clear();
+        list->kindAction(eIncludeKind::Source)->trigger();
+        CHECK(page.asked.isEmpty());
+        CHECK(static_cast<int>(section.getElements().size()) == (before + 2));
+        CHECK((tree->currentItem() != nullptr) && (tree->currentItem()->parent() == list->ctrlGroup(eIncludeKind::Source)));
+
+        while (stack.index() > steps)
+        {
+            stack.undo();
+        }
+
+        CHECK(static_cast<int>(section.getElements().size()) == before);
+    }
+
+    void testAddMenus(const QString& documentPath, const QString& outDir)
+    {
+        std::printf("=== every kind in the drop-down of the Add button has an icon ===\n");
+        const QDir dir(outDir);
+        const QStringList types{ QStringLiteral("Structure"), QStringLiteral("Enumeration"), QStringLiteral("Imported"), QStringLiteral("Container") };
+
+        {
+            ServiceInterfaceModel model;
+            DataTypePage dataTypes(model.getDataTypeModel(), QStringLiteral("Data Types"));
+            checkAddMenu("service interface / Data Types", dataTypes.getList(), types, dir.filePath(QStringLiteral("menu-si-datatypes-%1.png")));
+
+            MethodPage methods(model.getMethodsModel(), MethodPageConfig{ QStringLiteral("Methods"), QStringLiteral("Methods"), false });
+            checkAddMenu("service interface / Methods", methods.getList()
+                        , { QStringLiteral("Request"), QStringLiteral("Response"), QStringLiteral("Broadcast") }, dir.filePath(QStringLiteral("menu-si-methods-%1.png")));
+
+            PickedPage<IncludePage> includes(model.getIncludesModel(), IncludeTypeConfig{}, QStringLiteral("Includes"));
+            QWidget host;
+            includes.setParent(&host);
+            host.show();
+            includes.show();
+            checkAddMenu("service interface / Includes", includes.findChild<IncludeListView*>()
+                        , { QStringLiteral("Include File"), QStringLiteral("Data Type...") }, dir.filePath(QStringLiteral("menu-si-includes-%1.png")));
+            exerciseIncludeKinds(includes, model.getIncludeSection(), model.getUndoStack(), eIncludeKind::DataType, QStringLiteral("types/Shared.dtml"));
+            includes.setParent(nullptr);
+        }
+
+        {
+            StateMachineModel model;
+            CHECK(model.loadFromFile(documentPath));
+            DataTypePage dataTypes(model.getDataTypeModel(), QStringLiteral("Data Types"));
+            checkAddMenu("state machine / Data Types", dataTypes.getList(), types, dir.filePath(QStringLiteral("menu-sm-datatypes-%1.png")));
+
+            SMMethod methods(model.getMethodModel(), model);
+            checkAddMenu("state machine / Methods", methods.getList()
+                        , { QStringLiteral("Trigger"), QStringLiteral("Action"), QStringLiteral("Condition") }, dir.filePath(QStringLiteral("menu-sm-methods-%1.png")));
+
+            SMEventList events;
+            checkAddMenu("state machine / Events", &events
+                        , { QStringLiteral("New Event"), QStringLiteral("New Timer") }, dir.filePath(QStringLiteral("menu-sm-events-%1.png")));
+
+            PickedPage<SMInclude> includes(model.getIncludeModel());
+            QWidget host;
+            includes.setParent(&host);
+            host.show();
+            includes.show();
+            checkAddMenu("state machine / Includes", includes.findChild<IncludeListView*>()
+                        , { QStringLiteral("Include File"), QStringLiteral("Data Type..."), QStringLiteral("State Machine...") }, dir.filePath(QStringLiteral("menu-sm-includes-%1.png")));
+            exerciseIncludeKinds(includes, model.getIncludeSection(), model.getUndoStack(), eIncludeKind::DataType, QStringLiteral("types/Shared.dtml"));
+            includes.asked.clear();
+            exerciseIncludeKinds(includes, model.getIncludeSection(), model.getUndoStack(), eIncludeKind::Document, QStringLiteral("machines/Door.fsml"));
+
+            // A machine is named after its file at once.
+            includes.answer = QStringLiteral("machines/Door.fsml");
+            includes.findChild<IncludeListView*>()->kindAction(eIncludeKind::Document)->trigger();
+            CHECK(model.getIncludeSection().getElements().last().getAlias() == QStringLiteral("Door"));
+            includes.setParent(nullptr);
+        }
+
+        {
+            DataTypeDocumentModel model;
+            DataTypePage dataTypes(model.getDataTypeModel(), QStringLiteral("Data Types"));
+            checkAddMenu("data type document / Data Types", dataTypes.getList(), types, dir.filePath(QStringLiteral("menu-dt-datatypes-%1.png")));
+
+            // Include files are the only kind here, so there is nothing to choose.
+            IncludeTypeConfig config{};
+            config.takesDataTypes = false;
+            IncludePage includes(model.getIncludesModel(), config, QStringLiteral("Includes"));
+            checkAddMenu("data type document / Includes", includes.findChild<IncludeListView*>(), QStringList{}, QString());
+        }
+    }
+}
+
+//////////////////////////////////////////////////////////////////////////
 // Entry point
 //////////////////////////////////////////////////////////////////////////
 
@@ -1296,6 +1534,7 @@ int main(int argc, char* argv[])
     testDataTypeDocumentPages(outDir);
     testImportedTypesPage(outDir);
     testEditingGestures(outDir);
+    testAddMenus(documentPath, outDir);
 
     std::printf("=== %d checks, %d failure(s) ===\n", gChecks, gFailures);
     return (gFailures == 0) ? 0 : 1;

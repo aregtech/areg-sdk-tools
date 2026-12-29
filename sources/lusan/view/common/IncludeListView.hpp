@@ -29,6 +29,7 @@
 
 #include <cstdint>
 
+class QAction;
 class QModelIndex;
 class QTreeWidgetItem;
 
@@ -96,6 +97,9 @@ public:
 
     QToolButton* ctrlButtonUpdate() const;
 
+    //!< The Add drop-down action of \p kind, or nullptr when the page does not offer that kind.
+    QAction* kindAction(eIncludeKind kind) const;
+
     //!< The permanent heading row that collects \p kind. Never null: a kind with no heading of
     //!< its own falls back to the source heading, which is where an unclassified row belongs.
     QTreeWidgetItem* ctrlGroup(eIncludeKind kind) const;
@@ -162,7 +166,8 @@ protected:
     QList<QTreeWidgetItem*> sortedParents(void) const override;
 
 private:
-    void buildUi();
+    //!< Gives the Add button a drop-down with every kind the document may include.
+    void buildAddMenu();
     void decorateGroup(QTreeWidgetItem* group);
 
     //!< The headings this page actually has, in display order.
@@ -173,6 +178,9 @@ private:
     QTreeWidgetItem*        mGroupSource;    //!< The C++ header heading.
     QTreeWidgetItem*        mGroupDataType;  //!< The data type document heading.
     QTreeWidgetItem*        mGroupDocument;  //!< Null when the host includes no document of its own kind.
+    QAction*                mActSource;      //!< Adds an include file. Null when it is the only kind.
+    QAction*                mActDataType;    //!< Adds a data type document. Null when not offered.
+    QAction*                mActDocument;    //!< Adds a document of the host's own kind. Null when not offered.
     QToolButton*            mButtonUpdate;   //!< Re-reads the type, name and version of every include.
 };
 

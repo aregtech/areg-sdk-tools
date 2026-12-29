@@ -59,6 +59,8 @@
 #include "lusan/view/sm/SMSceneManager.hpp"
 #include "lusan/view/sm/SMStateItem.hpp"
 
+#include "tests/common/TestFolder.hpp"
+
 #include <QAction>
 #include <QAbstractButton>
 #include <QApplication>
@@ -996,7 +998,7 @@ int main(int argc, char* argv[])
                                                                                        , QStringLiteral("reorder")));
     const uint32_t firstToAfter = yellow->getTransitions().getElements().at(0)->getToId();
     CHECK(firstToAfter != firstToBefore);
-    const QString roundtripPath = QDir::tempPath() + QStringLiteral("/canvas_roundtrip.fsml");
+    const QString roundtripPath = LusanTest::testFolder() + QStringLiteral("/canvas_roundtrip.fsml");
     CHECK(model.saveToFile(roundtripPath));
     StateMachineModel reloaded;
     CHECK(reloaded.loadFromFile(roundtripPath));
@@ -1075,7 +1077,7 @@ int main(int argc, char* argv[])
     CHECK(view.getZoom() == 150);                                            // restored on re-entry
 
     // Persisted across save/reload.
-    const QString viewportPath = QDir::tempPath() + QStringLiteral("/canvas_viewport.fsml");
+    const QString viewportPath = LusanTest::testFolder() + QStringLiteral("/canvas_viewport.fsml");
     CHECK(model.saveToFile(viewportPath));
     {
         StateMachineData reopened;
@@ -1236,8 +1238,8 @@ int main(int argc, char* argv[])
 
     std::printf("sect: layout round-trip\n");
     {
-        const QString savedOnce{ QDir::tempPath() + QStringLiteral("/canvas_once.fsml") };
-        const QString savedTwice{ QDir::tempPath() + QStringLiteral("/canvas_twice.fsml") };
+        const QString savedOnce{ LusanTest::testFolder() + QStringLiteral("/canvas_once.fsml") };
+        const QString savedTwice{ LusanTest::testFolder() + QStringLiteral("/canvas_twice.fsml") };
 
         StateMachineModel first;
         CHECK(first.loadFromFile(sourcePath));
@@ -1295,7 +1297,7 @@ int main(int argc, char* argv[])
         CHECK((begin > 0) && (end > begin));
         text.remove(begin, end + 9 - begin);
 
-        const QString strippedPath{ QDir::tempPath() + QStringLiteral("/canvas_stripped.fsml") };
+        const QString strippedPath{ LusanTest::testFolder() + QStringLiteral("/canvas_stripped.fsml") };
         CHECK(writeBytes(strippedPath, text));
 
         StateMachineModel stripped;
@@ -1339,8 +1341,8 @@ int main(int argc, char* argv[])
 
     std::printf("sect: delete/undo layout identity\n");
     {
-        const QString baseline{ QDir::tempPath() + QStringLiteral("/canvas_baseline.fsml") };
-        const QString resaved{ QDir::tempPath() + QStringLiteral("/canvas_resaved.fsml") };
+        const QString baseline{ LusanTest::testFolder() + QStringLiteral("/canvas_baseline.fsml") };
+        const QString resaved{ LusanTest::testFolder() + QStringLiteral("/canvas_resaved.fsml") };
 
         StateMachineModel doc;
         CHECK(doc.loadFromFile(sourcePath));
@@ -1457,7 +1459,7 @@ int main(int argc, char* argv[])
         const SMLayoutNote* restoredNote = pageData.getLayout().findNote(noteId);
         CHECK((restoredNote != nullptr) && (restoredNote->text == QStringLiteral("line one\nline two")));
 
-        const QString savedNotes{ QDir::tempPath() + QStringLiteral("/canvas_notes.fsml") };
+        const QString savedNotes{ LusanTest::testFolder() + QStringLiteral("/canvas_notes.fsml") };
         CHECK(doc.saveToFile(savedNotes));
         StateMachineModel reloadedNotes;
         CHECK(reloadedNotes.loadFromFile(savedNotes));
@@ -1640,7 +1642,7 @@ int main(int argc, char* argv[])
 
     std::printf("sect: grid settings persist\n");
     {
-        const QString savedGrid{ QDir::tempPath() + QStringLiteral("/canvas_grid.fsml") };
+        const QString savedGrid{ LusanTest::testFolder() + QStringLiteral("/canvas_grid.fsml") };
 
         StateMachineModel doc;
         CHECK(doc.loadFromFile(sourcePath));
@@ -1934,8 +1936,9 @@ int main(int argc, char* argv[])
         // The crosshair is drawn, not the fixed system Qt::CrossCursor, so its span follows
         // the NESMDesign::ToolCursorSize constant (odd, to keep a center pixel).
         CHECK(pageView.cursor().shape() == Qt::BitmapCursor);
-        CHECK(static_cast<int>(pageView.cursor().pixmap().deviceIndependentSize().width())
-              == (NESMDesign::ToolCursorSize | 1));
+        // A pixmap has whole pixels, so a fractional screen scale may round it by a part of one.
+        const QPixmap cursorPixmap = pageView.cursor().pixmap();
+        CHECK(std::abs(cursorPixmap.width() - (NESMDesign::ToolCursorSize | 1) * cursorPixmap.devicePixelRatio()) < 1.0);
 
         // The arms actually got painted: an empty pixmap would still have the right size and
         // would leave the canvas with an invisible cursor.
@@ -2365,13 +2368,26 @@ int main(int argc, char* argv[])
                 CHECK(screen->availableGeometry().contains(popupRect));
             }
 
+            if (screen == nullptr)
+            {
+                return;
+            }
+
+            // The card opens from the button toward the free side. With no room on either side
+            // it moves only as far as needed to stay on the screen, so it touches an edge.
+            const QRect available = screen->availableGeometry();
+            const bool roomRight  = (buttonRect.left() + popupRect.width() - 1) <= available.right();
+            const bool roomLeft   = (buttonRect.right() - popupRect.width() + 1) >= available.left();
+            const bool atEdge     = (popupRect.left() == available.left()) || (popupRect.right() == available.right());
             if (panelOnRight)
             {
-                CHECK(popupRect.right() <= buttonRect.right());
+                CHECK(roomLeft ? (popupRect.right() <= buttonRect.right())
+                               : (roomRight || atEdge));
             }
             else
             {
-                CHECK(popupRect.left() >= buttonRect.left());
+                CHECK(roomRight ? (popupRect.left() >= buttonRect.left())
+                                : (roomLeft || atEdge));
             }
         };
 

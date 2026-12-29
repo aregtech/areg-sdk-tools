@@ -129,7 +129,8 @@ an *alias* (the file's base name by default, editable) with its location and the
 had at that moment, and if the selected state is a plain `Normal` state the alias is linked to
 it in the same undo step. One `Ctrl+Z` reverses both.
 
-You can also register a machine from the Includes page directly: `Add` creates an entry under
+You can also register a machine from the Includes page directly: open the arrow beside `Add`,
+choose `State Machine...` and pick the file. A plain click on `Add` creates an entry under
 `Include Files`, and the moment you browse to a `.fsml` or type one into `Location` the row moves
 to `State Machines` and grows its alias and pinned version. The extension is what decides, so
 nothing has to be declared. Then pick the alias in **Properties -> General -> Submachine**; the

@@ -113,6 +113,11 @@ protected:
      **/
     virtual void commitBrowsedLocation(uint32_t id, const QString& absolutePath, const QString& relativePath) override;
 
+    /**
+     * \brief   A state machine is picked with the same checks as one added from the canvas.
+     **/
+    virtual QString pickDocument(eIncludeKind kind) override;
+
     virtual bool eventFilter(QObject* watched, QEvent* event) override;
 
 //////////////////////////////////////////////////////////////////////////

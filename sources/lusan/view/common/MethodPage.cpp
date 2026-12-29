@@ -99,10 +99,10 @@ namespace
 
     MethodListConfig listConfigOf(const MethodConfig& config, const MethodPageConfig& pageConfig)
     {
-        MethodListConfig result{ pageConfig.listTitle, QStringList{}, false };
+        MethodListConfig result{ pageConfig.listTitle, QList<MethodTypeOption>{}, false };
         for (const MethodKind& kind : config.kinds)
         {
-            result.typeMenuLabels.append(kind.label);
+            result.kinds.append(MethodTypeOption{ kind.label, kind.icon });
             result.hasReplyColumn = result.hasReplyColumn || kind.hasReply;
         }
 

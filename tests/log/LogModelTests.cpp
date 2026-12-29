@@ -31,6 +31,7 @@
 #include "lusan/model/log/OfflineLogsModel.hpp"
 #include "lusan/model/log/ScopeLogViewerFilter.hpp"
 
+#include "tests/common/TestFolder.hpp"
 #include "tests/common/UiTestEnv.hpp"
 
 #include "areg/base/DateTime.hpp"
@@ -223,7 +224,7 @@ namespace
 
     QString tempFile(const char* name)
     {
-        const QString path{ QDir(QDir::tempPath()).filePath(QString::fromLatin1(name)) };
+        const QString path{ QDir(LusanTest::testFolder()).filePath(QString::fromLatin1(name)) };
         QFile::remove(path);
         QFile::remove(path + QStringLiteral("-wal"));
         QFile::remove(path + QStringLiteral("-shm"));

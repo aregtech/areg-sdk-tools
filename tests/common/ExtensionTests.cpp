@@ -64,6 +64,7 @@
 #include "areglogger/db/LogSqliteDatabase.hpp"
 
 #include "tests/common/MenuTestEnv.hpp"
+#include "tests/common/TestFolder.hpp"
 #include "tests/common/UiTestEnv.hpp"
 
 #include <QAbstractItemModel>
@@ -816,7 +817,7 @@ namespace
                 }
             }
 
-            const QString archive{ QDir(QDir::tempPath()).filePath(QStringLiteral("lusan-extension-attach.sqlog")) };
+            const QString archive{ QDir(LusanTest::testFolder()).filePath(QStringLiteral("lusan-extension-attach.sqlog")) };
             QFile::remove(archive);
             {
                 check(writeLogFile(archive), "the test log file is written");

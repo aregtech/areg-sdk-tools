@@ -39,6 +39,8 @@
 #include "lusan/view/common/PendingEditWatcher.hpp"
 #include "lusan/view/sm/SMPropertiesPanel.hpp"
 
+#include "tests/common/TestFolder.hpp"
+
 #include <QApplication>
 #include <QDir>
 #include <QKeyEvent>
@@ -247,7 +249,7 @@ int main(int argc, char* argv[])
     }
 
     const QString documentPath = QString::fromLocal8Bit(argv[1]);
-    const QString outDir = (argc >= 3) ? QString::fromLocal8Bit(argv[2]) : QDir::tempPath();
+    const QString outDir = (argc >= 3) ? QString::fromLocal8Bit(argv[2]) : LusanTest::testFolder();
     QDir().mkpath(outDir);
     const QString savePath = outDir + QDir::separator() + QStringLiteral("dirty-mark-save.fsml");
     QFile::remove(savePath);

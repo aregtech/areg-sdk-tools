@@ -22,8 +22,9 @@
 
 #include "lusan/view/common/ElementListView.hpp"
 
+#include "lusan/view/common/MethodDetailsView.hpp"
+
 #include <QList>
-#include <QStringList>
 
 class QAction;
 
@@ -31,15 +32,15 @@ class QAction;
  * \brief   The section-3 differences between the Service Interface and State Machine Methods
  *          list panels, parameterized so a single shared view serves both editors:
  *          - `groupTitle`      : the group box caption.
- *          - `typeMenuLabels`  : the Add split-button drop-down entries, one per method kind;
- *                                a plain Add click creates the first kind (the default).
+ *          - `kinds`           : the Add split-button drop-down entries with their icons, one per
+ *                                method kind; a plain Add click creates the first kind (the default).
  *          - `hasReplyColumn`  : append a fourth "Reply:" column (Service Interface).
  **/
 struct MethodListConfig
 {
-    QString     groupTitle;
-    QStringList typeMenuLabels;
-    bool        hasReplyColumn;
+    QString                 groupTitle;
+    QList<MethodTypeOption> kinds;
+    bool                    hasReplyColumn;
 };
 
 /**

@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Lusan icon: paste the clipboard, a clipboard with its clip -->
+<!-- Lusan icon: paste the clipboard, a clipboard with a sheet on it -->
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
 <g fill="none" stroke="#000000" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-<path d="M15.2 4.3h1.9a2 2 0 0 1 2 2v12.8a2 2 0 0 1-2 2H6.9a2 2 0 0 1-2-2V6.3a2 2 0 0 1 2-2h1.9"/>
-<rect x="8.5" y="2.3" width="7" height="4" rx="1.2"/>
-<path d="M8.9 11.6h6.2"/>
-<path d="M8.9 15.5h4.3"/>
+<path d="M8.4 4.4H6.6a2.4 2.4 0 0 0-2.4 2.4v11.6a2.4 2.4 0 0 0 2.4 2.4h2"/>
+<path d="M15.6 4.4h1.6a2.4 2.4 0 0 1 2.4 2.4v.8"/>
+<rect x="8.4" y="2.6" width="7.2" height="3.8" rx="1.4"/>
+<rect x="11.6" y="10.6" width="9" height="10.2" rx="2.2" fill="#000000" fill-opacity="0.12"/>
 </g>
 </svg>

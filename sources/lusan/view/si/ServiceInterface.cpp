@@ -272,7 +272,8 @@ void ServiceInterface::commitPendingEdits(void)
 
 void ServiceInterface::refreshModified(void)
 {
-    setModified(mModel.isDirty() || mPendingEdits.hasPendingEdit());
+    // A document that has no file yet is unsaved, also when every edit is undone.
+    setModified(mIsUntitled || mModel.isDirty() || mPendingEdits.hasPendingEdit());
 }
 
 void ServiceInterface::attachPage(int index, QWidget* page)

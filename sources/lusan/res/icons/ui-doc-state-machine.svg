@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Lusan icon: state machine document, a sheet carrying two linked states -->
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
-<g fill="none" stroke="#000000" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-<path d="M14.6 2.9H6.7A2.1 2.1 0 0 0 4.6 5v14a2.1 2.1 0 0 0 2.1 2.1h10.6a2.1 2.1 0 0 0 2.1-2.1V7.9z"/>
-<path d="M14.6 2.9v3.1a1.9 1.9 0 0 0 1.9 1.9h2.8"/>
-<circle cx="9" cy="13.2" r="2.3"/>
-<circle cx="15" cy="17.5" r="2.3"/>
-<path d="M10.9 14.5l2.2 1.7"/>
+<!-- Lusan icon: state machine document, two states and the transitions between them -->
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" color="#7c3aed" data-dark-color="#a78bfa">
+<g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="6.7" cy="6.7" r="3.9" fill="currentColor" fill-opacity="0.18"/>
+<circle cx="17.3" cy="17.3" r="3.9" fill="currentColor" fill-opacity="0.18"/>
+<path d="M13.6 5.2h1.3a3.6 3.6 0 0 1 3.6 3.6v1.6"/>
+<path d="M16.2 8.5l2.3 2.2 2.3-2.2"/>
+<path d="M10.4 18.8H9.1a3.6 3.6 0 0 1-3.6-3.6v-1.6"/>
+<path d="M7.8 15.5l-2.3-2.2-2.3 2.2"/>
 </g>
 </svg>

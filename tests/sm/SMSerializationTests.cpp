@@ -33,6 +33,8 @@
 #include "lusan/data/sm/SMOperation.hpp"
 #include "lusan/data/sm/SMMethodKind.hpp"
 
+#include "tests/common/TestFolder.hpp"
+
 #include <QByteArray>
 #include <QDir>
 #include <QDateTime>
@@ -73,7 +75,7 @@ namespace
 
     QString outFile(const char* name)
     {
-        return QDir::tempPath() + QDir::separator() + QString::fromLatin1(name);
+        return LusanTest::testFolder() + QDir::separator() + QString::fromLatin1(name);
     }
 
     QByteArray readAllBytes(const QString& path)

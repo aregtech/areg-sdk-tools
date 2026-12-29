@@ -29,12 +29,16 @@
  *                 6. A double click on the current navigator opens a collapsed navigation panel
  *                    and collapses an open one, however long the panel takes to open.
  *                 7. A document of a newer format is not opened, and the message says why.
+ *                 8. The tab of a changed document has the mark of unsaved changes, for all
+ *                    three document kinds, until the document is saved or the edit is undone.
  *
  *  Usage: lusan_mdi_window_tests
  *
  ************************************************************************/
 
 #include "lusan/app/LusanApplication.hpp"
+#include "lusan/app/NEAppThemes.hpp"
+#include "lusan/model/common/IEDocumentModel.hpp"
 #include "lusan/model/log/LoggingModelBase.hpp"
 #include "lusan/model/sm/StateMachineModel.hpp"
 #include "lusan/model/sm/SMSelectionModel.hpp"
@@ -49,6 +53,7 @@
 #include "lusan/view/sm/SMDesign.hpp"
 #include "lusan/view/sm/SMPropertiesPanel.hpp"
 
+#include "tests/common/TestFolder.hpp"
 #include "tests/common/UiTestEnv.hpp"
 
 #include "areg/logging/LoggingDefs.hpp"
@@ -58,7 +63,10 @@
 #include <QDir>
 #include <QDockWidget>
 #include <QHash>
+#include <QIcon>
+#include <QImage>
 #include <QItemSelectionModel>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMainWindow>
@@ -66,6 +74,7 @@
 #include <QMdiSubWindow>
 #include <QMessageBox>
 #include <QMouseEvent>
+#include <QPlainTextEdit>
 #include <QSettings>
 #include <QSplitter>
 #include <QStandardPaths>
@@ -75,6 +84,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QToolButton>
+#include <QUndoCommand>
 
 #include <DockAreaWidget.h>
 #include <DockManager.h>
@@ -237,6 +247,50 @@ namespace
 
         sub->close();
         QApplication::processEvents();
+    }
+
+    //!< The part of an icon that has the colour of the unsaved changes marker, in percent.
+    int markedPart(const QIcon& icon)
+    {
+        const QImage image{ icon.pixmap(QSize(32, 32), 1.0).toImage().convertToFormat(QImage::Format_ARGB32) };
+        const QRgb mark{ NEAppThemes::unsavedMarkColor().rgb() };
+        int count{ 0 };
+        for (int y = 0; y < image.height(); ++y)
+        {
+            for (int x = 0; x < image.width(); ++x)
+            {
+                count += (image.pixel(x, y) == mark ? 1 : 0);
+            }
+        }
+
+        return (image.isNull() ? 0 : (count * 100) / (image.width() * image.height()));
+    }
+
+    //!< The icon the tab of a document window shows.
+    QIcon tabIconOf(const QMdiArea& area, QMdiSubWindow* sub)
+    {
+        const QTabBar* bar{ area.findChild<QTabBar*>(QString(), Qt::FindDirectChildrenOnly) };
+        const int index{ static_cast<int>(area.subWindowList().indexOf(sub)) };
+        return ((bar != nullptr) && (index >= 0) ? bar->tabIcon(index) : QIcon());
+    }
+
+    //!< Types a letter into the description on the first page of a document.
+    bool typeDescription(MdiChild& child)
+    {
+        const QList<QPlainTextEdit*> fields{ child.findChildren<QPlainTextEdit*>() };
+        for (QPlainTextEdit* field : fields)
+        {
+            if (field->isReadOnly() || (field->isVisible() == false))
+                continue;
+
+            field->setFocus();
+            QKeyEvent press(QEvent::Type::KeyPress, Qt::Key_A, Qt::NoModifier, QStringLiteral("a"));
+            QApplication::sendEvent(field, &press);
+            QApplication::processEvents();
+            return true;
+        }
+
+        return false;
     }
 
     //!< Runs the loop until the table has rows.
@@ -578,7 +632,7 @@ int main(int argc, char* argv[])
 
     std::printf("[live logs] picking a row stops the table following the newest log\n");
     {
-        const QString archive{ QDir(QDir::tempPath()).filePath(QStringLiteral("lusan-follow-test.sqlog")) };
+        const QString archive{ QDir(LusanTest::testFolder()).filePath(QStringLiteral("lusan-follow-test.sqlog")) };
         QFile::remove(archive);
         check(writeArchive(archive, 40), "the test archive is written");
 
@@ -682,6 +736,63 @@ int main(int argc, char* argv[])
             click(QEvent::Type::MouseButtonDblClick);
             check(dock->isContentCollapsed(), "a double click on an open panel collapses it");
             dock->setContentCollapsed(false);
+        }
+    }
+
+    std::printf("[document windows] the tab of every document kind shows the mark of unsaved changes\n");
+    if (area != nullptr)
+    {
+        const QTemporaryDir dir;
+        for (const auto& created : { qMakePair("onFileNewSI", "siml"), qMakePair("onFileNewFSM", "fsml"), qMakePair("onFileNewDT", "dtml") })
+        {
+            QMetaObject::invokeMethod(&window, created.first);
+            QApplication::processEvents();
+            QMdiSubWindow* sub{ area->subWindowList().last() };
+            MdiChild* child{ qobject_cast<MdiChild*>(sub->widget()) };
+            check(child != nullptr, "the new document has a window");
+            if (child == nullptr)
+                continue;
+
+            const QByteArray kind{ child->metaObject()->className() };
+            const QString path{ dir.filePath(QStringLiteral("marked.") + QLatin1String(created.second)) };
+            check(markedPart(tabIconOf(*area, sub)) > 5, (kind + ": a new document has the mark").constData());
+            if (child->documentModel() != nullptr)
+            {
+                child->documentModel()->getUndoStack().push(new QUndoCommand(QStringLiteral("edit")));
+                child->undo();
+                QApplication::processEvents();
+                check(markedPart(tabIconOf(*area, sub)) > 5, (kind + ": a document without a file keeps the mark when its edit is undone").constData());
+            }
+
+            check(child->saveFile(path), "the document is saved");
+            QApplication::processEvents();
+            check(markedPart(tabIconOf(*area, sub)) == 0, (kind + ": a saved document has no mark").constData());
+
+            check(typeDescription(*child), "the first page has a description to type in");
+            check(child->isModified(), (kind + ": typing changes the document").constData());
+            check(markedPart(tabIconOf(*area, sub)) > 5, (kind + ": the tab of a changed document has the mark").constData());
+
+            check(child->saveFile(path), "the changed document is saved");
+            QApplication::processEvents();
+            check(markedPart(tabIconOf(*area, sub)) == 0, (kind + ": saving takes the mark away").constData());
+            closeWindow(sub);
+
+            check(window.openFile(path), "the document opens from its file");
+            QApplication::processEvents();
+            sub = area->subWindowList().last();
+            child = qobject_cast<MdiChild*>(sub->widget());
+            check(markedPart(tabIconOf(*area, sub)) == 0, (kind + ": an opened document has no mark").constData());
+            if ((child != nullptr) && (child->documentModel() != nullptr))
+            {
+                child->documentModel()->getUndoStack().push(new QUndoCommand(QStringLiteral("edit")));
+                QApplication::processEvents();
+                check(markedPart(tabIconOf(*area, sub)) > 5, (kind + ": an edit of an opened document sets the mark").constData());
+                child->undo();
+                QApplication::processEvents();
+                check(markedPart(tabIconOf(*area, sub)) == 0, (kind + ": undoing the edit takes the mark away").constData());
+            }
+
+            closeWindow(sub);
         }
     }
 
