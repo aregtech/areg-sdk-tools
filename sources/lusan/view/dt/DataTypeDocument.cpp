@@ -255,7 +255,8 @@ void DataTypeDocument::commitPendingEdits(void)
 
 void DataTypeDocument::refreshModified(void)
 {
-    setModified(mModel.isDirty() || mPendingEdits.hasPendingEdit());
+    // A document that has no file yet is unsaved, also when every edit is undone.
+    setModified(mIsUntitled || mModel.isDirty() || mPendingEdits.hasPendingEdit());
 }
 
 void DataTypeDocument::attachPage(int index, QWidget* page)

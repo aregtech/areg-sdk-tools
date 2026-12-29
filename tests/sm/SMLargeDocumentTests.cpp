@@ -38,6 +38,7 @@
 #include "lusan/view/sm/SMSceneManager.hpp"
 #include "lusan/view/sm/SMStateItem.hpp"
 
+#include "tests/common/TestFolder.hpp"
 #include "tests/common/UiTestEnv.hpp"
 
 #include <QApplication>
@@ -278,7 +279,7 @@ int main(int argc, char* argv[])
     LusanTest::prepareUiEnvironment();
     QApplication app(argc, argv);
 
-    const QString outDir{ (argc >= 2) ? QString::fromLocal8Bit(argv[1]) : QDir::tempPath() };
+    const QString outDir{ (argc >= 2) ? QString::fromLocal8Bit(argv[1]) : LusanTest::testFolder() };
     QDir().mkpath(outDir);
     const QString largePath{ outDir + QStringLiteral("/large.fsml") };
     const QString smallPath{ outDir + QStringLiteral("/small.fsml") };

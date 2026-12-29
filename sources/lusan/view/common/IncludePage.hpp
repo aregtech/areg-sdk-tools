@@ -139,6 +139,14 @@ protected:
     virtual void commitBrowsedLocation(uint32_t id, const QString& absolutePath, const QString& relativePath);
 
     /**
+     * \brief   Lets the user pick an existing document to include.
+     * \param   kind    The kind of the document.
+     * \return  The location to store, or an empty string when nothing was picked or the document
+     *          was refused.
+     **/
+    virtual QString pickDocument(eIncludeKind kind);
+
+    /**
      * \brief   The browse dialog filters: C++ sources, `.dtml` data types, and the host's own
      *          document kind where it has one.
      **/
@@ -156,6 +164,9 @@ protected:
 protected slots:
     void onCurCellChanged(QTreeWidgetItem* current, QTreeWidgetItem* previous);
     void onAddClicked(void);
+
+    //!< Adds a document the user picks. One that is already in the list is selected instead.
+    void onAddDocument(eIncludeKind kind);
     void onInsertClicked(void);
     void onRemoveClicked(void);
     void onMoveUpClicked(void);

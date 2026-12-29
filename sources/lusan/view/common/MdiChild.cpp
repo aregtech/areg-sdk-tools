@@ -227,12 +227,12 @@ void MdiChild::newFile()
 {
     mIsUntitled = true;
     mCurFile = newDocumentName();
-    mIsModified = true;
     // The document opens under the generated name, so it is never nameless. The file it is
     // first saved into replaces that name, unless the author has already chosen one.
     setDocumentName(mDocName);
     setWindowTitle(mCurFile + "[*]");
     setWindowModified(true);
+    setModified(true);
 #if 0
     connect(document(), &QTextDocument::contentsChanged, this, &MdiChild::onDocumentModified);
 #endif

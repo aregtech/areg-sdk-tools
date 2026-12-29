@@ -22,10 +22,12 @@
 
 #include <QEvent>
 #include <QFileInfo>
+#include <QAction>
 #include <QFrame>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QMenu>
 #include <QModelIndex>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -55,10 +57,12 @@ IncludeListView::IncludeListView(const IncludeTypeConfig& config, QWidget* paren
     , mGroupSource    (nullptr)
     , mGroupDataType  (nullptr)
     , mGroupDocument  (nullptr)
+    , mActSource      (nullptr)
+    , mActDataType    (nullptr)
+    , mActDocument    (nullptr)
     , mButtonUpdate   (nullptr)
 {
-    // Add has no kind menu: the extension of the location decides the group. A new entry starts
-    // under Include Files and moves as soon as its location says otherwise.
+    buildAddMenu();
     addToolbarSeparator();
     mButtonUpdate = NELusanCommon::createToolButton(ctrlToolbar(), QStringLiteral(":/icons/Update Item"), tr("Refresh the type, name and version from the include files."), QKeySequence(Qt::CTRL | Qt::Key_R));
     addToolbarButton(mButtonUpdate);
@@ -91,6 +95,47 @@ IncludeListView::IncludeListView(const IncludeTypeConfig& config, QWidget* paren
     prepareGroup(eIncludeKind::Document, mGroupDocument);
 
     updateGroupCounts(0, 0, 0);
+}
+
+void IncludeListView::buildAddMenu()
+{
+    // With a single kind there is nothing to choose, so the button stays a plain one.
+    if ((mConfig.hasDataTypes() == false) && (mConfig.hasDocuments() == false))
+        return;
+
+    QMenu* menu = new QMenu(ctrlButtonAdd());
+    const auto addKind = [this, menu](eIncludeKind kind, const QString& text, const QString& hint) -> QAction*
+    {
+        QAction* action = new QAction(iconForKind(kind), text, this);
+        action->setToolTip(hint);
+        menu->addAction(action);
+        return action;
+    };
+
+    mActSource = addKind(eIncludeKind::Source, tr("Include File"), tr("Add an include file and type its location"));
+    if (mConfig.hasDataTypes())
+    {
+        mActDataType = addKind(eIncludeKind::DataType, tr("Data Type..."), tr("Select a data type document to include"));
+    }
+
+    if (mConfig.hasDocuments())
+    {
+        mActDocument = addKind(eIncludeKind::Document, tr("%1...").arg(mConfig.docTypeLabel), tr("Select a document to include"));
+    }
+
+    menu->setToolTipsVisible(true);
+    ctrlButtonAdd()->setToolTip(tr("Create and add new include entry (an include file by default)"));
+    NELusanCommon::decorateToolButton(ctrlButtonAdd(), menu);
+}
+
+QAction* IncludeListView::kindAction(eIncludeKind kind) const
+{
+    switch (kind)
+    {
+    case eIncludeKind::DataType:    return mActDataType;
+    case eIncludeKind::Document:    return mActDocument;
+    default:                        return mActSource;
+    }
 }
 
 void IncludeListView::decorateGroup(QTreeWidgetItem* group)

@@ -28,6 +28,7 @@
 #include "lusan/view/common/WidgetHighlight.hpp"
 #include "lusan/view/common/WorkspaceFileDialog.hpp"
 
+#include <QAction>
 #include <QCheckBox>
 #include <QEvent>
 #include <QFont>
@@ -164,6 +165,19 @@ void IncludePage::setupSignals(void)
     connect(mList->ctrlTableList()     , &QTreeWidget::currentItemChanged, this, &IncludePage::onCurCellChanged);
     connect(mList->ctrlButtonAdd()     , &QToolButton::clicked           , this, &IncludePage::onAddClicked);
     connect(mList->ctrlButtonInsert()  , &QToolButton::clicked           , this, &IncludePage::onInsertClicked);
+    if (QAction* action = mList->kindAction(eIncludeKind::Source))
+    {
+        connect(action, &QAction::triggered, this, &IncludePage::onAddClicked);
+    }
+
+    for (eIncludeKind kind : { eIncludeKind::DataType, eIncludeKind::Document })
+    {
+        if (QAction* action = mList->kindAction(kind))
+        {
+            connect(action, &QAction::triggered, this, [this, kind]() { onAddDocument(kind); });
+        }
+    }
+
     connect(mList->ctrlButtonRemove()  , &QToolButton::clicked           , this, &IncludePage::onRemoveClicked);
     connect(mList->ctrlButtonMoveUp()  , &QToolButton::clicked           , this, &IncludePage::onMoveUpClicked);
     connect(mList->ctrlButtonMoveDown(), &QToolButton::clicked           , this, &IncludePage::onMoveDownClicked);
@@ -388,6 +402,44 @@ void IncludePage::onAddClicked(void)
     {
         selectInclude(entry->getId());
         focusLocationField();
+    }
+}
+
+QString IncludePage::pickDocument(eIncludeKind kind)
+{
+    const IncludeTypeConfig& config = mList->getConfig();
+    const bool dataType = (kind == eIncludeKind::DataType);
+    const QStringList filter{ dataType
+                              ? LusanApplication::buildFileFilter(tr("Data Type Files"), QStringList{ QStringLiteral("*.dtml") })
+                              : LusanApplication::buildFileFilter(tr("%1 Files").arg(config.docTypeLabel), QStringList{ QStringLiteral("*.") + config.docExtension }) };
+    WorkspaceFileDialog dialog(   true
+                                , false
+                                , LusanApplication::getWorkspaceDirectories()
+                                , filter
+                                , dataType ? tr("Select Data Type Document") : tr("Select %1").arg(config.docTypeLabel)
+                                , this);
+    dialog.clearHistory();
+    if (dialog.exec() != static_cast<int>(QDialog::DialogCode::Accepted))
+        return QString();
+
+    const QString location = dialog.getSelectedFileRelativePath();
+    return ((location.isEmpty() == false) && acceptLocation(location)) ? location : QString();
+}
+
+void IncludePage::onAddDocument(eIncludeKind kind)
+{
+    if (mModel.isReadOnly())
+        return;
+
+    const QString location = pickDocument(kind);
+    if (location.isEmpty())
+        return;
+
+    const IncludeEntry* existing = mModel.findInclude(location);
+    const IncludeEntry* entry = (existing != nullptr) ? existing : mModel.createInclude(location);
+    if (entry != nullptr)
+    {
+        selectInclude(entry->getId());
     }
 }
 

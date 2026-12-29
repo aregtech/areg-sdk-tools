@@ -29,7 +29,9 @@
 #include <QImage>
 #include <QPalette>
 #include <QPixmap>
+#include <QSet>
 #include <QString>
+#include <QStringList>
 #include <cmath>
 #include <cstdio>
 
@@ -292,7 +294,8 @@ static void testElementIconsAreReadable(void)
     for (const char* name : { "data method request", "data method response", "data method broadcast", "data method param", "data-attribute"
                             , "sm method trigger", "sm method action", "sm method condition", "sm-event", "sm-timer"
                             , "data-constant", "data type container", "data type enum", "data type enum field", "data type import", "data type struct field"
-                            , "log-prio-debug", "log-prio-info", "log-prio-warning", "log-prio-error", "log-prio-fatal", "log-prio-scope" })
+                            , "log-prio-debug", "log-prio-info", "log-prio-warning", "log-prio-error", "log-prio-fatal", "log-prio-scope"
+                            , "doc-service", "doc-state-machine", "doc-data-types", "nav-live-logs", "nav-offline-logs" })
     {
         const QIcon icon{ NELusanCommon::loadIcon(QStringLiteral(":/icons/") + QLatin1String(name)) };
 
@@ -315,6 +318,27 @@ static void testElementIconsAreReadable(void)
     }
 }
 
+static void testDocumentIconsHaveOwnColours(void)
+{
+    std::printf("[document icons] every kind of document and log has its own colour in both themes\n");
+
+    for (const bool isDark : { false, true })
+    {
+        NELusanCommon::setIconsForDarkTheme(isDark);
+        QSet<QRgb> inks;
+        const QStringList names{ QStringLiteral("doc-service"), QStringLiteral("doc-state-machine"), QStringLiteral("doc-data-types")
+                               , QStringLiteral("nav-live-logs"), QStringLiteral("nav-offline-logs") };
+        for (const QString& name : names)
+        {
+            inks.insert(inkOf(NELusanCommon::loadIcon(QStringLiteral(":/icons/") + name), QIcon::Mode::Normal).rgb());
+        }
+
+        check(inks.size() == names.size(), "no two kinds share a colour");
+    }
+
+    NELusanCommon::setIconsForDarkTheme(false);
+}
+
 //////////////////////////////////////////////////////////////////////////
 // main
 //////////////////////////////////////////////////////////////////////////
@@ -331,6 +355,7 @@ int main(int argc, char* argv[])
     testTimeUnitKeys();
     testEditorAreaFollowsTheTheme();
     testElementIconsAreReadable();
+    testDocumentIconsHaveOwnColours();
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
     return (gFailures == 0) ? 0 : 1;

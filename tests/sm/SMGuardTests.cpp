@@ -38,6 +38,8 @@
 #include "lusan/model/sm/SMGuardRender.hpp"
 #include "lusan/model/sm/SMGuardSymbols.hpp"
 
+#include "tests/common/TestFolder.hpp"
+
 #include <QDir>
 #include <QFile>
 #include <QString>
@@ -133,7 +135,7 @@ namespace
 
     QString tempFile(const char* name)
     {
-        return QDir::tempPath() + QDir::separator() + QString::fromLatin1(name);
+        return LusanTest::testFolder() + QDir::separator() + QString::fromLatin1(name);
     }
 
     QByteArray readBytes(const QString& path)

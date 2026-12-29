@@ -47,9 +47,14 @@ MethodListView::MethodListView(const MethodListConfig& config, QWidget* parent /
     // The Add split button: a plain click creates the default (the first kind), the drop-down
     // offers the method kinds explicitly.
     QMenu* addMenu = new QMenu(ctrlButtonAdd());
-    for (const QString& label : config.typeMenuLabels)
+    for (const MethodTypeOption& kind : config.kinds)
     {
-        QAction* action = new QAction(label, this);
+        QAction* action = new QAction(kind.label, this);
+        if (kind.iconResource.isEmpty() == false)
+        {
+            action->setIcon(NELusanCommon::loadIcon(kind.iconResource, NELusanCommon::SizeSmall));
+        }
+
         addMenu->addAction(action);
         mTypeActions.append(action);
     }

@@ -59,6 +59,7 @@
 
 #include <QTreeWidget>
 
+#include "tests/common/TestFolder.hpp"
 #include "tests/common/UiTestEnv.hpp"
 
 #include <QApplication>
@@ -1158,7 +1159,7 @@ int main(int argc, char** argv)
     const QString docPath = QString::fromLocal8Bit(argv[1]);
     const QString grabDir = (argc > 2) ? QString::fromLocal8Bit(argv[2]) : QStringLiteral(".");
     QDir().mkpath(grabDir);
-    const QString tmpDir = QDir::tempPath();
+    const QString tmpDir = LusanTest::testFolder();
 
     {
         StateMachineModel model;

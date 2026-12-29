@@ -48,6 +48,8 @@
 #include "lusan/view/sm/SMArgMapTable.hpp"
 #include "lusan/view/sm/SMStateItem.hpp"
 
+#include "tests/common/TestFolder.hpp"
+
 #include <QAbstractButton>
 #include <QApplication>
 #include <QComboBox>
@@ -320,7 +322,7 @@ int main(int argc, char* argv[])
 
     // Edit a COPY. The acceptance is about the document round trip, not about writing into a
     // checked-out source tree.
-    const QString work = (gGrabDir.isEmpty() ? QDir::tempPath() : gGrabDir) + QDir::separator() + QStringLiteral("TrafficLight.fsml");
+    const QString work = (gGrabDir.isEmpty() ? LusanTest::testFolder() : gGrabDir) + QDir::separator() + QStringLiteral("TrafficLight.fsml");
     QFile::remove(work);
     check(QFile::copy(source, work), "the document is copied to the working directory");
 
