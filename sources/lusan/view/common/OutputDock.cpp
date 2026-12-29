@@ -30,7 +30,7 @@
 
 #include <algorithm>
 
-const QString   OutputDock::TabNameLogging{ tr("Scopes Analyzes") };
+const QString   OutputDock::TabNameLogging{ tr("Scope Analysis") };
 const QString   OutputDock::TabNameValidation{ tr("Validation") };
 
 const QString& OutputDock::getTabName(OutputDock::eOutputDock wndOutput)

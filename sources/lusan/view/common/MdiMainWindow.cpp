@@ -112,6 +112,20 @@ namespace
         
         settings.endArray();
     }
+
+    int countOpenSubWindows(const QMdiArea& area)
+    {
+        int count = 0;
+        for (QMdiSubWindow* sub : area.subWindowList())
+        {
+            MdiChild* child = (sub != nullptr) ? qobject_cast<MdiChild*>(sub->widget()) : nullptr;
+            if ((child == nullptr) || (child->isClosing() == false))
+            {
+                ++count;
+            }
+        }
+        return count;
+    }
 }
 
 inline QString MdiMainWindow::_filterServiceFiles()
@@ -157,7 +171,9 @@ MdiMainWindow::MdiMainWindow()
     , mEditMenu     (nullptr)
     , mViewMenu     (nullptr)
     , mNavigationMenu(nullptr)
+    , mOutputMenu   (nullptr)
     , mViewDesignMenu(nullptr)
+    , mToolbarsMenu (nullptr)
     , mWorkspacesMenu(nullptr)
     , mThemeMenu    (nullptr)
     , mDesignMenu   (nullptr)
@@ -180,6 +196,7 @@ MdiMainWindow::MdiMainWindow()
     , mActFileSave  (this)
     , mActFileSaveAs(this)
     , mActFileClose (this)
+    , mActFileCloseOthers(this)
     , mActFileCloseAll(this)
     , mActFileExit  (this)
     , mFileSeparator(nullptr)
@@ -193,9 +210,6 @@ MdiMainWindow::MdiMainWindow()
     , mActEditWhereUsed(this)
     , mActEditGotoDef(this)
     , mActViewNavigator(this)
-    , mActViewWokspace(this)
-    , mActViewLogs  (this)
-    , mActOffViewLogs(this)
     , mActViewOutput(this)
     , mActNavWindow (nullptr)
     , mActNavWorkspace(nullptr)
@@ -210,9 +224,6 @@ MdiMainWindow::MdiMainWindow()
     , mActDsgToolbar(nullptr)
     , mActDsgProperties(nullptr)
     , mActDsgOutline(nullptr)
-    , mActDsgValidation(nullptr)
-    , mActWindowsTile(this)
-    , mActWindowsCascade(this)
     , mActWindowsNext(this)
     , mActWindowsPrev(this)
     , mActWindowMenuSeparator(this)
@@ -232,6 +243,7 @@ MdiMainWindow::MdiMainWindow()
     createDesignNavHosts(); // the Navigation Window hosts for the movable design widgets
     loadDesignPlacements(); // restore where the toolbar / Properties / Outline last lived
 
+    onShowMenuNavigation();
     onShowMenuWindow();
     onSubWindowActivated(nullptr);  // also runs the first syncDesignWidgets()
     readSettings();
@@ -747,6 +759,56 @@ void MdiMainWindow::onShowMenuNavigation()
     updatePlacementActions();
 }
 
+void MdiMainWindow::onShowMenuOutput()
+{
+    if (mOutputMenu == nullptr)
+        return;
+
+    mOutputMenu->clear();
+    {
+        QSignalBlocker block(&mActViewOutput);
+        mActViewOutput.setChecked((mOutputDockWidget != nullptr) && (mOutputDockWidget->isClosed() == false));
+    }
+    mOutputMenu->addAction(&mActViewOutput);
+
+    QTabWidget& tabs = mOutputDock.getTabWidget();
+    const int count = tabs.count();
+    if (count > 0)
+    {
+        mOutputMenu->addSeparator();
+        for (int i = 0; i < count; ++i)
+        {
+            mOutputMenu->addAction(tabs.tabText(i), this, [this, i]() {
+                showDock(mOutputDockWidget);
+                mOutputDock.getTabWidget().setCurrentIndex(i);
+            });
+        }
+    }
+}
+
+void MdiMainWindow::onFileCloseOthers()
+{
+    QPointer<QMdiSubWindow> active(mMdiArea.activeSubWindow());
+    if (active.isNull())
+        return;
+
+    QList<QPointer<QMdiSubWindow>> others;
+    for (QMdiSubWindow* sub : mMdiArea.subWindowList())
+    {
+        if ((sub != nullptr) && (sub != active.data()))
+            others.append(sub);
+    }
+
+    for (const QPointer<QMdiSubWindow>& sub : others)
+    {
+        if ((sub.isNull() == false) && (sub->close() == false))
+            break;
+    }
+
+    if (active.isNull() == false)
+        mMdiArea.setActiveSubWindow(active.data());
+}
+
 MdiMainWindow::eDesignPlace& MdiMainWindow::placementRef(MdiMainWindow::eDesignWidget widget)
 {
     switch (widget)
@@ -844,12 +906,6 @@ void MdiMainWindow::updatePlacementActions()
     set(mActNavProperties, mPlaceProperties == eDesignPlace::InNavigation);
     set(mActDsgOutline,    mPlaceOutline    == eDesignPlace::InDesign);
     set(mActNavOutline,    mPlaceOutline    == eDesignPlace::InNavigation);
-
-    // The findings belong to one document, so the entry is dead without an active one.
-    if (mActDsgValidation != nullptr)
-    {
-        mActDsgValidation->setEnabled(qobject_cast<StateMachine*>(activeMdiChild()) != nullptr);
-    }
 }
 
 void MdiMainWindow::showValidationOutput(int step)
@@ -1393,16 +1449,16 @@ void MdiMainWindow::onShowMenuWindow()
 {
     mWindowMenu->clear();
     mWindowMenu->addAction(&mActFileClose);
+    mWindowMenu->addAction(&mActFileCloseOthers);
     mWindowMenu->addAction(&mActFileCloseAll);
-    mWindowMenu->addSeparator();
-    mWindowMenu->addAction(&mActWindowsTile);
-    mWindowMenu->addAction(&mActWindowsCascade);
     mWindowMenu->addSeparator();
     mWindowMenu->addAction(&mActWindowsNext);
     mWindowMenu->addAction(&mActWindowsPrev);
     mWindowMenu->addAction(&mActWindowMenuSeparator);
 
     QList<QMdiSubWindow*> windows = mMdiArea.subWindowList();
+    MdiChild* active = activeMdiChild();
+    mActFileCloseOthers.setEnabled((active != nullptr) && (active->isClosing() == false) && (countOpenSubWindows(mMdiArea) > 1));
     mActWindowMenuSeparator.setVisible(!windows.isEmpty());
 
     for (int i = 0; i < windows.size(); ++i)
@@ -1428,7 +1484,7 @@ void MdiMainWindow::onShowMenuWindow()
         );
 
         action->setCheckable(true);
-        action->setChecked(child == activeMdiChild());
+        action->setChecked(child == active);
     }
 }
 
@@ -1439,6 +1495,9 @@ void MdiMainWindow::onMdiChildClosed(MdiChild* mdiChild)
         mLogViewer = nullptr;
         mLiveLogWnd = nullptr;
     }
+
+    MdiChild* active = activeMdiChild();
+    mActFileCloseOthers.setEnabled((active != nullptr) && (active->isClosing() == false) && (countOpenSubWindows(mMdiArea) > 1));
 
     // The window is still in the MDI area until it is deleted, and it is already marked closing,
     // so re-syncing here is what drops it from the panels that list the open documents.
@@ -1561,19 +1620,20 @@ void MdiMainWindow::onSubWindowActivated(QMdiSubWindow* mdiSubWindow)
     bool hasMdiChild = (mdiActive != nullptr);
     // Find and where-used are FSM-only; the base MdiChild has no search/reference facility.
     const bool isStateMachine = (qobject_cast<StateMachine*>(mdiActive) != nullptr);
+    const bool isLogWindow = hasMdiChild && mdiActive->isAnyLogViewerWindow();
     // A source viewer shows a file Lusan does not own and cannot change, so the commands that
     // would write to it are off rather than enabled and inert.
     const bool isWritable = hasMdiChild && (mdiActive->isSourceViewerWindow() == false) && (mdiActive->isToolViewWindow() == false);
-    mActFileSave.setEnabled(isWritable);
+    mActFileSave.setEnabled(isWritable && (isLogWindow == false));
     mActFileSaveAs.setEnabled(isWritable);
+    mActFileSaveAs.setText(isLogWindow ? tr("Save a &Copy As...") : tr("Save &As..."));
     mActEditPaste.setEnabled(isWritable);
     mActEditFind.setEnabled(isStateMachine);
     mActEditWhereUsed.setEnabled(isStateMachine);
     mActEditGotoDef.setEnabled(isStateMachine);
     mActFileClose.setEnabled(hasMdiChild);
+    mActFileCloseOthers.setEnabled(hasMdiChild && (countOpenSubWindows(mMdiArea) > 1));
     mActFileCloseAll.setEnabled(hasMdiChild);
-    mActWindowsTile.setEnabled(hasMdiChild);
-    mActWindowsCascade.setEnabled(hasMdiChild);
     mActWindowsNext.setEnabled(hasMdiChild);
     mActWindowsPrev.setEnabled(hasMdiChild);
     mActWindowMenuSeparator.setVisible(hasMdiChild);
@@ -1856,7 +1916,7 @@ void MdiMainWindow::_createActions()
     connect(&mActNewWorkspace, &QAction::triggered, this, [](){LusanApplication::newWorkspace();});
     
     initAction(mActFileNewSI, NELusanCommon::iconServiceInterface(NELusanCommon::SizeBig), tr("New Service &Interface"));
-    mActFileNewSI.setShortcut(QKeyCombination(Qt::Modifier::CTRL, Qt::Key::Key_I));
+    mActFileNewSI.setShortcut(QKeyCombination(Qt::Modifier::CTRL | Qt::Modifier::SHIFT, Qt::Key::Key_I));
     mActFileNewSI.setStatusTip(tr("Create a new service interface file"));
     connect(&mActFileNewSI, &QAction::triggered, this, &MdiMainWindow::onFileNewSI);
 
@@ -1866,8 +1926,7 @@ void MdiMainWindow::_createActions()
     connect(&mActFileNewFSM, &QAction::triggered, this, &MdiMainWindow::onFileNewFSM);
 
     initAction(mActFileNewDT, NELusanCommon::iconDataTypeDocument(NELusanCommon::SizeBig), tr("New &Data Types"));
-    // A list with child rows takes this key while it has the focus, and inserts a child row.
-    mActFileNewDT.setShortcut(QKeyCombination(Qt::Modifier::CTRL | Qt::Modifier::SHIFT, Qt::Key::Key_Y));
+    mActFileNewDT.setShortcut(QKeyCombination(Qt::Modifier::CTRL | Qt::Modifier::SHIFT, Qt::Key::Key_T));
     mActFileNewDT.setStatusTip(tr("Create a new data type document"));
     connect(&mActFileNewDT, &QAction::triggered, this, &MdiMainWindow::onFileNewDT);
 
@@ -1893,14 +1952,18 @@ void MdiMainWindow::_createActions()
     connect(&mActFileSave, &QAction::triggered, this, &MdiMainWindow::onFileSave);
 
     initAction(mActFileSaveAs, NELusanCommon::iconSaveAsDocument(NELusanCommon::SizeBig), tr("Save &As..."));
-    mActFileSaveAs.setShortcuts(QKeySequence::SaveAs);
+    mActFileSaveAs.setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S));
     mActFileSaveAs.setStatusTip(tr("Save the document under a new name"));
     connect(&mActFileSaveAs, &QAction::triggered, this, &MdiMainWindow::onFileSaveAs);
 
     initAction(mActFileClose, QIcon(), tr("Cl&ose"));
-    mActFileClose.setShortcuts(QKeySequence::Close);
+    mActFileClose.setShortcuts({ QKeySequence(Qt::CTRL | Qt::Key_W), QKeySequence(Qt::CTRL | Qt::Key_F4) });
     mActFileClose.setStatusTip(tr("Close the active window"));
     connect(&mActFileClose, &QAction::triggered, &mMdiArea, &QMdiArea::closeActiveSubWindow);
+
+    initAction(mActFileCloseOthers, QIcon(), tr("Close &Others"));
+    mActFileCloseOthers.setStatusTip(tr("Close all windows except the active window"));
+    connect(&mActFileCloseOthers, &QAction::triggered, this, &MdiMainWindow::onFileCloseOthers);
 
     initAction(mActFileCloseAll, QIcon(), tr("Close &All"));
     mActFileCloseAll.setStatusTip(tr("Close all the windows"));
@@ -1958,53 +2021,29 @@ void MdiMainWindow::_createActions()
     connect(&mActEditGotoDef, &QAction::triggered, this, &MdiMainWindow::onEditGotoDef);
 
     initAction(mActViewNavigator, NELusanCommon::iconViewNavigationWindow(NELusanCommon::SizeBig), tr("&Navigation Window"));
+    mActViewNavigator.setCheckable(true);
     mActViewNavigator.setStatusTip(tr("View Navigation Window"));
-    connect(&mActViewNavigator, &QAction::triggered, this, [this](){
-        showDock(mNaviDockWidget);
+    connect(&mActViewNavigator, &QAction::triggered, this, [this](bool checked) {
+        if (checked)
+            showDock(mNaviDockWidget);
+        else if (mNaviDockWidget != nullptr)
+            mNaviDockWidget->toggleView(false);
     });
-
-    initAction(mActViewWokspace, NELusanCommon::iconViewWorkspace(NELusanCommon::SizeBig), tr("&Workspace Explorer"));
-    mActViewWokspace.setShortcut(NavigationDock::panelShortcut(NavigationDock::NaviWorkspace));
-    mActViewWokspace.setStatusTip(tr("View Workspace Navigator Window"));
-    connect(&mActViewWokspace, &QAction::triggered, this, [this]() {
-        showNaviPanel(NavigationDock::NaviWorkspace);
-    });
-
-    initAction(mActViewLogs, NELusanCommon::iconViewLiveLogs(NELusanCommon::SizeBig), tr("Live &Logs Navigator"));
-    mActViewLogs.setShortcut(NavigationDock::panelShortcut(NavigationDock::NaviLiveLogs));
-    mActViewLogs.setStatusTip(tr("View Live Logs Navigator Window"));
-    connect(&mActViewLogs, &QAction::triggered, this, [this] () {
-        showNaviPanel(NavigationDock::NaviLiveLogs);
-        if (mLiveLogWnd != nullptr) mLiveLogWnd->activateWindow();
-    });
-
-    initAction(mActOffViewLogs, NELusanCommon::iconViewOfflineLogs(NELusanCommon::SizeBig), tr("Offline &Logs Navigator"));
-    mActOffViewLogs.setShortcut(NavigationDock::panelShortcut(NavigationDock::NaviOfflineLogs));
-    mActOffViewLogs.setStatusTip(tr("View Offline Logs Navigator Window"));
-    connect(&mActOffViewLogs, &QAction::triggered, this, [this] () {
-        showNaviPanel(NavigationDock::NaviOfflineLogs);
-    });
-
-    // These actions are in no menu, so the window carries them for their keys.
-    addActions({ &mActViewWokspace, &mActViewLogs, &mActOffViewLogs });
 
     initAction(mActViewOutput, NELusanCommon::iconViewOutputWindow(NELusanCommon::SizeBig), tr("&Output Window"));
+    mActViewOutput.setCheckable(true);
+    mActViewOutput.setShortcut(QKeyCombination(Qt::Modifier::CTRL, Qt::Key::Key_J));
     mActViewOutput.setStatusTip(tr("View Output Window"));
-    connect(&mActViewOutput, &QAction::triggered, this, [this](){
-        showDock(mOutputDockWidget);
+    connect(&mActViewOutput, &QAction::triggered, this, [this](bool checked) {
+        if (checked)
+            showDock(mOutputDockWidget);
+        else if (mOutputDockWidget != nullptr)
+            mOutputDockWidget->toggleView(false);
     });
 
     initAction(mActToolsOptions, NELusanCommon::iconSettings(NELusanCommon::SizeBig), tr("&Options"));
     mActToolsOptions.setStatusTip(tr("View Workspace Options"));
     connect(&mActToolsOptions, &QAction::triggered, this, &MdiMainWindow::onToolsOptions);
-    
-    initAction(mActWindowsTile, QIcon(), tr("&Tile"));
-    mActWindowsTile.setStatusTip(tr("Tile the windows"));
-    connect(&mActWindowsTile, &QAction::triggered, &mMdiArea, &QMdiArea::tileSubWindows);
-
-    initAction(mActWindowsCascade, QIcon(), tr("&Cascade"));
-    mActWindowsCascade.setStatusTip(tr("Cascade the windows"));
-    connect(&mActWindowsCascade, &QAction::triggered, &mMdiArea, &QMdiArea::cascadeSubWindows);
 
     initAction(mActWindowsNext, QIcon(), tr("Ne&xt"));
     mActWindowsNext.setShortcuts(QKeySequence::NextChild);
@@ -2022,19 +2061,18 @@ void MdiMainWindow::_createActions()
 void MdiMainWindow::_createMenus()
 {
     mFileMenu = menuBar()->addMenu(tr("&File"));
-    mFileMenu->addAction(&mActNewWorkspace);
-    mWorkspacesMenu = mFileMenu->addMenu(tr("S&witch Workspace"));
-    connect(mWorkspacesMenu, &QMenu::aboutToShow, this, &MdiMainWindow::onShowMenuWorkspaces);
-    mFileMenu->addSeparator();
     mFileMenu->addAction(&mActFileNewSI);
     mFileMenu->addAction(&mActFileNewFSM);
     mFileMenu->addAction(&mActFileNewDT);
     mFileMenu->addAction(&mActFileNewLog);
+    mFileMenu->addSeparator();
     mFileMenu->addAction(&mActFileOpen);
     mFileMenu->addAction(&mActFileOfflineLog);
     LusanExtensions::populateMenu(NELusanExt::eAnchor::FileOpen, *mFileMenu, *this);
+    mFileMenu->addSeparator();
     mFileMenu->addAction(&mActFileSave);
     mFileMenu->addAction(&mActFileSaveAs);
+    mFileMenu->addAction(&mActFileClose);
     mFileSeparator = mFileMenu->addSeparator();
 
     QMenu* recentMenu = mFileMenu->addMenu(tr("Recent..."));
@@ -2047,6 +2085,10 @@ void MdiMainWindow::_createMenus()
     }
 
     setRecentFilesVisibility(MdiMainWindow::hasRecentFiles());
+    mFileMenu->addSeparator();
+    mFileMenu->addAction(&mActNewWorkspace);
+    mWorkspacesMenu = mFileMenu->addMenu(tr("S&witch Workspace"));
+    connect(mWorkspacesMenu, &QMenu::aboutToShow, this, &MdiMainWindow::onShowMenuWorkspaces);
     LusanExtensions::populateMenu(NELusanExt::eAnchor::FileEnd, *mFileMenu, *this);
     mFileMenu->addSeparator();
     mFileMenu->addAction(&mActFileExit);
@@ -2080,23 +2122,31 @@ void MdiMainWindow::_createMenus()
         }
     });
 
-    mActNavWorkspace = mNavigationMenu->addAction(tr("Wor&kspace Explorer"));
-    mActNavWorkspace->setCheckable(true);
-    connect(mActNavWorkspace, &QAction::toggled, this, [this](bool on) {
-        mNaviDock.setPanelVisible(NavigationDock::NaviWorkspace, on);
-    });
+    const auto addNavPanel = [this](const QString& text, NavigationDock::eNaviWindow navi) -> QAction* {
+        QAction* act = mNavigationMenu->addAction(text);
+        act->setCheckable(true);
+        act->setShortcut(NavigationDock::panelShortcut(navi));
+        connect(act, &QAction::toggled, this, [this, act, navi](bool on) {
+            if (on || ((mNaviDockWidget != nullptr) && mNaviDockWidget->isClosed()))
+            {
+                if (on == false)
+                {
+                    QSignalBlocker block(act);
+                    act->setChecked(true);
+                }
+                showNaviPanel(navi);
+            }
+            else
+            {
+                mNaviDock.setPanelVisible(navi, false);
+            }
+        });
+        return act;
+    };
 
-    mActNavLiveLogs = mNavigationMenu->addAction(tr("&Live Logs"));
-    mActNavLiveLogs->setCheckable(true);
-    connect(mActNavLiveLogs, &QAction::toggled, this, [this](bool on) {
-        mNaviDock.setPanelVisible(NavigationDock::NaviLiveLogs, on);
-    });
-
-    mActNavOfflineLogs = mNavigationMenu->addAction(tr("&Offline Logs"));
-    mActNavOfflineLogs->setCheckable(true);
-    connect(mActNavOfflineLogs, &QAction::toggled, this, [this](bool on) {
-        mNaviDock.setPanelVisible(NavigationDock::NaviOfflineLogs, on);
-    });
+    mActNavWorkspace   = addNavPanel(tr("Wor&kspace Explorer"), NavigationDock::NaviWorkspace);
+    mActNavLiveLogs    = addNavPanel(tr("&Live Logs"),          NavigationDock::NaviLiveLogs);
+    mActNavOfflineLogs = addNavPanel(tr("&Offline Logs"),       NavigationDock::NaviOfflineLogs);
 
     mNavigationMenu->addSeparator();
 
@@ -2145,9 +2195,9 @@ void MdiMainWindow::_createMenus()
         mNaviDock.setRailLabels(on);
     });
 
-    // View > Design: the same three widgets when docked inside the active Design page. Each entry
+    // View > Design Page: the same three widgets when docked inside the active Design page. Each entry
     // is mutually exclusive with its Navigation counterpart.
-    mViewDesignMenu = mViewMenu->addMenu(tr("&Design"));
+    mViewDesignMenu = mViewMenu->addMenu(tr("Design &Page"));
     connect(mViewDesignMenu, &QMenu::aboutToShow, this, &MdiMainWindow::onShowMenuNavigation);
 
     mActDsgToolbar = mViewDesignMenu->addAction(tr("&Toolbar"));
@@ -2168,16 +2218,14 @@ void MdiMainWindow::_createMenus()
         setDesignWidgetPlacement(eDesignWidget::Outline, on ? eDesignPlace::InDesign : eDesignPlace::Hidden);
     });
 
-    // Validation findings are a tab of the output window, not a design widget: this entry
-    // brings that tab forward rather than toggling a panel of its own.
-    mViewDesignMenu->addSeparator();
-    mActDsgValidation = mViewDesignMenu->addAction(tr("&Validation Results"));
-    connect(mActDsgValidation, &QAction::triggered, this, [this]() { showValidationOutput(0); });
-
     mViewMenu->addSeparator();
-    mViewMenu->addAction(&mActViewOutput);
+    mOutputMenu = mViewMenu->addMenu(tr("&Output"));
+    mOutputMenu->addAction(&mActViewOutput);
+    connect(mOutputMenu, &QMenu::aboutToShow, this, &MdiMainWindow::onShowMenuOutput);
     LusanExtensions::populateMenu(NELusanExt::eAnchor::ViewPanels, *mViewMenu, *this);
     mViewMenu->addSeparator();
+
+    mToolbarsMenu = mViewMenu->addMenu(tr("&Toolbars"));
 
     // Toolbutton Mode: how the FSM drawing toolbar renders its buttons (default Icon Only).
     QSettings toolbarSettings(QCoreApplication::organizationName(), QCoreApplication::applicationName());
@@ -2243,7 +2291,8 @@ void MdiMainWindow::_createToolBars()
     const QSize iconSize{ NELusanCommon::SizeToolbar };
 
     mFileToolBar = addToolBar(tr("File"));
-    mFileToolBar->setObjectName(QStringLiteral("lusanMainToolBar"));
+    mFileToolBar->setObjectName(QStringLiteral("lusanFileToolBar"));
+    mFileToolBar->setProperty("lusanMainToolBar", true);
     mFileToolBar->setIconSize(iconSize);
     mFileToolBar->addAction(&mActFileNewSI);
     mFileToolBar->addAction(&mActFileNewFSM);
@@ -2256,7 +2305,8 @@ void MdiMainWindow::_createToolBars()
     LusanExtensions::populateToolBar(NELusanExt::eAnchor::ToolbarFile, *mFileToolBar, *this);
 
     mEditToolBar = addToolBar(tr("Edit"));
-    mEditToolBar->setObjectName(QStringLiteral("lusanMainToolBar"));
+    mEditToolBar->setObjectName(QStringLiteral("lusanEditToolBar"));
+    mEditToolBar->setProperty("lusanMainToolBar", true);
     mEditToolBar->setIconSize(iconSize);
     mEditToolBar->addAction(&mActEditUndo);
     mEditToolBar->addAction(&mActEditRedo);
@@ -2268,11 +2318,19 @@ void MdiMainWindow::_createToolBars()
     LusanExtensions::populateToolBar(NELusanExt::eAnchor::ToolbarEdit, *mEditToolBar, *this);
 
     mViewToolBar = addToolBar(tr("View"));
-    mViewToolBar->setObjectName(QStringLiteral("lusanMainToolBar"));
+    mViewToolBar->setObjectName(QStringLiteral("lusanViewToolBar"));
+    mViewToolBar->setProperty("lusanMainToolBar", true);
     mViewToolBar->setIconSize(iconSize);
     mViewToolBar->addAction(&mActViewNavigator);
     mViewToolBar->addAction(&mActViewOutput);
     LusanExtensions::populateToolBar(NELusanExt::eAnchor::ToolbarView, *mViewToolBar, *this);
+
+    if (mToolbarsMenu != nullptr)
+    {
+        mToolbarsMenu->addAction(mFileToolBar->toggleViewAction());
+        mToolbarsMenu->addAction(mEditToolBar->toggleViewAction());
+        mToolbarsMenu->addAction(mViewToolBar->toggleViewAction());
+    }
 }
 
 void MdiMainWindow::_createStatusBar()
@@ -2328,12 +2386,20 @@ void MdiMainWindow::_createDockWindows()
     });
 
     mNaviDockWidget->setTabToolTip(tr("Navigation panel"));
+    connect(mNaviDockWidget, &ads::CDockWidget::viewToggled, this, [this](bool open) {
+        mActViewNavigator.setChecked(open);
+    });
+    mActViewNavigator.setChecked(mNaviDockWidget->isClosed() == false);
 
     mOutputDockWidget = new ads::CDockWidget(mDockManager, tr("Output"));
     mOutputDockWidget->setObjectName(QStringLiteral("OutputDock"));
     mOutputDockWidget->setWidget(&mOutputDock, ads::CDockWidget::ForceNoScrollArea);
     mOutputDockWidget->setMinimumSizeHintMode(ads::CDockWidget::MinimumSizeHintFromContentMinimumSize);
     mDockManager->addDockWidget(ads::BottomDockWidgetArea, mOutputDockWidget);
+    connect(mOutputDockWidget, &ads::CDockWidget::viewToggled, this, [this](bool open) {
+        mActViewOutput.setChecked(open);
+    });
+    mActViewOutput.setChecked(mOutputDockWidget->isClosed() == false);
 
     for (const NELusanExt::sOutputPage& page : LusanExtensions::outputPages(mOutputDock, *this))
     {
@@ -2470,6 +2536,12 @@ void MdiMainWindow::readSettings()
         restoreGeometry(geometry);
     }
 
+    const QByteArray state = settings.value("windowState", QByteArray()).toByteArray();
+    if (!state.isEmpty())
+    {
+        restoreState(state);
+    }
+
     LusanExtensions::restoreSessionState(settings);
 }
 
@@ -2477,6 +2549,7 @@ void MdiMainWindow::writeSettings()
 {
     QSettings settings(QCoreApplication::organizationName(), QCoreApplication::applicationName());
     settings.setValue("geometry", saveGeometry());
+    settings.setValue("windowState", saveState());
     LusanExtensions::saveSessionState(settings);
 
     // Every log window has already handed its columns to the options while it closed, so this

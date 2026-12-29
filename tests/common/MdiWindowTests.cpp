@@ -50,6 +50,7 @@
 #include "lusan/view/common/NaviDesignPanel.hpp"
 #include "lusan/view/common/NaviTabRail.hpp"
 #include "lusan/view/common/NavigationDock.hpp"
+#include "lusan/view/common/OutputDock.hpp"
 #include "lusan/view/common/SearchLineEdit.hpp"
 #include "lusan/view/log/LiveLogViewer.hpp"
 #include "lusan/view/log/LogSessionBar.hpp"
@@ -62,6 +63,7 @@
 #include "areg/logging/LoggingDefs.hpp"
 #include "areglogger/db/LogSqliteDatabase.hpp"
 
+#include <QAction>
 #include <QApplication>
 #include <QDir>
 #include <QDockWidget>
@@ -70,14 +72,18 @@
 #include <QImage>
 #include <QItemSelectionModel>
 #include <QKeyEvent>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMainWindow>
 #include <QMdiArea>
 #include <QMdiSubWindow>
+#include <QMenu>
+#include <QMenuBar>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPlainTextEdit>
+#include <QSet>
 #include <QSettings>
 #include <QSplitter>
 #include <QStandardPaths>
@@ -86,6 +92,7 @@
 #include <QTableView>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QToolBar>
 #include <QToolButton>
 #include <QUndoCommand>
 
@@ -311,6 +318,147 @@ namespace
     {
         return LusanTest::waitFor([&]() { return (table.model() != nullptr) && (table.model()->rowCount() > 0); });
     }
+
+    QAction* findAction(const QList<QAction*>& actions, const QString& text)
+    {
+        for (QAction* act : actions)
+            if (act->text() == text)
+                return act;
+        return nullptr;
+    }
+
+    void testMainWindowMenusAndToolbars(MdiMainWindow& window, QMdiArea* area)
+    {
+        std::printf("[main window] menus, shortcuts, log save state, and toolbars\n");
+        const auto subMenu = [](const QList<QAction*>& acts, const QString& title) -> QMenu* {
+            QAction* act{ findAction(acts, title) };
+            return (act != nullptr ? act->menu() : nullptr);
+        };
+        const auto hasKey = [](const QAction* act, const QKeySequence& seq) { return (act != nullptr) && (act->shortcut() == seq); };
+        const QList<QAction*> topActs{ window.menuBar()->actions() };
+
+        // File menu shortcuts and New/Switch Workspace ordering below Recent...
+        QMenu* fileMenu{ subMenu(topActs, QStringLiteral("&File")) };
+        const QList<QAction*> fileActs{ fileMenu != nullptr ? fileMenu->actions() : QList<QAction*>{} };
+        QAction* actSave{ findAction(fileActs, QStringLiteral("&Save")) };
+        QAction* actSaveAs{ findAction(fileActs, QStringLiteral("Save &As...")) };
+        QAction* actClose{ findAction(fileActs, QStringLiteral("Cl&ose")) };
+        QAction* actNewWs{ findAction(fileActs, QStringLiteral("New &Workspace")) };
+        check(hasKey(findAction(fileActs, QStringLiteral("New Service &Interface")), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_I)), "New SI uses Ctrl+Shift+I");
+        check(hasKey(findAction(fileActs, QStringLiteral("New &Data Types")), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_T)), "New DT uses Ctrl+Shift+T");
+        check(hasKey(actSaveAs, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S)), "Save As uses Ctrl+Shift+S");
+        check((actClose != nullptr) && actClose->shortcuts().contains(QKeySequence(Qt::CTRL | Qt::Key_W)) && actClose->shortcuts().contains(QKeySequence(Qt::CTRL | Qt::Key_F4)), "Close carries Ctrl+W and Ctrl+F4");
+        check(hasKey(actNewWs, QKeySequence()), "New Workspace has no shortcut");
+        const int idxRecent{ static_cast<int>(fileActs.indexOf(findAction(fileActs, QStringLiteral("Recent...")))) };
+        const int idxNewWs{ static_cast<int>(fileActs.indexOf(actNewWs)) };
+        check((idxRecent >= 0) && (idxNewWs > idxRecent) && (fileActs.indexOf(findAction(fileActs, QStringLiteral("S&witch Workspace"))) > idxNewWs), "New and Switch Workspace sit below Recent...");
+
+        // View > Navigation, Output, Design Page, Toolbars; Tools > Options; Window menu.
+        QMenu* viewMenu{ subMenu(topActs, QStringLiteral("&View")) };
+        const QList<QAction*> viewActs{ viewMenu != nullptr ? viewMenu->actions() : QList<QAction*>{} };
+        QMenu* navMenu{ subMenu(viewActs, QStringLiteral("&Navigation")) };
+        const QList<QAction*> navActs{ navMenu != nullptr ? navMenu->actions() : QList<QAction*>{} };
+        QAction* actNavWs{ findAction(navActs, QStringLiteral("Wor&kspace Explorer")) };
+        QAction* actNavLive{ findAction(navActs, QStringLiteral("&Live Logs")) };
+        QAction* actNavOff{ findAction(navActs, QStringLiteral("&Offline Logs")) };
+        check(hasKey(actNavWs, NavigationDock::panelShortcut(NavigationDock::NaviWorkspace)) && actNavWs->icon().isNull(), "Navigation Workspace Explorer has Alt+1 and no icon");
+        check(hasKey(actNavLive, NavigationDock::panelShortcut(NavigationDock::NaviLiveLogs)) && actNavLive->icon().isNull(), "Navigation Live Logs has Alt+2 and no icon");
+        check(hasKey(actNavOff, NavigationDock::panelShortcut(NavigationDock::NaviOfflineLogs)) && actNavOff->icon().isNull(), "Navigation Offline Logs has Alt+3 and no icon");
+        check(OutputDock::TabNameLogging == QStringLiteral("Scope Analysis"), "OutputDock logging tab is named Scope Analysis");
+        QMenu* outputMenu{ subMenu(viewActs, QStringLiteral("&Output")) };
+        QMenu* dsgPageMenu{ subMenu(viewActs, QStringLiteral("Design &Page")) };
+        QMenu* toolbarsMenu{ subMenu(viewActs, QStringLiteral("&Toolbars")) };
+        check((dsgPageMenu != nullptr) && (subMenu(viewActs, QStringLiteral("&Design")) == nullptr) && (findAction(dsgPageMenu->actions(), QStringLiteral("&Validation Results")) == nullptr), "View > Design Page renamed and drops Validation Results");
+        check((toolbarsMenu != nullptr) && (toolbarsMenu->actions().size() == 3), "View > Toolbars has three toolbar toggles");
+        QMenu* toolsMenu{ subMenu(topActs, QStringLiteral("&Tools")) };
+        check(hasKey(toolsMenu != nullptr ? findAction(toolsMenu->actions(), QStringLiteral("&Options")) : nullptr, QKeySequence()), "Tools > Options has no shortcut");
+
+        QMenu* windowMenu{ subMenu(topActs, QStringLiteral("&Window")) };
+        QAction* actCloseOthers{ nullptr };
+        if (windowMenu != nullptr)
+        {
+            emit windowMenu->aboutToShow();
+            const QList<QAction*> winActs{ windowMenu->actions() };
+            actCloseOthers = findAction(winActs, QStringLiteral("Close &Others"));
+            check((findAction(winActs, QStringLiteral("Cl&ose")) == actClose) && (actCloseOthers != nullptr) && (actCloseOthers->isEnabled() == false), "Window shares Close and starts Close Others disabled");
+            check((findAction(winActs, QStringLiteral("Close &All")) != nullptr) && (findAction(winActs, QStringLiteral("&Tile")) == nullptr) && (findAction(winActs, QStringLiteral("&Cascade")) == nullptr), "Window keeps Close All and drops Tile/Cascade");
+        }
+
+        // Main toolbars, checkable dock toggles, Alt+2 reopen, and View > Output tab activation.
+        const QList<QToolBar*> bars{ window.findChildren<QToolBar*>(QString(), Qt::FindDirectChildrenOnly) };
+        QSet<QString> barNames;
+        QToolBar* viewBar{ nullptr };
+        bool allMarked{ bars.size() == 3 };
+        for (QToolBar* bar : bars)
+        {
+            barNames.insert(bar->objectName());
+            allMarked = allMarked && bar->property("lusanMainToolBar").toBool();
+            if (bar->windowTitle() == QStringLiteral("View"))
+                viewBar = bar;
+        }
+        check((bars.size() == 3) && (barNames.size() == 3) && (barNames.contains(QString()) == false) && allMarked, "three main toolbars have distinct objectNames and lusanMainToolBar=true");
+
+        ads::CDockManager* docks{ window.findChild<ads::CDockManager*>() };
+        ads::CDockWidget* naviDock{ docks != nullptr ? docks->findDockWidget(QStringLiteral("NavigationDock")) : nullptr };
+        ads::CDockWidget* outDock{ docks != nullptr ? docks->findDockWidget(QStringLiteral("OutputDock")) : nullptr };
+        const auto checkDockToggle = [](QAction* act, ads::CDockWidget* dock, const char* label) {
+            check((act != nullptr) && act->isCheckable() && (dock != nullptr) && (act->isChecked() != dock->isClosed()), label);
+            if ((act == nullptr) || (dock == nullptr))
+                return;
+            const bool wasOpen{ dock->isClosed() == false };
+            act->trigger(); QApplication::processEvents();
+            check((dock->isClosed() == wasOpen) && (act->isChecked() != wasOpen), label);
+            act->trigger(); QApplication::processEvents();
+            check((dock->isClosed() != wasOpen) && (act->isChecked() == wasOpen), label);
+        };
+        if (viewBar != nullptr)
+        {
+            checkDockToggle(findAction(viewBar->actions(), QStringLiteral("&Navigation Window")), naviDock, "Navigation toolbar button toggles dock");
+            checkDockToggle(findAction(viewBar->actions(), QStringLiteral("&Output Window")), outDock, "Output toolbar button toggles dock");
+        }
+        if ((actNavLive != nullptr) && (naviDock != nullptr))
+        {
+            naviDock->toggleView(false); QApplication::processEvents();
+            actNavLive->trigger(); QApplication::processEvents();
+            check((naviDock->isClosed() == false) && actNavLive->isChecked(), "Alt+2 reopens closed Navigation dock");
+        }
+        if ((outputMenu != nullptr) && (outDock != nullptr))
+        {
+            emit outputMenu->aboutToShow();
+            const QList<QAction*> outActs{ outputMenu->actions() };
+            QAction* actOutWnd{ findAction(outActs, QStringLiteral("&Output Window")) };
+            QAction* actOutVal{ findAction(outActs, QStringLiteral("Validation")) };
+            check(hasKey(actOutWnd, QKeySequence(Qt::CTRL | Qt::Key_J)) && actOutWnd->isCheckable() && (findAction(outActs, QStringLiteral("Scope Analysis")) != nullptr) && (actOutVal != nullptr), "View > Output lists Output Window (Ctrl+J) and dynamic tabs");
+            if (actOutVal != nullptr)
+            {
+                outDock->toggleView(false); QApplication::processEvents();
+                actOutVal->trigger(); QApplication::processEvents();
+                OutputDock* outWidget{ qobject_cast<OutputDock*>(outDock->widget()) };
+                check((outDock->isClosed() == false) && (outWidget != nullptr) && (outWidget->getTabWidget().tabText(outWidget->getTabWidget().currentIndex()) == QStringLiteral("Validation")), "View > Output tab entry reopens Output dock and switches tab");
+            }
+        }
+
+        // Log window Save disabled / Save a Copy As..., restored on non-log, and Close Others.
+        if ((area != nullptr) && (actSave != nullptr) && (actSaveAs != nullptr))
+        {
+            const QTemporaryDir dir;
+            const QString archive{ dir.filePath(QStringLiteral("menu-test.sqlog")) };
+            check(writeArchive(archive, 5) && window.openFile(archive), "menu test log archive opens");
+            QApplication::processEvents();
+            check((actSave->isEnabled() == false) && actSaveAs->isEnabled() && (actSaveAs->text() == QStringLiteral("Save a &Copy As...")), "log window disables Save and renames Save As");
+            QMetaObject::invokeMethod(&window, "onFileNewSI"); QApplication::processEvents();
+            check(actSave->isEnabled() && (actSaveAs->text() == QStringLiteral("Save &As...")), "non-log document re-enables Save and restores Save As");
+            if (actCloseOthers != nullptr)
+            {
+                QMdiSubWindow* activeBefore{ area->activeSubWindow() };
+                check(actCloseOthers->isEnabled() && (area->subWindowList().size() == 2), "Close Others enables with two open windows");
+                actCloseOthers->trigger(); QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); QApplication::processEvents();
+                check((area->subWindowList().size() == 1) && (area->activeSubWindow() == activeBefore) && (actCloseOthers->isEnabled() == false), "Close Others keeps only the active window and disables");
+            }
+            while (area->subWindowList().isEmpty() == false) closeWindow(area->subWindowList().first());
+            QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); QApplication::processEvents();
+        }
+    }
 }
 
 int main(int argc, char* argv[])
@@ -326,6 +474,8 @@ int main(int argc, char* argv[])
 
     QMdiArea* area{ window.findChild<QMdiArea*>() };
     check(area != nullptr, "the main window carries an editor area");
+
+    testMainWindowMenusAndToolbars(window, area);
 
     std::printf("[document windows] the page tabs stay in sight while the editor area shrinks\n");
     if (area != nullptr)
