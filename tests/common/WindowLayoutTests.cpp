@@ -273,6 +273,13 @@ namespace
             checkWhole(scope, QStringLiteral("Scope Output %1 letters wide").arg(letters) + size);
         }
 
+        for (const QToolButton* button : scope.findChildren<QToolButton*>())
+        {
+            const bool isDrawn{ (button->arrowType() != Qt::NoArrow) || (button->icon().pixmap(16).isNull() == false) };
+            check(isDrawn, QStringLiteral("the button '%1' of the Scope Output has its picture").arg(button->objectName()));
+            check(button->toolTip().isEmpty() == false, QStringLiteral("the button '%1' of the Scope Output has a tool tip").arg(button->objectName()));
+        }
+
         check(scope.findChildren<QRadioButton*>().size() == 5, QStringLiteral("the Scope Output has its five choices"));
     }
 }

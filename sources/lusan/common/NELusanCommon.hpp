@@ -818,6 +818,12 @@ namespace NELusanCommon
     //!< Loads the close icon and sets the specified size
     inline QIcon iconClose(const QSize & size = QSize{ 32, 32 });
 
+    //!< Loads the step to the next scope icon and sets the specified size
+    inline QIcon iconStepNext(const QSize & size = QSize{ 32, 32 });
+
+    //!< Loads the step to the previous scope icon and sets the specified size
+    inline QIcon iconStepPrevious(const QSize & size = QSize{ 32, 32 });
+
     //!< Loads the jump to the first row icon and sets the specified size
     inline QIcon iconScrollTop(const QSize & size = QSize{ 32, 32 });
 
@@ -1161,6 +1167,16 @@ inline QIcon NELusanCommon::iconRename(const QSize & size)
 inline QIcon NELusanCommon::iconClose(const QSize & size)
 {
     return loadIcon(":/icons/close", size);
+}
+
+inline QIcon NELusanCommon::iconStepNext(const QSize & size)
+{
+    return loadIcon(":/icons/step-next", size);
+}
+
+inline QIcon NELusanCommon::iconStepPrevious(const QSize & size)
+{
+    return loadIcon(":/icons/step-previous", size);
 }
 
 inline QIcon NELusanCommon::iconScrollTop(const QSize & size)

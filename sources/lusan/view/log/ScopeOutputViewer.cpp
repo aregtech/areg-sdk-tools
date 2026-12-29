@@ -547,21 +547,16 @@ void ScopeOutputViewer::setupWidgets(void)
             steps->addWidget(button);
             return button;
         };
-    mShowNext  = addTool("toolScopeNext" , QString());
-    mShowPrev  = addTool("toolScopePrev" , QString());
+    mShowNext  = addTool("toolScopeNext" , tr("Move to the next scope"));
+    mShowPrev  = addTool("toolScopePrev" , tr("Move to the previous scope"));
     mShowEnd   = addTool("toolScopeEnd"  , tr("Move to the end of active scope"));
     mShowBegin = addTool("toolScopeBegin", tr("Move to the begin of active scope"));
     mShowLog   = addTool("toolLogShow"   , tr("Show selected log in the Log View window"));
-    mShowNext->setIcon(QIcon::fromTheme(QStringLiteral("go-next")));
-    mShowPrev->setIcon(QIcon::fromTheme(QStringLiteral("go-previous")));
-    mShowLog->setIcon(QIcon::fromTheme(QStringLiteral("window-new")));
+    mShowNext->setIcon(NELusanCommon::iconStepNext(NELusanCommon::SizeToolbar));
+    mShowPrev->setIcon(NELusanCommon::iconStepPrevious(NELusanCommon::SizeToolbar));
+    mShowLog->setIcon(NELusanCommon::iconGotoDefinition(NELusanCommon::SizeToolbar));
     mShowEnd->setArrowType(Qt::ArrowType::RightArrow);
     mShowBegin->setArrowType(Qt::ArrowType::LeftArrow);
-    for (QToolButton* button : { mShowNext, mShowPrev, mShowLog })
-    {
-        button->setText(QStringLiteral("..."));
-    }
-
     addLine();
 
     const auto addChoice = [tools, row](const char* name, const QString& text) {
