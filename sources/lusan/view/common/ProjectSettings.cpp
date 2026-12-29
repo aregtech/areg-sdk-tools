@@ -98,8 +98,7 @@ void ProjectSettings::setupDialog()
     mSettingsList->setModel(&mModel);
 
     QVBoxLayout* groupLayout = new QVBoxLayout(group);
-    // The themes keep a fixed height for the title of the group, so a large text needs more room.
-    groupLayout->setContentsMargins(5, 5 + qMax(0, group->fontMetrics().height() - 20), 5, 5);
+    groupLayout->setContentsMargins(5, 5, 5, 5);
     groupLayout->addWidget(mSettingsList);
 
     mPageArea = new QScrollArea(this);

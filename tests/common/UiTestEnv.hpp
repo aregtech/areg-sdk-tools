@@ -35,10 +35,10 @@
 #include <cstdio>
 #include <functional>
 
-#ifdef Q_OS_WIN
+#ifdef _MSC_VER
     #include <crtdbg.h>
     #include <cstdlib>
-#endif  // Q_OS_WIN
+#endif  // _MSC_VER
 
 namespace LusanTest
 {
@@ -52,13 +52,13 @@ namespace LusanTest
      **/
     inline void silenceAbortDialog(void)
     {
-#ifdef Q_OS_WIN
+#ifdef _MSC_VER
         _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
         _CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_FILE);
         _CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);
         _CrtSetReportMode(_CRT_ERROR, _CRTDBG_MODE_FILE);
         _CrtSetReportFile(_CRT_ERROR, _CRTDBG_FILE_STDERR);
-#endif  // Q_OS_WIN
+#endif  // _MSC_VER
     }
 
     /**

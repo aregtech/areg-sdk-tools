@@ -14,7 +14,8 @@
  *  \ingroup     Lusan - GUI Tool for Areg SDK
  *  \author      Artak Avetyan
  *  \brief       The Options dialog, the dialog of a new workspace and the Scope Output window
- *               show every control whole at any text size, and follow their size.
+ *               show every control whole at any text size, and follow their size. The title of
+ *               a group stays free in every theme.
  *
  *  Usage: lusan_window_layout_tests [folder for pictures]
  *
@@ -33,13 +34,16 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QGroupBox>
 #include <QLabel>
 #include <QLineEdit>
 #include <QRadioButton>
 #include <QScrollArea>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QStyleOptionGroupBox>
 #include <QToolButton>
+#include <QVBoxLayout>
 
 #include <cstdio>
 #include <memory>
@@ -167,6 +171,52 @@ namespace
         checkWhole(dialog, name + QStringLiteral(" made larger"));
     }
 
+    //!< A group box that tells where its title is drawn.
+    class TitledGroup : public QGroupBox
+    {
+    public:
+        using QGroupBox::QGroupBox;
+
+        QRect titlePlace() const
+        {
+            QStyleOptionGroupBox option;
+            initStyleOption(&option);
+            return style()->subControlRect(QStyle::CC_GroupBox, &option, QStyle::SC_GroupBoxLabel, this);
+        }
+    };
+
+    //!< The content of a group starts below the title of the group.
+    void testGroupTitles(MdiMainWindow& window)
+    {
+        std::printf("[group titles]\n");
+        const QFont usual{ QApplication::font() };
+        for (OptionsManager::eAppTheme theme : NEAppThemes::allThemes())
+        {
+            NEAppThemes::applyTheme(theme);
+            for (int percent : { 100, 150, 200, 300 })
+            {
+                QFont font{ usual };
+                font.setPointSizeF((usual.pointSizeF() * percent) / 100.0);
+                QApplication::setFont(font);
+
+                QDialog dialog(&window);
+                TitledGroup* group{ new TitledGroup(QStringLiteral("Details:"), &dialog) };
+                QLabel* content{ new QLabel(QStringLiteral("Name:"), group) };
+                (new QVBoxLayout(group))->addWidget(content);
+                (new QVBoxLayout(&dialog))->addWidget(group);
+                dialog.show();
+                QApplication::processEvents();
+
+                const QRect title{ group->titlePlace() };
+                const int   bottom{ title.top() + qMax(title.height(), group->fontMetrics().height()) };
+                check(bottom <= content->y(), QStringLiteral("the title ends at %1 and the content starts at %2, text %3 percent, theme %4")
+                                                .arg(bottom).arg(content->y()).arg(percent).arg(NEAppThemes::themeDisplayName(theme)));
+            }
+        }
+
+        QApplication::setFont(usual);
+    }
+
     //!< A theme gives the controls another height while the window is open.
     void testThemeChange(MdiMainWindow& window)
     {
@@ -259,6 +309,7 @@ int main(int argc, char* argv[])
             QApplication::setFont(usual);
         }
 
+        testGroupTitles(window);
         testThemeChange(window);
     }
 

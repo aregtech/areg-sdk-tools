@@ -32,7 +32,7 @@ QPushButton
     border: 1px solid ${border};
     border-radius: 6px;
     padding: 4px 14px;
-    min-height: 18px;
+    min-height: 1.125em;
 }
 
 QPushButton:hover
@@ -157,7 +157,7 @@ QComboBox
     border: 1px solid ${border};
     border-radius: 6px;
     padding: 3px 8px;
-    min-height: 18px;
+    min-height: 1.125em;
     /* Force the list-view drop-down. The default menu-mode popup ignores the ::item rules
        below (highlight becomes unreadable) and anchors itself to the row last hovered,
        shifting position on every reopen. */
@@ -351,8 +351,9 @@ QGroupBox
 {
     border: 1px solid ${border};
     border-radius: 8px;
-    margin-top: 12px;
-    padding-top: 4px;
+    /* Together one line of text, so the title stays above the content at any text size. */
+    margin-top: 0.75em;
+    padding-top: 0.25em;
 }
 
 QGroupBox::title

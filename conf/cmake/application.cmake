@@ -135,6 +135,11 @@ function(lusan_use_utf8_paths target)
 
     if (MSVC)
         target_sources(${target} PRIVATE "${LUSAN_BASE}/lusan/res/lusan.manifest")
+    elseif (WIN32)
+        # Other compilers take the manifest as a resource: 1 is its place in a program, 24 its type.
+        set(_manifest "${CMAKE_CURRENT_BINARY_DIR}/lusan-manifest.rc")
+        file(CONFIGURE OUTPUT "${_manifest}" CONTENT "1 24 \"${LUSAN_BASE}/lusan/res/lusan.manifest\"\n" @ONLY)
+        target_sources(${target} PRIVATE "${_manifest}")
     endif()
 
 endfunction(lusan_use_utf8_paths)

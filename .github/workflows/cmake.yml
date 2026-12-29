@@ -1,5 +1,5 @@
 # Builds the Lusan application on four targets:
-#   1. Windows  -- MSVC 2022 + Qt 6.8 (aqt)         -> proves the modern Windows/MSVC path
+#   1. Windows  -- MSVC + Qt 6.8 (aqt)              -> proves the modern Windows/MSVC path
 #   2. Linux    -- Ubuntu + Qt 6.8 (aqt)            -> proves the modern Linux path
 #   3. Linux    -- Ubuntu 24.04 + Qt 6.4.2 (apt)    -> proves the Qt 6.4 support
 #   4. macOS    -- Apple Clang + Qt 6.11 (aqt)      -> proves the macOS path, including the POST_BUILD macdeployqt step
@@ -42,9 +42,10 @@ env:
 
 jobs:
   # ---------------------------------------------------------------------------
-  # 1. Windows -- MSVC 2022 + Qt 6.8
+  # 1. Windows -- the default MSVC of the machine + Qt 6.8
   # ---------------------------------------------------------------------------
   windows-msvc:
+    # The rules of the main branch require a check with exactly this name.
     name: Windows (MSVC 2022, Qt 6.8)
     runs-on: windows-latest
     steps:
