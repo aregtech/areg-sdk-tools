@@ -127,6 +127,26 @@ namespace
         }
     }
 
+    //!< Collects every action in a menu and all nested submenus.
+    void collectMenuActions(const QMenu& menu, QList<QAction*>& out)
+    {
+        for (QAction* action : menu.actions())
+        {
+            out.append(action);
+            if (QMenu* sub = action->menu())
+            {
+                collectMenuActions(*sub, out);
+            }
+        }
+    }
+
+    QList<QAction*> allMenuActions(const QMenu& menu)
+    {
+        QList<QAction*> out;
+        collectMenuActions(menu, out);
+        return out;
+    }
+
     //!< Posts a full mouse press/release pair to the view's viewport at a scene position.
     void clickScene(  SMGraphicsView& view, const QPointF& scenePos, Qt::MouseButton button = Qt::LeftButton
                     , Qt::KeyboardModifiers modifiers = Qt::NoModifier)
@@ -1927,7 +1947,7 @@ int main(int argc, char* argv[])
         // toolbar button of the same action shows the arming without a second code path.
         QMenu designMenu;
         page.populateDesignMenu(designMenu);
-        CHECK(designMenu.actions().contains(page.actionAddState()));
+        CHECK(allMenuActions(designMenu).contains(page.actionAddState()));
         page.actionAddState()->trigger();
         QApplication::processEvents();
         CHECK(pageScene.getActiveTool() == NESMDesign::eCanvasTool::AddState);
@@ -2781,7 +2801,7 @@ int main(int argc, char* argv[])
                 QMenu menu;
                 page.populateDesignMenu(menu);
                 bool offersHistory = false;
-                for (const QAction* action : menu.actions())
+                for (const QAction* action : allMenuActions(menu))
                 {
                     offersHistory = offersHistory || ((action->text() == QStringLiteral("History")) && action->isEnabled());
                 }
@@ -3581,7 +3601,7 @@ int main(int argc, char* argv[])
         QMenu designMenu;
         page.populateDesignMenu(designMenu);
         QAction* shapeEntry = nullptr;
-        for (QAction* action : designMenu.actions())
+        for (QAction* action : allMenuActions(designMenu))
         {
             if (action->text() == QStringLiteral("Make Arc"))
             {
@@ -3602,7 +3622,7 @@ int main(int argc, char* argv[])
             QMenu again;
             page.populateDesignMenu(again);
             bool offersPolyline = false;
-            for (QAction* action : again.actions())
+            for (QAction* action : allMenuActions(again))
             {
                 if (action->text() == QStringLiteral("Make Polyline"))
                 {
@@ -3618,7 +3638,7 @@ int main(int argc, char* argv[])
         QApplication::processEvents();
         QMenu empty;
         page.populateDesignMenu(empty);
-        for (QAction* action : empty.actions())
+        for (QAction* action : allMenuActions(empty))
         {
             if ((action->text() == QStringLiteral("Make Arc")) || (action->text() == QStringLiteral("Make Polyline")))
             {
@@ -3655,7 +3675,7 @@ int main(int argc, char* argv[])
         QMenu leafMenu;
         page.populateDesignMenu(leafMenu);
         QAction* leafEntry = nullptr;
-        for (QAction* action : leafMenu.actions())
+        for (QAction* action : allMenuActions(leafMenu))
         {
             if (action->text().startsWith(QStringLiteral("History")))
             {
@@ -3675,7 +3695,7 @@ int main(int argc, char* argv[])
             QMenu menu;
             page.populateDesignMenu(menu);
             int found = 0;
-            for (const QAction* action : menu.actions())
+            for (const QAction* action : allMenuActions(menu))
             {
                 if (action->text().startsWith(QStringLiteral("History")))
                 {
@@ -3700,7 +3720,7 @@ int main(int argc, char* argv[])
         page.populateDesignMenu(compMenu);
         QAction* historyEntry = nullptr;
         QAction* deep = nullptr;
-        for (QAction* action : compMenu.actions())
+        for (QAction* action : allMenuActions(compMenu))
         {
             if (action->text().startsWith(QStringLiteral("History")) == false)
             {

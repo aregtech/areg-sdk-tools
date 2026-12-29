@@ -1182,32 +1182,24 @@ QList<SMDesign::ToolGroup> SMDesign::placeholderToolGroups(QObject& owner)
 
 void SMDesign::populateDesignMenu(QMenu& menu)
 {
-    menu.addAction(mActAddState);
-    menu.addAction(mActAddFinal);
-    menu.addAction(mActAddHistory);
-    menu.addAction(mActAddTransition);
-    menu.addAction(mActAddInternal);
-    menu.addAction(mActAddNote);
-    menu.addSeparator();
-    menu.addAction(shapeToggleAction(selectedEdge()));
-    menu.addSeparator();
-    QMenu* declareMenu = menu.addMenu(tr("Add &Declaration"));
-    declareMenu->addActions(declareActions());
-    menu.addSeparator();
-    menu.addAction(mActAddSubstate);
-    menu.addAction(mActEnterSubmachine);
     const QList<uint32_t>& stateSelection = mModel.getSelectionModel().getSelection();
-    addHistoryMenu(menu, stateSelection.size() == 1 ? stateSelection.first() : 0u);
-    menu.addAction(mActGoToParent);
-    menu.addAction(mActCenterMachine);
-    menu.addSeparator();
 
-    QMenu* colorMenu = menu.addMenu(tr("&Colour"));
-    colorMenu->addAction(mActStateColor);
-    colorMenu->addAction(mActEdgeColor);
-    colorMenu->addAction(mActNoteColor);
+    QMenu* designMenu = menu.addMenu(tr("&Design"));
+    designMenu->addAction(mActAddState);
+    designMenu->addAction(mActAddTransition);
+    designMenu->addAction(mActAddInternal);
+    designMenu->addAction(mActAddNote);
+    designMenu->addAction(mActAddFinal);
+    designMenu->addAction(mActAddHistory);
+    designMenu->addSeparator();
+    designMenu->addAction(shapeToggleAction(selectedEdge()));
+    designMenu->addAction(mActAddSubstate);
+    addHistoryMenu(*designMenu, stateSelection.size() == 1 ? stateSelection.first() : 0u);
 
-    QMenu* alignMenu = menu.addMenu(tr("&Align"));
+    QMenu* declareMenu = menu.addMenu(tr("D&eclare"));
+    declareMenu->addActions(declareActions());
+
+    QMenu* alignMenu = menu.addMenu(tr("&Alignment"));
     alignMenu->addAction(mActAlignLeft);
     alignMenu->addAction(mActAlignRight);
     alignMenu->addAction(mActAlignTop);
@@ -1216,23 +1208,33 @@ void SMDesign::populateDesignMenu(QMenu& menu)
     alignMenu->addAction(mActDistributeH);
     alignMenu->addAction(mActDistributeV);
 
+    QMenu* navMenu = menu.addMenu(tr("&Navigate"));
+    navMenu->addAction(mActEnterSubmachine);
+    navMenu->addAction(mActGoToParent);
+    navMenu->addAction(mActCenterMachine);
+
+    QMenu* colorMenu = menu.addMenu(tr("&Color"));
+    colorMenu->addAction(mActStateColor);
+    colorMenu->addAction(mActEdgeColor);
+    colorMenu->addAction(mActNoteColor);
+
     QMenu* gridMenu = menu.addMenu(tr("&Grid"));
     gridMenu->addAction(mActToggleGrid);
     gridMenu->addAction(mActGridDots);
     gridMenu->addAction(mActGridDotSize);
-    gridMenu->addAction(mActToggleSnap);
     gridMenu->addAction(mActGridSize);
+    gridMenu->addAction(mActToggleSnap);
+
+    QMenu* editMenu = menu.addMenu(tr("Ed&it"));
+    editMenu->addAction(mActSelectAll);
+    editMenu->addAction(mActRename);
+    editMenu->addAction(mActDelete);
 
     QMenu* zoomMenu = menu.addMenu(tr("&Zoom"));
     zoomMenu->addAction(mActZoomIn);
     zoomMenu->addAction(mActZoomOut);
     zoomMenu->addAction(mActZoomReset);
     zoomMenu->addAction(mActZoomFit);
-
-    menu.addSeparator();
-    menu.addAction(mActSelectAll);
-    menu.addAction(mActRename);
-    menu.addAction(mActDelete);
 }
 
 bool SMDesign::placementToolFor(QAction* action, NESMDesign::eCanvasTool& toolOut) const
