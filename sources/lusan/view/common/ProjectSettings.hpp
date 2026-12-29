@@ -24,7 +24,6 @@
 #include <QList>
 #include <QStackedWidget>
 #include <QStringListModel>
-#include <memory>
 
 /************************************************************************
  * Dependencies 
@@ -37,10 +36,9 @@ class OptionPageProjectDirs;
 class OptionPageLogging;
 class OptionPageWorkspace;
 class MdiMainWindow;
-
-namespace Ui {
-    class ProjectSettingsDlg;
-}
+class QDialogButtonBox;
+class QListView;
+class QScrollArea;
 
 //////////////////////////////////////////////////////////////////////////
 // ProjectSettings class declaration
@@ -137,6 +135,15 @@ private slots:
     void onAcceptClicked();
     
 //////////////////////////////////////////////////////////////////////////
+// Overrides
+//////////////////////////////////////////////////////////////////////////
+protected:
+    /**
+     * \brief   Gives the dialog room for its largest page when it is shown the first time.
+     **/
+    void showEvent(QShowEvent* event) override;
+
+//////////////////////////////////////////////////////////////////////////
 // Hidden calls
 //////////////////////////////////////////////////////////////////////////
 private:
@@ -167,8 +174,11 @@ private:
 // Hidden member variables
 //////////////////////////////////////////////////////////////////////////
 private:
-    std::unique_ptr<Ui::ProjectSettingsDlg> mUi;            //!< The user interface object.
-    std::unique_ptr<QStackedWidget> mSettingsStackedWidget; //!< The stacked widget to show the settings.
+    QDialogButtonBox*       mButtonBox;                     //!< The buttons of the dialog.
+    QListView*              mSettingsList;                  //!< The list of the pages.
+    QScrollArea*            mPageArea;                      //!< Scrolls the pages on a small screen.
+    QStackedWidget*         mSettingsStackedWidget;         //!< The stacked widget to show the settings.
+    bool                    mIsSized;                       //!< True once the dialog got its first size.
     MdiMainWindow*          mMainWindow;                    //!< The main window of the application.
     QStringListModel        mModel;                         //!< The model of the settings list.
     OptionPageProjectDirs*  mOptionProjectDirs;             //!< The directory settings.

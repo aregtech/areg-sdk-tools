@@ -64,7 +64,8 @@ IncludeListView::IncludeListView(const IncludeTypeConfig& config, QWidget* paren
 {
     buildAddMenu();
     addToolbarSeparator();
-    mButtonUpdate = NELusanCommon::createToolButton(ctrlToolbar(), QStringLiteral(":/icons/Update Item"), tr("Refresh the type, name and version from the include files."), QKeySequence(Qt::CTRL | Qt::Key_R));
+    mButtonUpdate = NELusanCommon::createToolButton(ctrlToolbar(), QStringLiteral(":/icons/Update Item"), tr("Refresh the type, name and version from the include files."), QKeySequence());
+    setButtonKey(mButtonUpdate, QKeyCombination(Qt::CTRL, Qt::Key_R));
     addToolbarButton(mButtonUpdate);
 
     QTreeWidget* table = ctrlTableList();

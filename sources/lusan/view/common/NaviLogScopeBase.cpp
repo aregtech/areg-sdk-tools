@@ -424,10 +424,6 @@ void NaviLogScopeBase::setupScopeSearch(void)
         findScope(backward ? -1 : 1);
     });
 
-    QShortcut* openFind = new QShortcut(QKeySequence::StandardKey::Find, this);
-    openFind->setContext(Qt::ShortcutContext::WidgetWithChildrenShortcut);
-    connect(openFind, &QShortcut::activated, this, [this]() { showScopeFind(true); });
-
     QShortcut* focusFilter = new QShortcut(QKeySequence(tr("Ctrl+Shift+F")), this);
     focusFilter->setContext(Qt::ShortcutContext::WidgetWithChildrenShortcut);
     connect(focusFilter, &QShortcut::activated, this, [this]() {
@@ -673,6 +669,24 @@ void NaviLogScopeBase::updateMatchMark(void)
     {
         tree->viewport()->update();
     }
+}
+
+bool NaviLogScopeBase::event(QEvent* event)
+{
+    // The main window owns the same key, so the focused panel accepts it before the shortcuts are looked up.
+    if (((event->type() == QEvent::Type::ShortcutOverride) || (event->type() == QEvent::Type::KeyPress))
+        && static_cast<QKeyEvent*>(event)->matches(QKeySequence::StandardKey::Find))
+    {
+        event->accept();
+        if (event->type() == QEvent::Type::KeyPress)
+        {
+            showScopeFind(true);
+        }
+
+        return true;
+    }
+
+    return NaviToolbarWindow::event(event);
 }
 
 bool NaviLogScopeBase::eventFilter(QObject* watched, QEvent* event)
@@ -1494,7 +1508,7 @@ void NaviLogScopeBase::setupScopeActions(void)
         };
 
     mActShowOnly = addAction( NELusanCommon::iconScopeSolo(NELusanCommon::SizeBig)
-                            , tr("Show &only this"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O));
+                            , tr("Show &only this"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N));
     mActHide     = addAction( NELusanCommon::iconScopeMute(NELusanCommon::SizeBig)
                             , tr("&Hide this")     , QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_H));
     mActShowAll  = addAction( NELusanCommon::iconScopeRestoreAll(NELusanCommon::SizeBig)

@@ -47,9 +47,6 @@ namespace
     constexpr int   RoleLogId       { Qt::ItemDataRole::UserRole };         //!< The ID of the element.
     constexpr int   RoleIsLogged    { Qt::ItemDataRole::UserRole + 1 };     //!< The value of the document.
 
-    //!< The key that inserts a child row while the list has the focus.
-    constexpr QKeyCombination   KeyInsertChild  { Qt::CTRL | Qt::SHIFT, Qt::Key_Y };
-
     //!< Draws and toggles a check box, and opens no text editor.
     class CheckCellDelegate : public QStyledItemDelegate
     {
@@ -107,9 +104,9 @@ void ElementListView::buildUi(void)
     mToolbarLayout->setContentsMargins(2, 2, 2, 2);
 
     const QString& entry = mListConfig.entryName;
-    mButtonAdd    = NELusanCommon::createToolButton(mToolbar, QStringLiteral(":/icons/entry add")   , tr("Create and add new %1 entry").arg(entry)      , QKeySequence(Qt::CTRL | Qt::Key_A));
-    mButtonRemove = NELusanCommon::createToolButton(mToolbar, QStringLiteral(":/icons/entry delete"), tr("Delete selected %1 entry").arg(entry)         , QKeySequence(Qt::CTRL | Qt::Key_D));
-    mButtonInsert = NELusanCommon::createToolButton(mToolbar, QStringLiteral(":/icons/entry insert"), tr("Insert new %1 entry above the selected one").arg(entry), QKeySequence(Qt::CTRL | Qt::Key_T));
+    mButtonAdd    = NELusanCommon::createToolButton(mToolbar, QStringLiteral(":/icons/entry add")   , tr("Create and add new %1 entry").arg(entry)      , QKeySequence());
+    mButtonRemove = NELusanCommon::createToolButton(mToolbar, QStringLiteral(":/icons/entry delete"), tr("Delete selected %1 entry").arg(entry)         , QKeySequence());
+    mButtonInsert = NELusanCommon::createToolButton(mToolbar, QStringLiteral(":/icons/entry insert"), tr("Insert new %1 entry above the selected one").arg(entry), QKeySequence());
 
     mToolbarLayout->addWidget(mButtonAdd);
     mToolbarLayout->addWidget(mButtonRemove);
@@ -120,8 +117,8 @@ void ElementListView::buildUi(void)
     {
         const QString& child = mListConfig.childName;
         addToolbarSeparator();
-        mButtonAddChild    = NELusanCommon::createToolButton(mToolbar, QStringLiteral(":/icons/field add")   , tr("Create and add new %1 to the selected entry").arg(child), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A));
-        mButtonRemoveChild = NELusanCommon::createToolButton(mToolbar, QStringLiteral(":/icons/field delete"), tr("Delete selected %1").arg(child)                         , QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_D));
+        mButtonAddChild    = NELusanCommon::createToolButton(mToolbar, QStringLiteral(":/icons/field add")   , tr("Create and add new %1 to the selected entry").arg(child), QKeySequence());
+        mButtonRemoveChild = NELusanCommon::createToolButton(mToolbar, QStringLiteral(":/icons/field delete"), tr("Delete selected %1").arg(child)                         , QKeySequence());
         mButtonInsertChild = NELusanCommon::createToolButton(mToolbar, QStringLiteral(":/icons/field insert"), tr("Insert new %1 above the selected one").arg(child)       , QKeySequence());
         addToolbarButton(mButtonAddChild);
         addToolbarButton(mButtonRemoveChild);
@@ -129,12 +126,22 @@ void ElementListView::buildUi(void)
     }
 
     addToolbarSeparator();
-    mButtonMoveUp   = NELusanCommon::createToolButton(mToolbar, QStringLiteral(":/icons/move up")  , tr("Move selection up.")  , QKeySequence(Qt::CTRL | Qt::Key_Up));
-    mButtonMoveDown = NELusanCommon::createToolButton(mToolbar, QStringLiteral(":/icons/move down"), tr("Move selection down."), QKeySequence(Qt::CTRL | Qt::Key_Down));
+    mButtonMoveUp   = NELusanCommon::createToolButton(mToolbar, QStringLiteral(":/icons/move up")  , tr("Move selection up.")  , QKeySequence());
+    mButtonMoveDown = NELusanCommon::createToolButton(mToolbar, QStringLiteral(":/icons/move down"), tr("Move selection down."), QKeySequence());
     addToolbarButton(mButtonMoveUp);
     addToolbarButton(mButtonMoveDown);
 
+    setButtonKey(mButtonAdd        , QKeyCombination(Qt::CTRL, Qt::Key_A));
+    setButtonKey(mButtonRemove     , QKeyCombination(Qt::CTRL, Qt::Key_D));
+    setButtonKey(mButtonInsert     , QKeyCombination(Qt::CTRL, Qt::Key_T));
+    setButtonKey(mButtonAddChild   , QKeyCombination(Qt::CTRL | Qt::SHIFT, Qt::Key_A));
+    setButtonKey(mButtonRemoveChild, QKeyCombination(Qt::CTRL | Qt::SHIFT, Qt::Key_D));
+    setButtonKey(mButtonInsertChild, QKeyCombination(Qt::CTRL | Qt::SHIFT, Qt::Key_Y));
+    setButtonKey(mButtonMoveUp     , QKeyCombination(Qt::CTRL, Qt::Key_Up));
+    setButtonKey(mButtonMoveDown   , QKeyCombination(Qt::CTRL, Qt::Key_Down));
+
     mTable = new QTreeWidget(mGroup);
+    mTable->installEventFilter(this);
     mTable->setCursor(Qt::PointingHandCursor);
     mTable->setMouseTracking(true);
     mTable->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed | QAbstractItemView::SelectedClicked);
@@ -248,23 +255,35 @@ QToolButton* ElementListView::ctrlButtonMoveDown(void) const
     return mButtonMoveDown;
 }
 
-bool ElementListView::event(QEvent* event)
+void ElementListView::setButtonKey(QToolButton* button, QKeyCombination key)
 {
-    // The main window uses the same key, so the focused list accepts it before the shortcuts are looked up.
-    if (((event->type() == QEvent::ShortcutOverride) || (event->type() == QEvent::KeyPress))
-        && hasChildRows() && mTable->hasFocus()
-        && (static_cast<QKeyEvent*>(event)->keyCombination() == KeyInsertChild))
+    if (button != nullptr)
     {
-        if (event->type() == QEvent::KeyPress)
-        {
-            mButtonInsertChild->click();
-        }
+        mButtonKeys.insert(key.toCombined(), button);
+    }
+}
 
-        event->accept();
-        return true;
+bool ElementListView::eventFilter(QObject* watched, QEvent* event)
+{
+    // The focused list accepts its keys before the shortcuts of the window are looked up.
+    if ((watched == mTable) && mTable->hasFocus() && ((event->type() == QEvent::ShortcutOverride) || (event->type() == QEvent::KeyPress)))
+    {
+        const QKeyEvent* key{ static_cast<const QKeyEvent*>(event) };
+        const Qt::KeyboardModifiers modifiers{ key->modifiers() & ~Qt::KeypadModifier };
+        QToolButton* button{ mButtonKeys.value(QKeyCombination(modifiers, static_cast<Qt::Key>(key->key())).toCombined(), nullptr) };
+        if (button != nullptr)
+        {
+            event->accept();
+            if (event->type() == QEvent::KeyPress)
+            {
+                button->click();
+            }
+
+            return true;
+        }
     }
 
-    return QWidget::event(event);
+    return QWidget::eventFilter(watched, event);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -277,7 +296,12 @@ void ElementListView::addButtonEntry(QMenu& menu, QToolButton* button, const QSt
         return;
 
     QAction* action = menu.addAction(button->icon(), text);
-    action->setShortcut(button->shortcut());
+    const int key{ mButtonKeys.key(button, 0) };
+    if (key != 0)
+    {
+        action->setShortcut(QKeySequence(key));
+    }
+
     action->setEnabled(button->isEnabled());
     action->setToolTip(button->toolTip());
     QObject::connect(action, &QAction::triggered, button, [button]() { button->click(); });
@@ -314,7 +338,6 @@ void ElementListView::fillContextMenu(QMenu& menu)
         menu.addSeparator();
         addButtonEntry(menu, mButtonAddChild   , tr("Add %1").arg(child));
         addButtonEntry(menu, mButtonInsertChild, tr("Insert %1 Above").arg(child));
-        menu.actions().last()->setShortcut(QKeySequence(KeyInsertChild));
         addButtonEntry(menu, mButtonRemoveChild, tr("Delete %1").arg(child));
     }
 

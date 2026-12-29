@@ -1,6 +1,0 @@
-﻿list(APPEND LUSAN_UI
-    ${LUSAN}/view/common/ui/OptionPageLogging.ui
-    ${LUSAN}/view/common/ui/OptionPageProjectDirs.ui
-    ${LUSAN}/view/common/ui/ProjectSettings.ui
-    ${LUSAN}/view/common/ui/WorkspaceSetupDialog.ui
-)

@@ -26,6 +26,7 @@ SMFlowLayout::SMFlowLayout(QWidget* parent /*= nullptr*/, int margin /*= 0*/, in
     , mItems    ( )
     , mHSpace   (hSpacing)
     , mVSpace   (vSpacing)
+    , mCentered (false)
 {
     setContentsMargins(margin, margin, margin, margin);
 }
@@ -94,6 +95,12 @@ void SMFlowLayout::setGeometry(const QRect& rect)
     doLayout(rect, false);
 }
 
+void SMFlowLayout::setCentered(bool isCentered)
+{
+    mCentered = isCentered;
+    invalidate();
+}
+
 void SMFlowLayout::clearItems()
 {
     while (mItems.isEmpty() == false)
@@ -112,13 +119,28 @@ int SMFlowLayout::doLayout(const QRect& rect, bool testOnly) const
     int x = effective.x();
     int y = effective.y();
     int lineHeight = 0;
+    int rowStart = 0;
 
-    for (QLayoutItem* item : mItems)
+    // Moves the items of a finished row down to its middle line.
+    const auto centerRow = [this, testOnly, &lineHeight, &rowStart](int end)
+        {
+            for (int i = rowStart; mCentered && (testOnly == false) && (i < end); ++i)
+            {
+                const QRect place = mItems[i]->geometry();
+                mItems[i]->setGeometry(place.translated(0, (lineHeight - place.height()) / 2));
+            }
+
+            rowStart = end;
+        };
+
+    for (int i = 0; i < mItems.size(); ++i)
     {
+        QLayoutItem* item = mItems[i];
         const QSize hint = item->sizeHint();
         int nextX = x + hint.width() + mHSpace;
         if (((nextX - mHSpace) > effective.right()) && (lineHeight > 0))
         {
+            centerRow(i);
             x = effective.x();
             y = y + lineHeight + mVSpace;
             nextX = x + hint.width() + mHSpace;
@@ -134,5 +156,6 @@ int SMFlowLayout::doLayout(const QRect& rect, bool testOnly) const
         lineHeight = qMax(lineHeight, hint.height());
     }
 
+    centerRow(static_cast<int>(mItems.size()));
     return (y + lineHeight - rect.y()) + margins.bottom();
 }

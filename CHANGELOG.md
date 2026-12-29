@@ -24,7 +24,7 @@ Also included: workspaces that follow the file system, a Validation window with 
 
 | Tested in CI | Windows | Linux | macOS |
 |---|---|---|---|
-| Compiler | MSVC 2022 | GCC | Apple Clang |
+| Compiler | MSVC | GCC | Apple Clang |
 | Qt | 6.8 | 6.4 and 6.8 | 6.11 |
 
 Requires **Qt 6.4+**, **CMake 3.25+** and **Areg SDK 2.0.0** (fetched by the build if not installed).

@@ -1340,6 +1340,9 @@ int main(int argc, char* argv[])
         {
             NEAppThemes::applyTheme(theme);
             QApplication::processEvents();
+
+            // The window is hidden here, and drawing it places its controls as showing it does.
+            window.getOutputScopeLogs().grab();
             if ((duration != nullptr) && (duration->height() < duration->sizeHint().height()))
             {
                 std::printf("  %s: height %d, the text needs %d\n", qPrintable(NEAppThemes::themeDisplayName(theme))

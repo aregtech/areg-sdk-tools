@@ -18,7 +18,6 @@
  ************************************************************************/
 
 #include "lusan/view/common/ProjectSettings.hpp"
-#include "ui/ui_ProjectSettings.h"
 #include "lusan/view/common/OptionPageProjectDirs.hpp"
 #include "lusan/view/common/OptionPageWorkspace.hpp"
 #include "lusan/view/common/OptionPageLogging.hpp"
@@ -27,16 +26,27 @@
 #include "lusan/view/common/MdiMainWindow.hpp"
 #include "lusan/ext/LusanExtensions.hpp"
 
-#include <QAbstractItemView>
-#include <algorithm>
-#include <QtGlobal>
 #include <QAbstractButton>
+#include <QDialogButtonBox>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QListView>
+#include <QScreen>
+#include <QScrollArea>
+#include <QShowEvent>
+#include <QVBoxLayout>
+#include <QtGlobal>
+
+#include <algorithm>
 
 
 ProjectSettings::ProjectSettings(MdiMainWindow* parent)
     : QDialog(parent)
-    , mUi(std::make_unique<Ui::ProjectSettingsDlg>())
-    , mSettingsStackedWidget(std::make_unique<QStackedWidget>(this))
+    , mButtonBox            (nullptr)
+    , mSettingsList         (nullptr)
+    , mPageArea             (nullptr)
+    , mSettingsStackedWidget(new QStackedWidget(this))
+    , mIsSized              (false)
     , mMainWindow           (parent)
     , mModel                (this)
     , mOptionProjectDirs    (new OptionPageProjectDirs(this))
@@ -46,7 +56,6 @@ ProjectSettings::ProjectSettings(MdiMainWindow* parent)
     , mOptionPageUser       (new OptionPageUser(this))
     , mExtensionPages       ( )
 {
-    mUi->setupUi(this);
     setupDialog();
     connectSignals();
 
@@ -71,20 +80,76 @@ void ProjectSettings::setupDialog()
 {
     addSettings();
 
-    mUi->horizontalLayout->setStretch(0, 1);
-    mUi->horizontalLayout->addWidget(mSettingsStackedWidget.get(), 4);
-    mUi->settingsList->setModel(&mModel);
+    setWindowTitle(tr("Options"));
+
+    mButtonBox = new QDialogButtonBox(QDialogButtonBox::StandardButton::Ok | QDialogButtonBox::StandardButton::Cancel | QDialogButtonBox::StandardButton::Apply, this);
+    mButtonBox->setObjectName(QStringLiteral("buttonBox"));
+    mButtonBox->setLayoutDirection(Qt::LayoutDirection::RightToLeft);
+
+    QGroupBox* group = new QGroupBox(tr("Options:"), this);
+    mSettingsList = new QListView(group);
+    mSettingsList->setObjectName(QStringLiteral("settingsList"));
+    mSettingsList->setSizePolicy(QSizePolicy::Policy::Preferred, QSizePolicy::Policy::Preferred);
+    mSettingsList->setToolTip(tr("List of available options"));
+    mSettingsList->setSizeAdjustPolicy(QAbstractScrollArea::SizeAdjustPolicy::AdjustToContents);
+    mSettingsList->setEditTriggers(QAbstractItemView::EditTrigger::NoEditTriggers);
+    mSettingsList->setSpacing(5);
+    mSettingsList->setSelectionRectVisible(true);
+    mSettingsList->setModel(&mModel);
+
+    QVBoxLayout* groupLayout = new QVBoxLayout(group);
+    groupLayout->setContentsMargins(5, 5, 5, 5);
+    groupLayout->addWidget(mSettingsList);
+
+    mPageArea = new QScrollArea(this);
+    mPageArea->setFrameShape(QFrame::Shape::NoFrame);
+    mPageArea->setWidgetResizable(true);
+    mPageArea->setFocusPolicy(Qt::FocusPolicy::NoFocus);
+    mPageArea->setWidget(mSettingsStackedWidget);
+
+    QHBoxLayout* pages = new QHBoxLayout();
+    pages->addWidget(group, 1);
+    pages->addWidget(mPageArea, 4);
+
+    QHBoxLayout* buttons = new QHBoxLayout();
+    buttons->addStretch(1);
+    buttons->addWidget(mButtonBox);
+
+    QVBoxLayout* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(10, 10, 10, 8);
+    layout->addLayout(pages, 1);
+    layout->addLayout(buttons);
 
     selectPage(0);
-    setFixedSize(size());
+}
+
+void ProjectSettings::showEvent(QShowEvent* event)
+{
+    if (mIsSized == false)
+    {
+        mIsSized = true;
+
+        // The list of the pages takes a fifth of the width.
+        const QSize page{ mSettingsStackedWidget->sizeHint() };
+        const QMargins margins{ layout()->contentsMargins() };
+
+        // On a small screen the pages scroll and keep the full height of their fields.
+        mSettingsStackedWidget->setMinimumHeight(page.height());
+        const QSize around{ margins.left() + margins.right() + layout()->spacing()
+                          , margins.top() + margins.bottom() + layout()->spacing() + mButtonBox->sizeHint().height() };
+        const QSize wanted{ QSize((page.width() * 5) / 4, page.height()) + around };
+        resize(wanted.expandedTo(QSize(835, 500)).boundedTo(screen()->availableSize() - QSize(40, 80)));
+    }
+
+    QDialog::showEvent(event);
 }
 
 void ProjectSettings::connectSignals() const
 {
-    connect(mUi->settingsList   , &QAbstractItemView::clicked, this, &ProjectSettings::onSettingsListSelectionChanged);
-    connect(mUi->buttonBox      , &QDialogButtonBox::clicked , this, &ProjectSettings::onButtonClicked);
-    disconnect(mUi->buttonBox   , &QDialogButtonBox::accepted, this, &QDialog::accept); // disable passing to QDialog
-    connect(mUi->buttonBox      , &QDialogButtonBox::accepted, this, &ProjectSettings::onAcceptClicked);
+    connect(mSettingsList       , &QAbstractItemView::clicked, this, &ProjectSettings::onSettingsListSelectionChanged);
+    connect(mButtonBox          , &QDialogButtonBox::clicked , this, &ProjectSettings::onButtonClicked);
+    connect(mButtonBox          , &QDialogButtonBox::rejected, this, &QDialog::reject);
+    connect(mButtonBox          , &QDialogButtonBox::accepted, this, &ProjectSettings::onAcceptClicked);
     
     connect(mOptionProjectDirs  , &OptionPageProjectDirs::signalWorkspaceLocationsChanged, this
             , [this](const OptionPageBase::sWorkspaceDir & sources, const OptionPageBase::sWorkspaceDir& includes, const OptionPageBase::sWorkspaceDir& delivery, const OptionPageBase::sWorkspaceDir& logs) {
@@ -138,7 +203,7 @@ void ProjectSettings::addSettings()
 
 void ProjectSettings::onButtonClicked(QAbstractButton* button)
 {
-    QDialogButtonBox::ButtonRole const role = mUi->buttonBox->buttonRole(button);
+    QDialogButtonBox::ButtonRole const role = mButtonBox->buttonRole(button);
     if (QDialogButtonBox::ButtonRole::ApplyRole == role)
     {
         mOptionProjectDirs->applyChanges();
@@ -205,5 +270,5 @@ void ProjectSettings::onAcceptClicked()
 void ProjectSettings::selectPage(int const index) const
 {
     selectSetting(index);
-    mUi->settingsList->setCurrentIndex(mModel.index(index));
+    mSettingsList->setCurrentIndex(mModel.index(index));
 }

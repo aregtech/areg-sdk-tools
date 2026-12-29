@@ -225,8 +225,11 @@ protected:
 // Hidden methods
 //////////////////////////////////////////////////////////////////////////
 protected:
-    //!< Inserts a child row if its key is pressed while the list has the focus.
-    bool event(QEvent* event) override;
+    //!< Clicks the button of a pressed key while the list has the focus.
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
+    //!< Sets the key that clicks the button while the list has the focus.
+    void setButtonKey(QToolButton* button, QKeyCombination key);
 
     //!< The group the list sits in, and the toolbar the buttons sit on.
     inline QGroupBox* ctrlGroupBox(void) const;
@@ -239,13 +242,13 @@ protected:
     void addToolbarButton(QToolButton* button);
 
     /**
-     * \brief   Appends one menu entry mirroring a toolbar button: the icon, the shortcut and the
+     * \brief   Appends one menu entry mirroring a toolbar button: the icon, the key and the
      *          enabled state come from the button, and the entry clicks it.
      * \param   menu    The menu to append to.
      * \param   button  The button the entry stands for; a null button appends nothing.
      * \param   text    The entry text.
      **/
-    static void addButtonEntry(QMenu& menu, QToolButton* button, const QString& text);
+    void addButtonEntry(QMenu& menu, QToolButton* button, const QString& text);
 
 private slots:
     void onContextMenuRequested(const QPoint& pos);
@@ -297,6 +300,7 @@ private:
     QToolButton*            mButtonInsertChild;  //!< Inserts a child row above the selected one.
     QToolButton*            mButtonMoveUp;       //!< Moves the selected row one position up.
     QToolButton*            mButtonMoveDown;     //!< Moves the selected row one position down.
+    QHash<int, QToolButton*> mButtonKeys;        //!< The buttons by the key that clicks them.
     eRowOrder               mRowOrder;           //!< The order the rows are shown in.
     bool                    mCanMoveUp;          //!< The document allows to move the selected row up.
     bool                    mCanMoveDown;        //!< The document allows to move the selected row down.

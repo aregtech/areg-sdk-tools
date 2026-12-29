@@ -19,6 +19,7 @@
 
 #include "lusan/view/common/NaviFileSystem.hpp"
 
+#include "lusan/view/common/NEItemViewKeys.hpp"
 #include "lusan/app/LusanApplication.hpp"
 #include "lusan/common/NELusanCommon.hpp"
 #include "lusan/model/common/FileSystemFilter.hpp"
@@ -794,6 +795,8 @@ void NaviFileSystem::setupSignals()
     connect(ctrlToolOpen()          , &QToolButton::clicked,      this, &NaviFileSystem::onToolOpenSelectedClicked);
     connect(ctrlToolDelete()        , &QToolButton::clicked,      this, &NaviFileSystem::onToolDeleteSelectedClicked);
     connect(ctrlToolNaviRoot()      , &QToolButton::clicked,      this, &NaviFileSystem::onToolNaviRootClicked);
+    NEItemViewKeys::install(*ctrlTable());
+
     // `activated` rather than `doubleClicked`: it covers both the double-click and Enter, and it
     // fires once per gesture, so a file that fails to open cannot report its failure twice.
     connect(ctrlTable()             , &QTreeView::activated,      this, &NaviFileSystem::onTreeViewOpenRequested);

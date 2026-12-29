@@ -1,6 +1,4 @@
-﻿include("${LUSAN}/view/si/ui/CMakeLists.txt")
-
-list(APPEND LUSAN_SRC
+﻿list(APPEND LUSAN_SRC
     ${LUSAN}/view/si/ServiceInterface.cpp
     ${LUSAN}/view/si/SIOverview.cpp
 )

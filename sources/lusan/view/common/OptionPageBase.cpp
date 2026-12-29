@@ -52,6 +52,16 @@ void OptionPageBase::updateWorkspaceDirectories(const sWorkspaceDir & /*sources*
 {
 }
 
+QLabel* OptionPageBase::createTitle(const QString& title)
+{
+    QLabel* label = new QLabel(title, this);
+    QFont face{ label->font() };
+    face.setBold(true);
+    face.setPointSizeF(face.pointSizeF() * 1.45);
+    label->setFont(face);
+    return label;
+}
+
 QFormLayout* OptionPageBase::addSection(const QString& title)
 {
     QVBoxLayout* stack{ static_cast<QVBoxLayout *>(layout()) };

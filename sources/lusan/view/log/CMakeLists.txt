@@ -1,6 +1,4 @@
-﻿include(${LUSAN}/view/log/ui/CMakeLists.txt)
-
-list(APPEND LUSAN_SRC
+﻿list(APPEND LUSAN_SRC
     ${LUSAN}/view/log/LiveLogViewer.cpp
     ${LUSAN}/view/log/LogEmptyState.cpp
     ${LUSAN}/view/log/LogFilterChips.cpp

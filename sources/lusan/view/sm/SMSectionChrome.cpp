@@ -25,12 +25,12 @@
 #include "lusan/view/sm/SMAccordion.hpp"
 #include "lusan/view/sm/SMToolIcons.hpp"
 
+#include <QApplication>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QIcon>
-#include <QKeyCombination>
+#include <QKeyEvent>
 #include <QLabel>
-#include <QShortcut>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -125,6 +125,52 @@ SMSectionChrome::SMSectionChrome(QWidget* parent /*= nullptr*/)
     // The button starts in step with the accordion (compact by default); a host overrides it via
     // setCompact() when its tab wants several sections open at once.
     mCompactBtn->setChecked(mAccordion->isCompact());
+
+    connect(qApp, &QApplication::focusChanged, this, [this](QWidget* old, QWidget* now)
+    {
+        if (old != nullptr)
+        {
+            old->removeEventFilter(this);
+        }
+
+        if ((now != nullptr) && ((now == this) || isAncestorOf(now)))
+        {
+            now->installEventFilter(this);
+        }
+    });
+}
+
+bool SMSectionChrome::eventFilter(QObject* watched, QEvent* event)
+{
+    if ((event->type() != QEvent::ShortcutOverride) && (event->type() != QEvent::KeyPress))
+        return QWidget::eventFilter(watched, event);
+
+    // The main window uses the same keys, so the nearest chrome accepts them before the shortcuts are looked up.
+    const QKeyEvent* key{ static_cast<const QKeyEvent*>(event) };
+    const int index{ key->key() - Qt::Key_1 };
+    if (((key->modifiers() & ~Qt::KeypadModifier) != Qt::AltModifier) || (index < 0))
+        return QWidget::eventFilter(watched, event);
+
+    for (QWidget* widget = qobject_cast<QWidget*>(watched); widget != nullptr; widget = widget->parentWidget())
+    {
+        const SMSectionChrome* chrome{ qobject_cast<const SMSectionChrome*>(widget) };
+        QToolButton* button{ chrome != nullptr ? chrome->sectionButton(index) : nullptr };
+        if (button == nullptr)
+            continue;
+
+        if (chrome != this)
+            break;
+
+        event->accept();
+        if (event->type() == QEvent::KeyPress)
+        {
+            button->click();
+        }
+
+        return true;
+    }
+
+    return QWidget::eventFilter(watched, event);
 }
 
 QToolButton* SMSectionChrome::makeTool(const QString& name, const QIcon& icon, const QString& tip, bool checkable)
@@ -154,12 +200,6 @@ int SMSectionChrome::addSection(const QIcon& icon, const QString& title, QWidget
         mAccordion->setSectionOpen(index, checked);
         mSectionBtns[index]->setChecked(mAccordion->isSectionOpen(index));
     });
-
-    // Alt+1 to Alt+N press the Nth section button, so button, header and shortcut stay one code
-    // path. The shortcut is scoped to the chrome and its children.
-    QShortcut* jumpKey = new QShortcut(QKeySequence(QKeyCombination(Qt::AltModifier, static_cast<Qt::Key>(Qt::Key_1 + index))), this);
-    jumpKey->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(jumpKey, &QShortcut::activated, this, [this, index]() { mSectionBtns[index]->click(); });
 
     return index;
 }

@@ -102,6 +102,8 @@
         <file alias="computer">icons/ui-computer.svg</file>
         <file alias="rename">icons/ui-rename.svg</file>
         <file alias="close">icons/ui-close.svg</file>
+        <file alias="step-next">icons/ui-step-next.svg</file>
+        <file alias="step-previous">icons/ui-step-previous.svg</file>
         <file alias="scroll-top">icons/ui-scroll-top.svg</file>
         <file alias="scroll-bottom">icons/ui-scroll-bottom.svg</file>
     </qresource>

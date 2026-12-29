@@ -313,6 +313,15 @@ static void sweepObjectNames(StateMachineModel& model, uint32_t transId, const Q
             pump(50);
             check(jumps == 1, "a double-clicked finding asks for a jump");
             check(jumpedTo != 0, "the jump names the offending element");
+
+            // Enter does the same on every system.
+            panel.activateWindow();
+            findings->setCurrentItem(row);
+            findings->setFocus();
+            QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+            QApplication::sendEvent(findings, &enter);
+            pump(50);
+            check(jumps == 2, "Enter on a finding asks for a jump");
         }
 
         // An advisory finding is filed under a shifted id. Reading one as a plain number lands on

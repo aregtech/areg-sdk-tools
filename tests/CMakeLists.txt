@@ -173,6 +173,13 @@ lusan_add_test(list_sort_tests TARGET lusan_list_sort_tests LABEL ui SOURCE comm
 # The mark that keeps the values of an element out of the logs.
 lusan_add_test(log_value_tests TARGET lusan_log_value_tests LABEL ui SOURCE common/LogValueTests.cpp)
 
+# The keys of the main window and of its panels, none of them owned twice.
+lusan_add_test(key_tests TARGET lusan_key_tests LABEL ui SOURCE common/KeyTests.cpp)
+
+# The dialogs and the Scope Output window at any text size.
+lusan_add_test(window_layout_tests TARGET lusan_window_layout_tests LABEL ui SOURCE common/WindowLayoutTests.cpp
+               ARGS ${CMAKE_CURRENT_BINARY_DIR}/window-layout-shots)
+
 # The guarantees the main window gives its document and log windows.
 lusan_add_test(mdi_window_tests TARGET lusan_mdi_window_tests LABEL ui SOURCE common/MdiWindowTests.cpp)
 

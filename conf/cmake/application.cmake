@@ -27,7 +27,6 @@ get_filename_component(LUSAN_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 #
 macro(lusan_setup_dependencies)
 
-    set(CMAKE_AUTOUIC ON)
     set(CMAKE_AUTOMOC ON)
     set(CMAKE_AUTORCC ON)
 
@@ -41,7 +40,6 @@ macro(lusan_setup_dependencies)
     set(LUSAN_SRC)
     set(LUSAN_HDR)
     set(LUSAN_RES)
-    set(LUSAN_UI)
     set(LUSAN_TRANS)
 
     include("${LUSAN_CMAKE_CONFIG}/edition.cmake")
@@ -137,6 +135,11 @@ function(lusan_use_utf8_paths target)
 
     if (MSVC)
         target_sources(${target} PRIVATE "${LUSAN_BASE}/lusan/res/lusan.manifest")
+    elseif (WIN32)
+        # Other compilers take the manifest as a resource: 1 is its place in a program, 24 its type.
+        set(_manifest "${CMAKE_CURRENT_BINARY_DIR}/lusan-manifest.rc")
+        file(CONFIGURE OUTPUT "${_manifest}" CONTENT "1 24 \"${LUSAN_BASE}/lusan/res/lusan.manifest\"\n" @ONLY)
+        target_sources(${target} PRIVATE "${_manifest}")
     endif()
 
 endfunction(lusan_use_utf8_paths)
@@ -176,7 +179,7 @@ function(lusan_add_core target)
         set(_core_type SHARED)
     endif()
 
-    add_library(${_core} ${_core_type} ${LUSAN_UI} ${LUSAN_HDR} ${_core_sources})
+    add_library(${_core} ${_core_type} ${LUSAN_HDR} ${_core_sources})
     target_include_directories(${_core} PUBLIC ${LUSAN_BASE} ${LUSAN_THIRDPARTY})
     target_link_libraries(${_core} PUBLIC
         Qt${QT_VERSION_MAJOR}::Widgets

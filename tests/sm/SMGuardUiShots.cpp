@@ -62,6 +62,7 @@
 #include <QLabel>
 #include <QLayout>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMimeData>
 #include <QPushButton>
 #include <QScreen>
@@ -361,6 +362,28 @@ int main(int argc, char** argv)
         pump(50);
         check(data->symbolRowCount() == all, "clearing the search restores the whole universe");
         grab(&bar, grabDir, "guard-data-catalog.png");
+
+        // Enter in the two lists inserts the selected entry, on every system.
+        const auto insertsByEnter = [&](const QString& name, const QString& text) {
+                setGuard(model, transId, QString());
+                pump(300);
+                QListWidget* list{ bar.findChild<QListWidget*>(name) };
+                const QList<QListWidgetItem*> found{ list != nullptr ? list->findItems(text, Qt::MatchContains) : QList<QListWidgetItem*>() };
+                if (found.isEmpty())
+                    return false;
+
+                list->setCurrentItem(found.last());
+                list->setFocus();
+                QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+                QApplication::sendEvent(list, &enter);
+                pump(100);
+                return field->committableText().contains(text);
+            };
+        bar.activateWindow();
+        check(insertsByEnter(QStringLiteral("smGuardDataList"), QStringLiteral("has_waiting")), "Enter inserts the entry of the Data list");
+        bar.accordion()->setCurrentIndex(1);
+        pump(50);
+        check(insertsByEnter(QStringLiteral("smGuardCallsList"), QStringLiteral("has_waiting")), "Enter inserts the entry of the Conditions list");
     }
 
     // ---- inserting a condition lands the caret ON its first unmapped formal ----------

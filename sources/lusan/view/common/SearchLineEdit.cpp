@@ -229,8 +229,10 @@ void SearchLineEdit::keyPressEvent(QKeyEvent* event)
 {
     if ((event->key() == Qt::Key_F3) || (event->key() == Qt::Key_Return) || (event->key() == Qt::Key_Enter))
     {
+        // Shift+F3 searches against the chosen direction.
+        const bool isTurned{ (event->key() == Qt::Key_F3) && ((event->modifiers() & Qt::ShiftModifier) != 0) };
         emit signalButtonSearchClicked(true);
-        emit signalSearchText(text(), isMatchCaseChecked(), isMatchWordChecked(), isWildCardChecked(), isBackwardChecked());
+        emit signalSearchText(text(), isMatchCaseChecked(), isMatchWordChecked(), isWildCardChecked(), isBackwardChecked() != isTurned);
         event->accept();
         return;
     }

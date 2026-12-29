@@ -139,7 +139,7 @@ What changed in each version is in [`CHANGELOG.md`](CHANGELOG.md).
 |---|---|
 | **Qt** | 6.4 or newer (Widgets, LinguistTools) |
 | **CMake** | 3.25 or newer |
-| **Compiler** | C++17: MSVC 2022, GCC, Clang, Apple Clang |
+| **Compiler** | C++17: MSVC 2022 or newer, GCC, Clang, Apple Clang |
 | **Areg SDK** | 2.0.0. Fetched automatically when it is not installed |
 | **Network** | the first configure fetches the Areg SDK and the Qt Advanced Docking System |
 

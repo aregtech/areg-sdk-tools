@@ -209,6 +209,15 @@ public:
     LogSearchModel::sFoundPos startSearch(const QString& searchPhrase, uint32_t startAt, bool isMatchCase, bool isMatchWord, bool isWildcard, bool isBackward);
 
     /**
+     * \brief   Moves to the next hit in the given direction. After the last hit it goes on with
+     *          the first one, and a phrase with a single hit stays on it.
+     * \param   lastFound   The row of the last hit.
+     * \param   isBackward  True to search toward the first row.
+     * \return  Returns the place of the hit, or an invalid place if the phrase is nowhere.
+     **/
+    LogSearchModel::sFoundPos stepSearch(uint32_t lastFound, bool isBackward);
+
+    /**
      * \brief   Continues searching for the next occurrence of the search phrase in the log messages.
      *          It starts searching from the last found position.
      * \param   lastFound   The last found position to continue searching from.

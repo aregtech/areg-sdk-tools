@@ -19,6 +19,7 @@
 
 #include "lusan/view/common/DocValidationPanel.hpp"
 
+#include "lusan/view/common/NEItemViewKeys.hpp"
 #include "lusan/model/common/DocModelNotifier.hpp"
 #include "lusan/model/common/DocRuleChecks.hpp"
 #include "lusan/model/common/DocRules.hpp"
@@ -145,6 +146,7 @@ void DocValidationPanel::buildUi()
 
     outer->addWidget(mList);
 
+    NEItemViewKeys::install(*mList);
     connect(mList, &QTreeWidget::itemActivated, this, &DocValidationPanel::onItemActivated);
     connect(mList, &QTreeWidget::itemDoubleClicked, this, &DocValidationPanel::onItemActivated);
 

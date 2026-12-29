@@ -382,6 +382,9 @@ protected:
      **/
     bool eventFilter(QObject* watched, QEvent* event) override;
 
+    //!< Opens the find field with its key while the focus is in the panel.
+    bool event(QEvent* event) override;
+
     /**
      * \brief   Gives the leading show and hide column its fixed width and takes the tree
      *          indentation out of it, so every box sits at the same place.

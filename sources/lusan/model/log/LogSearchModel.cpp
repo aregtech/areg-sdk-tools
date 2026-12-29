@@ -97,6 +97,20 @@ LogSearchModel::sFoundPos LogSearchModel::startSearch(const QString& searchPhras
     return nextSearch(mRowBegin);
 }
 
+LogSearchModel::sFoundPos LogSearchModel::stepSearch(uint32_t lastFound, bool isBackward)
+{
+    mIsBackward = isBackward;
+    mRowBegin   = lastFound;
+    LogSearchModel::sFoundPos result{ nextSearch(lastFound) };
+    if ((isValidPosition(result) == false) && isValidPosition(lastFound))
+    {
+        // No other row has the phrase, the rest of the start row is still to check.
+        result = startSearch(QString(mSearchPhrase), lastFound, mIsMatchCase, mIsMatchWord, mIsWildcard, isBackward);
+    }
+
+    return result;
+}
+
 LogSearchModel::sFoundPos LogSearchModel::nextSearch(uint32_t lastFound)
 {
     LogSearchModel::sFoundPos result{};

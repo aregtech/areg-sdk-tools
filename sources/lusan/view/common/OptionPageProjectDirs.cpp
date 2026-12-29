@@ -18,18 +18,32 @@
  ************************************************************************/
 
 #include "lusan/view/common/OptionPageProjectDirs.hpp"
-#include "ui/ui_OptionPageProjectDirs.h"
 
 #include "lusan/app/LusanApplication.hpp"
 
 #include <QDialog>
 #include <QFileDialog>
+#include <QGridLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QVBoxLayout>
 
 OptionPageProjectDirs::OptionPageProjectDirs(QDialog *parent)
-    : OptionPageBase(parent)
-    , mUi           (std::make_unique<Ui::OptionPageProjectDirsDlg>())
+    : OptionPageBase    (parent)
+    , mEditRoot         (nullptr)
+    , mEditSources      (nullptr)
+    , mEditIncludes     (nullptr)
+    , mEditDelivery     (nullptr)
+    , mEditLogs         (nullptr)
+    , mTextDescription  (nullptr)
+    , mBrowseSources    (nullptr)
+    , mBrowseIncludes   (nullptr)
+    , mBrowseDelivery   (nullptr)
+    , mBrowseLogs       (nullptr)
 {
-    mUi->setupUi(this);
+    setupWidgets();
     connectSignalHandlers();
     initializePathsWithCurrentWorkspaceData();
 }
@@ -38,12 +52,58 @@ OptionPageProjectDirs::~OptionPageProjectDirs()
 {
 }
 
+void OptionPageProjectDirs::setupWidgets()
+{
+    QGridLayout* grid = new QGridLayout();
+    const auto addRow = [this, grid](const QString& title, const char* name, const QString& hint) {
+            const int row{ grid->rowCount() };
+            QLineEdit* edit = new QLineEdit(this);
+            edit->setObjectName(QLatin1String(name));
+            edit->setPlaceholderText(hint);
+            grid->addWidget(new QLabel(title, this), row, 0);
+            grid->addWidget(edit, row, 1);
+            return edit;
+        };
+    const auto addBrowse = [this, grid](const char* name) {
+            QPushButton* button = new QPushButton(tr("Browse"), this);
+            button->setObjectName(QLatin1String(name));
+            grid->addWidget(button, grid->rowCount() - 1, 2);
+            return button;
+        };
+
+    mEditRoot       = addRow(tr("Workspace Directory:"), "rootDirEdit"    , QString());
+    mEditRoot->setReadOnly(true);
+    mEditSources    = addRow(tr("Sources Directory:")  , "sourceDirEdit"  , tr("Set the sources directory"));
+    mBrowseSources  = addBrowse("sourceDirBrowseBtn");
+    mEditIncludes   = addRow(tr("Includes Directory:") , "includeDirEdit" , tr("Set the includes directory"));
+    mBrowseIncludes = addBrowse("includeDirBrowseBtn");
+    mEditDelivery   = addRow(tr("Delivery Directory:") , "deliveryDirEdit", tr("Set the delivery directory"));
+    mBrowseDelivery = addBrowse("deliveryDirBrowseBtn");
+    mEditLogs       = addRow(tr("Logs Directory:")     , "logDirEdit"     , tr("Set the logs directory"));
+    mBrowseLogs     = addBrowse("logDirBrowseBtn");
+
+    mTextDescription = new QPlainTextEdit(this);
+    mTextDescription->setObjectName(QStringLiteral("workspaceEdit"));
+    mTextDescription->setPlaceholderText(tr("Make description of workspace here"));
+    const int last{ grid->rowCount() };
+    grid->addWidget(new QLabel(tr("Workspace Description:"), this), last, 0, Qt::AlignmentFlag::AlignLeft | Qt::AlignmentFlag::AlignTop);
+    grid->addWidget(mTextDescription, last, 1, 1, 2);
+    grid->setRowStretch(last, 1);
+    grid->setColumnStretch(1, 1);
+
+    QVBoxLayout* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(10, 10, 10, 10);
+    layout->addWidget(createTitle(tr("Set Workspace Directories")));
+    layout->addSpacing(6);
+    layout->addLayout(grid, 1);
+}
+
 void OptionPageProjectDirs::connectSignalHandlers()
 {
-    connect(mUi->sourceDirBrowseBtn     , &QPushButton::clicked, this, &OptionPageProjectDirs::onSourceDirBrowseBtnClicked);
-    connect(mUi->includeDirBrowseBtn    , &QPushButton::clicked, this, &OptionPageProjectDirs::onIncludeDirBrowseBtnClicked);
-    connect(mUi->deliveryDirBrowseBtn   , &QPushButton::clicked, this, &OptionPageProjectDirs::onDeliveryDirBrowseBtnClicked);
-    connect(mUi->logDirBrowseBtn        , &QPushButton::clicked, this, &OptionPageProjectDirs::onLogDirBrowseBtnClicked);
+    connect(mBrowseSources , &QPushButton::clicked, this, &OptionPageProjectDirs::onSourceDirBrowseBtnClicked);
+    connect(mBrowseIncludes, &QPushButton::clicked, this, &OptionPageProjectDirs::onIncludeDirBrowseBtnClicked);
+    connect(mBrowseDelivery, &QPushButton::clicked, this, &OptionPageProjectDirs::onDeliveryDirBrowseBtnClicked);
+    connect(mBrowseLogs    , &QPushButton::clicked, this, &OptionPageProjectDirs::onLogDirBrowseBtnClicked);
     
     connect(ctrlSources()               , &QLineEdit::textChanged   , this, [this](){
         emit signalWorkspaceLocationsChanged( sWorkspaceDir{true, ctrlSources()->text()}
@@ -124,7 +184,7 @@ void OptionPageProjectDirs::initializePathsWithCurrentWorkspaceData() const
     ctrlIncludes()->setText(currentWorkspace.getDirIncludes());
     ctrlDelivery()->setText(currentWorkspace.getDirDelivery());
     ctrlLogs()->setText(currentWorkspace.getDirLogs());
-    mUi->workspaceEdit->setPlainText(currentWorkspace.getWorkspaceDescription());
+    mTextDescription->setPlainText(currentWorkspace.getWorkspaceDescription());
 }
 
 void OptionPageProjectDirs::applyChanges()
@@ -136,7 +196,7 @@ void OptionPageProjectDirs::applyChanges()
     currentWorkspace.setDirIncludes(ctrlIncludes()->text());
     currentWorkspace.setDirDelivery(ctrlDelivery()->text());
     currentWorkspace.setDirLogs(ctrlLogs()->text());
-    currentWorkspace.setWorkspaceDescription(mUi->workspaceEdit->toPlainText());
+    currentWorkspace.setWorkspaceDescription(mTextDescription->toPlainText());
 
     OptionsManager& optionsManager = LusanApplication::getOptions();
     optionsManager.updateWorkspace(currentWorkspace);
@@ -160,25 +220,25 @@ void OptionPageProjectDirs::updateWorkspaceDirectories( const sWorkspaceDir& /*s
 
 inline QLineEdit* OptionPageProjectDirs::ctrlRoot() const
 {
-    return mUi->rootDirEdit;
+    return mEditRoot;
 }
 
 inline QLineEdit* OptionPageProjectDirs::ctrlSources() const
 {
-    return mUi->sourceDirEdit;
+    return mEditSources;
 }
 
 inline QLineEdit* OptionPageProjectDirs::ctrlIncludes() const
 {
-    return mUi->includeDirEdit;
+    return mEditIncludes;
 }
 
 inline QLineEdit* OptionPageProjectDirs::ctrlDelivery() const
 {
-    return mUi->deliveryDirEdit;
+    return mEditDelivery;
 }
 
 inline QLineEdit* OptionPageProjectDirs::ctrlLogs() const
 {
-    return mUi->logDirEdit;
+    return mEditLogs;
 }

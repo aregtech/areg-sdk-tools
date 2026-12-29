@@ -1851,7 +1851,6 @@ inline void MdiMainWindow::initAction(QAction& act, const QIcon& icon, QString t
 void MdiMainWindow::_createActions()
 {
     initAction(mActNewWorkspace, NELusanCommon::iconNewWorkspace(NELusanCommon::SizeBig), tr("New &Workspace"));
-    mActNewWorkspace.setShortcut(QKeyCombination(Qt::Modifier::CTRL, Qt::Key::Key_W));
     mActNewWorkspace.setStatusTip(tr("Create a new workspace, restarts application"));
     connect(&mActNewWorkspace, &QAction::triggered, this, [](){LusanApplication::newWorkspace();});
     
@@ -1898,6 +1897,7 @@ void MdiMainWindow::_createActions()
     connect(&mActFileSaveAs, &QAction::triggered, this, &MdiMainWindow::onFileSaveAs);
 
     initAction(mActFileClose, QIcon(), tr("Cl&ose"));
+    mActFileClose.setShortcuts(QKeySequence::Close);
     mActFileClose.setStatusTip(tr("Close the active window"));
     connect(&mActFileClose, &QAction::triggered, &mMdiArea, &QMdiArea::closeActiveSubWindow);
 
@@ -1983,6 +1983,9 @@ void MdiMainWindow::_createActions()
     connect(&mActOffViewLogs, &QAction::triggered, this, [this] () {
         showNaviPanel(NavigationDock::NaviOfflineLogs);
     });
+
+    // These actions are in no menu, so the window carries them for their keys.
+    addActions({ &mActViewWokspace, &mActViewLogs, &mActOffViewLogs });
 
     initAction(mActViewOutput, NELusanCommon::iconViewOutputWindow(NELusanCommon::SizeBig), tr("&Output Window"));
     mActViewOutput.setStatusTip(tr("View Output Window"));
