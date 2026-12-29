@@ -1133,7 +1133,7 @@ void MdiMainWindow::onShowMenuDesign()
         const QString redoText = SMDesign::tr("Redo");
         for (const SMDesign::ToolGroup& group : groups)
         {
-            mDesignMenu->addSection(group.title);
+            QMenu* subMenu = mDesignMenu->addMenu(group.title);
             for (QAction* action : group.actions)
             {
                 if ((action->text() == undoText) || (action->text() == redoText))
@@ -1141,7 +1141,7 @@ void MdiMainWindow::onShowMenuDesign()
                     continue;
                 }
 
-                mDesignMenu->addAction(action);
+                subMenu->addAction(action);
             }
         }
     }
