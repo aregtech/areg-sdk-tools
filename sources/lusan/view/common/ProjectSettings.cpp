@@ -133,6 +133,9 @@ void ProjectSettings::showEvent(QShowEvent* event)
         // The list of the pages takes a fifth of the width.
         const QSize page{ mSettingsStackedWidget->sizeHint() };
         const QMargins margins{ layout()->contentsMargins() };
+
+        // On a small screen the pages scroll and keep the full height of their fields.
+        mSettingsStackedWidget->setMinimumHeight(page.height());
         const QSize around{ margins.left() + margins.right() + layout()->spacing()
                           , margins.top() + margins.bottom() + layout()->spacing() + mButtonBox->sizeHint().height() };
         const QSize wanted{ QSize((page.width() * 5) / 4, page.height()) + around };

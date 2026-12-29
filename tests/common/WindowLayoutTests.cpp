@@ -114,8 +114,7 @@ namespace
             const QLabel* label{ qobject_cast<QLabel*>(control) };
             const QString name{ button != nullptr ? button->text() : (label != nullptr ? label->text().left(40) : control->objectName()) };
             const QSize need{ neededSize(*control) };
-            // One missing pixel is taken from the empty border of a control, not from its text.
-            if ((need.width() > control->width() + 1) || (need.height() > control->height() + 1))
+            if ((need.width() > control->width()) || (need.height() > control->height()))
             {
                 result.append(QStringLiteral("'%1' needs %2 x %3 and has %4 x %5").arg(name).arg(need.width()).arg(need.height()).arg(control->width()).arg(control->height()));
             }
@@ -199,7 +198,7 @@ namespace
 
             if (pages != nullptr)
             {
-                checkGrows(dialog, *pages, QStringLiteral("Options") + size);
+                checkGrows(dialog, *pages->parentWidget(), QStringLiteral("Options") + size);
             }
         }
 
