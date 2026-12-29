@@ -1866,8 +1866,7 @@ void MdiMainWindow::_createActions()
     connect(&mActFileNewFSM, &QAction::triggered, this, &MdiMainWindow::onFileNewFSM);
 
     initAction(mActFileNewDT, NELusanCommon::iconDataTypeDocument(NELusanCommon::SizeBig), tr("New &Data Types"));
-    // Ctrl+Shift+D and Ctrl+Shift+T already belong to the Data Types page toolbar (delete and
-    // insert a field), and a window shortcut that repeats one of those fires neither.
+    // A list with child rows takes this key while it has the focus, and inserts a child row.
     mActFileNewDT.setShortcut(QKeyCombination(Qt::Modifier::CTRL | Qt::Modifier::SHIFT, Qt::Key::Key_Y));
     mActFileNewDT.setStatusTip(tr("Create a new data type document"));
     connect(&mActFileNewDT, &QAction::triggered, this, &MdiMainWindow::onFileNewDT);

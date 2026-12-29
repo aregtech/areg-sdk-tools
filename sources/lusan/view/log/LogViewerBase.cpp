@@ -47,6 +47,7 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QFileInfo>
 #include <QFontDatabase>
 #include <QHeaderView>
 #include <QGuiApplication>
@@ -68,6 +69,8 @@
 #include <QUndoStack>
 
 #include <algorithm>
+#include <filesystem>
+#include <system_error>
 
 namespace
 {
@@ -885,7 +888,10 @@ bool LogViewerBase::writeToFile(const QString& filePath)
         const QString oldLocation{ mLogModel->getDatabasePath() };
         if (oldLocation.isEmpty() == false)
         {
-            result = areg::File::copy_file(oldLocation.toStdString().c_str(), filePath.toStdString().c_str(), true);
+            // The database already holds every log, so there is nothing to write into the same file.
+            std::error_code error;
+            result = std::filesystem::equivalent(QFileInfo(oldLocation).filesystemFilePath(), QFileInfo(filePath).filesystemFilePath(), error)
+                     || areg::File::copy_file(oldLocation.toStdString().c_str(), filePath.toStdString().c_str(), true);
         }
         else
         {

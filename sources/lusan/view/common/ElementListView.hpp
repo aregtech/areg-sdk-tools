@@ -225,6 +225,9 @@ protected:
 // Hidden methods
 //////////////////////////////////////////////////////////////////////////
 protected:
+    //!< Inserts a child row if its key is pressed while the list has the focus.
+    bool event(QEvent* event) override;
+
     //!< The group the list sits in, and the toolbar the buttons sit on.
     inline QGroupBox* ctrlGroupBox(void) const;
     inline QWidget* ctrlToolbar(void) const;

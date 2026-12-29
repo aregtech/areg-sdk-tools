@@ -29,6 +29,7 @@
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QKeyEvent>
 #include <QLocale>
 #include <QMenu>
 #include <QSignalBlocker>
@@ -45,6 +46,9 @@ namespace
     //!< What a check box of the logged values keeps besides its state.
     constexpr int   RoleLogId       { Qt::ItemDataRole::UserRole };         //!< The ID of the element.
     constexpr int   RoleIsLogged    { Qt::ItemDataRole::UserRole + 1 };     //!< The value of the document.
+
+    //!< The key that inserts a child row while the list has the focus.
+    constexpr QKeyCombination   KeyInsertChild  { Qt::CTRL | Qt::SHIFT, Qt::Key_Y };
 
     //!< Draws and toggles a check box, and opens no text editor.
     class CheckCellDelegate : public QStyledItemDelegate
@@ -118,7 +122,7 @@ void ElementListView::buildUi(void)
         addToolbarSeparator();
         mButtonAddChild    = NELusanCommon::createToolButton(mToolbar, QStringLiteral(":/icons/field add")   , tr("Create and add new %1 to the selected entry").arg(child), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A));
         mButtonRemoveChild = NELusanCommon::createToolButton(mToolbar, QStringLiteral(":/icons/field delete"), tr("Delete selected %1").arg(child)                         , QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_D));
-        mButtonInsertChild = NELusanCommon::createToolButton(mToolbar, QStringLiteral(":/icons/field insert"), tr("Insert new %1 above the selected one").arg(child)       , QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_T));
+        mButtonInsertChild = NELusanCommon::createToolButton(mToolbar, QStringLiteral(":/icons/field insert"), tr("Insert new %1 above the selected one").arg(child)       , QKeySequence());
         addToolbarButton(mButtonAddChild);
         addToolbarButton(mButtonRemoveChild);
         addToolbarButton(mButtonInsertChild);
@@ -244,6 +248,25 @@ QToolButton* ElementListView::ctrlButtonMoveDown(void) const
     return mButtonMoveDown;
 }
 
+bool ElementListView::event(QEvent* event)
+{
+    // The main window uses the same key, so the focused list accepts it before the shortcuts are looked up.
+    if (((event->type() == QEvent::ShortcutOverride) || (event->type() == QEvent::KeyPress))
+        && hasChildRows() && mTable->hasFocus()
+        && (static_cast<QKeyEvent*>(event)->keyCombination() == KeyInsertChild))
+    {
+        if (event->type() == QEvent::KeyPress)
+        {
+            mButtonInsertChild->click();
+        }
+
+        event->accept();
+        return true;
+    }
+
+    return QWidget::event(event);
+}
+
 //////////////////////////////////////////////////////////////////////////
 // The row context menu
 //////////////////////////////////////////////////////////////////////////
@@ -291,6 +314,7 @@ void ElementListView::fillContextMenu(QMenu& menu)
         menu.addSeparator();
         addButtonEntry(menu, mButtonAddChild   , tr("Add %1").arg(child));
         addButtonEntry(menu, mButtonInsertChild, tr("Insert %1 Above").arg(child));
+        menu.actions().last()->setShortcut(QKeySequence(KeyInsertChild));
         addButtonEntry(menu, mButtonRemoveChild, tr("Delete %1").arg(child));
     }
 
