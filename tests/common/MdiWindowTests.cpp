@@ -24,7 +24,8 @@
  *                 3. Closing the active window activates the window active before it,
  *                    closing another window keeps the active one, also after a tab move.
  *                 4. The live log window stops following the newest log as soon as the
- *                    user picks a row, and follows again when the end button is pressed.
+ *                    user picks a row that is not the last one, and follows again when the
+ *                    last row is picked or the end button is pressed.
  *                 5. Hiding a scope keeps the picked row and starts the search again.
  *                 6. A double click on the current navigator opens a collapsed navigation panel
  *                    and collapses an open one, however long the panel takes to open.
@@ -268,6 +269,14 @@ namespace
         }
 
         return (image.isNull() ? 0 : (count * 100) / (image.width() * image.height()));
+    }
+
+    //!< The text on the tab of a document window.
+    QString tabTextOf(const QMdiArea& area, QMdiSubWindow* sub)
+    {
+        const QTabBar* bar{ area.findChild<QTabBar*>(QString(), Qt::FindDirectChildrenOnly) };
+        const int index{ static_cast<int>(area.subWindowList().indexOf(sub)) };
+        return ((bar != nullptr) && (index >= 0) ? bar->tabText(index) : QString());
     }
 
     //!< The icon the tab of a document window shows.
@@ -669,6 +678,8 @@ int main(int argc, char* argv[])
                 toEnd->click();
                 QApplication::processEvents();
                 check(bar->isFollowing(), "the end button takes the follow back");
+                const QModelIndexList picked{ table->selectionModel()->selectedRows() };
+                check((picked.size() == 1) && (picked.first().row() == table->model()->rowCount() - 1), "the selection moves to the last row");
             }
 
             std::printf("[live logs] hiding a scope keeps the picked row and starts the search again\n");
@@ -815,7 +826,10 @@ int main(int argc, char* argv[])
                 continue;
 
             const QByteArray kind{ child->metaObject()->className() };
-            const QString path{ dir.filePath(QStringLiteral("marked.") + QLatin1String(created.second)) };
+            const QString name{ QStringLiteral("marked.") + QLatin1String(created.second) };
+            const QString path{ dir.filePath(name) };
+            const QString newTitle{ tabTextOf(*area, sub) };
+            check((newTitle.isEmpty() == false) && newTitle.contains(QLatin1Char('.') + QLatin1String(created.second)), (kind + ": the tab of a new document has a file name").constData());
             check(markedPart(tabIconOf(*area, sub)) > 5, (kind + ": a new document has the mark").constData());
             if (child->documentModel() != nullptr)
             {
@@ -828,6 +842,7 @@ int main(int argc, char* argv[])
             check(child->saveFile(path), "the document is saved");
             QApplication::processEvents();
             check(markedPart(tabIconOf(*area, sub)) == 0, (kind + ": a saved document has no mark").constData());
+            check(tabTextOf(*area, sub).contains(name), (kind + ": the tab of a saved document names its file").constData());
 
             check(typeDescription(*child), "the first page has a description to type in");
             check(child->isModified(), (kind + ": typing changes the document").constData());
@@ -843,11 +858,13 @@ int main(int argc, char* argv[])
             sub = area->subWindowList().last();
             child = qobject_cast<MdiChild*>(sub->widget());
             check(markedPart(tabIconOf(*area, sub)) == 0, (kind + ": an opened document has no mark").constData());
+            check(tabTextOf(*area, sub).contains(name), (kind + ": the tab of an opened document names its file").constData());
             if ((child != nullptr) && (child->documentModel() != nullptr))
             {
                 child->documentModel()->getUndoStack().push(new QUndoCommand(QStringLiteral("edit")));
                 QApplication::processEvents();
                 check(markedPart(tabIconOf(*area, sub)) > 5, (kind + ": an edit of an opened document sets the mark").constData());
+                check(tabTextOf(*area, sub).contains(name), (kind + ": the tab of a changed document names its file").constData());
                 child->undo();
                 QApplication::processEvents();
                 check(markedPart(tabIconOf(*area, sub)) == 0, (kind + ": undoing the edit takes the mark away").constData());
@@ -855,6 +872,16 @@ int main(int argc, char* argv[])
 
             closeWindow(sub);
         }
+
+        const QString machine{ dir.filePath(QStringLiteral("marked.fsml")) };
+        check(window.openStateMachineReadOnly(machine, QStringLiteral("Host : Import")), "the imported state machine opens");
+        QApplication::processEvents();
+        QMdiSubWindow* sub{ area->subWindowList().last() };
+        check(tabTextOf(*area, sub).contains(QStringLiteral("marked.fsml [read only]")), "the tab of an imported state machine names its file and that it is read only");
+        check(window.openFile(machine), "the imported state machine opens on its own");
+        QApplication::processEvents();
+        check(tabTextOf(*area, sub).contains(QStringLiteral("marked.fsml")) && (tabTextOf(*area, sub).contains(QStringLiteral("read only")) == false), "opened on its own, it is not read only");
+        closeWindow(sub);
     }
 
     std::printf("[newer document] the message names the version, and no window is opened\n");

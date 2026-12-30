@@ -127,6 +127,8 @@ LogViewerBase::LogViewerBase(MdiChild::eMdiWindow windowType, LoggingModelBase* 
     , mSkewShown(false)
     , mFollowScroll(false)
     , mFollowSelect(false)
+    , mLastPicked (false)
+    , mLastRow    ( )
     , mWordWrap   (LusanApplication::getOptions().isLogWordWrap())
     , mMeasuring  (false)
     , mFittedWidth(-1)
@@ -527,6 +529,11 @@ void LogViewerBase::scrollFollowing()
     Q_ASSERT(mLogTable != nullptr);
     mFollowScroll = true;
     mLogTable->scrollToBottom();
+    if ((mSessionBar != nullptr) && mSessionBar->isFollowing())
+    {
+        _selectLastRow();
+    }
+
     mFollowScroll = false;
 }
 
@@ -1424,6 +1431,7 @@ void LogViewerBase::moveToRow(int row, bool select, int child /*= -1*/)
             mLogTable->selectionModel()->select(idxSelected, QItemSelectionModel::SelectCurrent | QItemSelectionModel::Rows);
             mLogTable->selectRow(idxSelected.row());
             mLogModel->setSelectedLog(logRow);
+            _keepShownRow();
         }
     }
 }
@@ -2285,6 +2293,9 @@ void LogViewerBase::onMouseButtonClicked(const QModelIndex& index)
     {
         mSearch.resetSearch();
     }
+
+    // A click on the row that is selected already changes no selection.
+    _followSelection();
 }
 
 void LogViewerBase::onMouseDoubleClicked(const QModelIndex& index)
@@ -2739,13 +2750,74 @@ void LogViewerBase::_bindSelection()
 
     connect(mLogTable->selectionModel(), &QItemSelectionModel::selectionChanged, this
             , [this](const QItemSelection& selected, const QItemSelection&) {
-                // A row the user picks is a row the user wants to keep looking at, so the
-                // table stops jumping to the newest log until the follow toggle is pressed again.
-                if ((mFollowSelect == false) && (selected.isEmpty() == false) && (mSessionBar != nullptr))
+                if ((mFollowSelect == false) && (selected.isEmpty() == false))
                 {
-                    mSessionBar->setFollowing(false);
+                    _followSelection();
                 }
             });
+}
+
+void LogViewerBase::_followSelection()
+{
+    if ((mSessionBar == nullptr) || (mLogTable == nullptr) || (mLogTable->selectionModel() == nullptr))
+        return;
+
+    const QItemSelection selection{ mLogTable->selectionModel()->selection() };
+    if (selection.isEmpty())
+        return;
+
+    // Rows that arrived after the last move are not in view yet, so the last row the user sees counts.
+    const int row{ selection.first().top() };
+    const int last{ mSessionBar->isFollowing() && mLastRow.isValid() ? mLastRow.row() : mLogTable->model()->rowCount() - 1 };
+    mLastPicked = (row >= last) && std::all_of(selection.cbegin(), selection.cend(), [row](const QItemSelectionRange& range) {
+            return (range.top() == row) && (range.bottom() == row);
+        });
+    if (mLastPicked == false)
+    {
+        mSessionBar->setFollowing(false);
+    }
+    else if (mSessionBar->isFollowing() == false)
+    {
+        // Following changes the rows, which waits until the table has handled the click.
+        QTimer::singleShot(0, this, [this]() {
+                if (mLastPicked && (mSessionBar != nullptr))
+                {
+                    mSessionBar->setFollowing(true);
+                }
+            });
+    }
+}
+
+void LogViewerBase::_keepShownRow()
+{
+    mLastPicked = false;
+    if (mSessionBar != nullptr)
+    {
+        mSessionBar->setFollowing(false);
+    }
+}
+
+void LogViewerBase::_selectLastRow()
+{
+    const QAbstractItemModel* model{ mLogTable->model() };
+    QItemSelectionModel* selection{ mLogTable->selectionModel() };
+    const int last{ (model != nullptr) && (selection != nullptr) ? model->rowCount() - 1 : -1 };
+    if (last < 0)
+        return;
+
+    mLastRow = model->index(last, 0);
+    if ((mLastPicked == false) && (selection->hasSelection() == false))
+        return;
+
+    mLastPicked = true;
+    const QModelIndex index{ model->index(last, std::max(0, selection->currentIndex().column())) };
+    if ((selection->currentIndex().row() != last) || (selection->isSelected(index) == false))
+    {
+        const bool isSelecting{ mFollowSelect };
+        mFollowSelect = true;
+        selection->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+        mFollowSelect = isSelecting;
+    }
 }
 
 void LogViewerBase::_populateColumnsMenu(QMenu* menu, int curRow)
@@ -2852,4 +2924,5 @@ inline void LogViewerBase::_selectTargetLog(const QModelIndex& target)
     mLogTable->selectionModel()->select(target, QItemSelectionModel::SelectCurrent | QItemSelectionModel::Rows);
     mLogTable->selectRow(target.row());
     mLogTable->scrollTo(target);
+    _keepShownRow();
 }

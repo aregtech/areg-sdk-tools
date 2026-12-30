@@ -116,9 +116,20 @@ public:
      **/
     QString getDatabasePath() const;
 
+    /**
+     * \brief   Shows in the tab that the logs are live, and the name of the log file.
+     **/
+    void updateWindowTitle();
+
 /************************************************************************
  * MdiChild overrides
  ************************************************************************/
+public:
+    /**
+     * \brief   Returns the title of the window: that the logs are live, and the name of the log file.
+     **/
+    QString userFriendlyCurrentFile() override;
+
 protected:
 
     /**

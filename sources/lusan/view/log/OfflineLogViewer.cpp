@@ -34,7 +34,6 @@
 #include <QFileInfo>
 #include <QTableView>
 #include <QToolButton>
-#include <QMdiSubWindow>
 
 OfflineLogViewer::OfflineLogViewer(MdiMainWindow *wndMain, QWidget *parent)
     : LogViewerBase (MdiChild::eMdiWindow::MdiOfflineLogViewer, nullptr, wndMain, parent)
@@ -90,6 +89,12 @@ OfflineLogViewer::~OfflineLogViewer()
     cleanResources();
 }
 
+QString OfflineLogViewer::userFriendlyCurrentFile()
+{
+    const QString fileName{ LogViewerBase::userFriendlyCurrentFile() };
+    return (fileName.isEmpty() ? tr("Offline Logs") : tr("Offline Logs - %1").arg(fileName));
+}
+
 void OfflineLogViewer::onWindowClosing(bool isActive)
 {
     Q_ASSERT(mMainWindow != nullptr);
@@ -126,11 +131,7 @@ void OfflineLogViewer::onDatabaseOpened(const QString& dbPath)
     getSessionBar()->ctrlReload()->setEnabled(true);
     getSessionBar()->ctrlClose()->setEnabled(true);
 
-    if (mMdiSubWindow != nullptr)
-    {
-        mMdiSubWindow->setWindowTitle(inWorkspace ? tr("Offline Logs - %1").arg(fileName)
-                                                  : tr("Offline Logs - [!] %1").arg(fileName));
-    }
+    setCurrentFile(dbPath);
 }
 
 void OfflineLogViewer::onDatabaseClosed(const QString& dbPath)
@@ -142,10 +143,7 @@ void OfflineLogViewer::onDatabaseClosed(const QString& dbPath)
     getSessionBar()->ctrlReload()->setEnabled(false);
     getSessionBar()->ctrlClose()->setEnabled(false);
 
-    if (mMdiSubWindow != nullptr)
-    {
-        mMdiSubWindow->setWindowTitle(tr("Offline Logs"));
-    }
+    setCurrentFile(QString());
 }
 
 void OfflineLogViewer::onReloadClicked()
@@ -167,7 +165,6 @@ void OfflineLogViewer::onCloseClicked()
     Q_ASSERT(mLogModel != nullptr);
     mMainWindow->getNaviOfflineScopes().setLoggingModel(nullptr);
     mLogModel->closeDatabase();
-    setCurrentFile(QString());
 }
 
 void OfflineLogViewer::updateSpan()
