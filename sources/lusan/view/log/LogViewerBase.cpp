@@ -175,19 +175,13 @@ void LogViewerBase::keyPressEvent(QKeyEvent* event)
     if ((event->key() == Qt::Key_F) && ((event->modifiers() & Qt::Modifier::CTRL) != 0))
     {
         // Ctrl+F: Focus on search field
-        ctrlSearchText()->setFocus();
-        ctrlSearchText()->selectAll();
+        find();
         event->accept();
         return;
     }
     else if (event->key() == Qt::Key_F3)
     {
-        // A row picked after the last hit is where the search goes on.
-        const QModelIndex current{ ctrlTable()->currentIndex() };
-        const bool isOnHit{ current.isValid() && mSearch.isValidPosition(mFoundPos)
-                            && (_filterRow(current.row()) == static_cast<int>(mFoundPos.rowFound)) };
-        const bool isShift{ (event->modifiers() & Qt::KeyboardModifier::ShiftModifier) != 0 };
-        _searchPhrase((mSearch.canSearchNext() == false) || (isOnHit == false), mLogSearch->isBackwardChecked() != isShift);
+        _stepSearch((event->modifiers() & Qt::KeyboardModifier::ShiftModifier) != 0);
         event->accept();
         return;
     }
@@ -233,11 +227,7 @@ void LogViewerBase::setupWidgets()
     mHeader = new LogTableHeader(mLogTable, mLogModel);
     mHitMap = new LogHitMap(mLogTable);
     mHitMap->setSource(mLogModel, mFilter, mFlat);
-    QShortcut* shortcutSearch = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_F), this);
-    QShortcut* shortcutCopyMsg = new QShortcut(QKeySequence::Copy, this);
     QShortcut* shortcutCopyRow = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_C), this);
-    QShortcut* shortcutNextBad = new QShortcut(QKeySequence(Qt::Key_F8), this);
-    QShortcut* shortcutPrevBad = new QShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F8), this);
     QShortcut* shortcutFilter  = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_F), this);
     QShortcut* shortcutNoFilter= new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_R), this);
     QShortcut* shortcutWrap    = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_W), this);
@@ -246,7 +236,8 @@ void LogViewerBase::setupWidgets()
 
     // Every MDI child shares one window, so a window wide shortcut in two of them is ambiguous
     // and Qt then fires neither. Each one answers only while the focus is inside this window.
-    for (QShortcut* shortcut : { shortcutSearch, shortcutCopyMsg, shortcutCopyRow, shortcutNextBad, shortcutPrevBad
+    // Ctrl+C, Ctrl+F, F3/Shift+F3 and F8/Shift+F8 belong to the main window's Edit menu.
+    for (QShortcut* shortcut : { shortcutCopyRow
                                , shortcutFilter, shortcutNoFilter, shortcutWrap, shortcutColumns
                                , shortcutAnalyze })
     {
@@ -377,12 +368,7 @@ void LogViewerBase::setupWidgets()
     
     connect(selection   , &QItemSelectionModel::currentRowChanged       , this
             , [this](const QModelIndex &current, const QModelIndex &previous){onCurrentRowChanged(current, previous);});
-    connect(shortcutSearch, &QShortcut::activated                       , this
-            , [this]() {ctrlSearchText()->setFocus(); ctrlSearchText()->selectAll();});
-    connect(shortcutCopyMsg, &QShortcut::activated                      , this, &LogViewerBase::onCopyMessage);
     connect(shortcutCopyRow, &QShortcut::activated                      , this, &LogViewerBase::onCopyRow);
-    connect(shortcutNextBad, &QShortcut::activated                      , this, [this]() { _stepToProblem(true);  });
-    connect(shortcutPrevBad, &QShortcut::activated                      , this, [this]() { _stepToProblem(false); });
     connect(shortcutFilter , &QShortcut::activated                      , this, [this]() { filterCurrentColumn(); });
     connect(shortcutNoFilter,&QShortcut::activated                      , this, [this]() { clearEveryFilter();    });
     connect(shortcutWrap   , &QShortcut::activated                      , this, [this]() { setWordWrap(!mWordWrap); });
@@ -1591,6 +1577,63 @@ bool LogViewerBase::canRedo() const
     return (mUndoStack != nullptr) && mUndoStack->canRedo();
 }
 
+void LogViewerBase::copy()
+{
+    onCopyMessage();
+}
+
+bool LogViewerBase::canCopy() const
+{
+    if ((mLogTable == nullptr) || (mLogTable->selectionModel() == nullptr))
+        return false;
+
+    return mLogTable->selectionModel()->hasSelection() || mLogTable->currentIndex().isValid();
+}
+
+bool LogViewerBase::canFind() const
+{
+    return (mLogSearch != nullptr);
+}
+
+void LogViewerBase::find()
+{
+    if (mLogSearch != nullptr)
+    {
+        mLogSearch->setFocus(Qt::FocusReason::ShortcutFocusReason);
+        mLogSearch->selectAll();
+    }
+}
+
+void LogViewerBase::findNext()     { _stepSearch(false); }
+void LogViewerBase::findPrevious() { _stepSearch(true);  }
+
+void LogViewerBase::_stepSearch(bool reverse)
+{
+    if ((mLogSearch == nullptr) || (mLogTable == nullptr))
+        return;
+
+    // A row picked after the last hit is where the search goes on.
+    const QModelIndex current{ mLogTable->currentIndex() };
+    const bool isOnHit{ current.isValid() && mSearch.isValidPosition(mFoundPos)
+                        && (_filterRow(current.row()) == static_cast<int>(mFoundPos.rowFound)) };
+    _searchPhrase((mSearch.canSearchNext() == false) || (isOnHit == false), mLogSearch->isBackwardChecked() != reverse);
+}
+
+bool LogViewerBase::canStepProblem() const
+{
+    return (mFilter != nullptr) && (mLogModel != nullptr);
+}
+
+void LogViewerBase::nextProblem()
+{
+    _stepToProblem(true);
+}
+
+void LogViewerBase::previousProblem()
+{
+    _stepToProblem(false);
+}
+
 void LogViewerBase::resetColumnOrder()
 {
     Q_ASSERT(mLogTable != nullptr);
@@ -2754,7 +2797,10 @@ void LogViewerBase::_bindSelection()
                 {
                     _followSelection();
                 }
+
+                emit signalEditActionsChanged();
             });
+    connect(mLogTable->selectionModel(), &QItemSelectionModel::currentRowChanged, this, &MdiChild::signalEditActionsChanged);
 }
 
 void LogViewerBase::_followSelection()

@@ -112,6 +112,7 @@ public:
     /**
      * \brief   Only copy does anything -- cut and paste have no target in a read-only view.
      **/
+    bool canCopy() const override;
     void cut() override;
     void copy() override;
     void paste() override;

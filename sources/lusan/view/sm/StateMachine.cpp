@@ -105,6 +105,8 @@ StateMachine::StateMachine(MdiMainWindow* wndMain, const QString& filePath /*= Q
         {
             mMainWindow->syncDesignWidgets();
         }
+
+        emit signalEditActionsChanged();
     });
 
     ensureTabInitialized(static_cast<int>(PageOverview));
@@ -123,6 +125,7 @@ StateMachine::StateMachine(MdiMainWindow* wndMain, const QString& filePath /*= Q
     connect(&mModel.getNotifier(), &DocModelNotifier::documentReloaded, this, [this]() { mPendingEdits.acceptPendingEdit(); });
     connect(&mModel.getUndoStack(), &QUndoStack::canUndoChanged, this, &MdiChild::signalCanUndoChanged);
     connect(&mModel.getUndoStack(), &QUndoStack::canRedoChanged, this, &MdiChild::signalCanRedoChanged);
+    connect(&mModel.getSelectionModel(), &SMSelectionModel::signalSelectionChanged, this, &MdiChild::signalEditActionsChanged);
 
     // Where-used navigation (from any registry page) reveals the referencing element: bring the
     // Design page forward and let the canvas navigate to and select it.
@@ -209,6 +212,29 @@ void StateMachine::paste()
     }
 }
 
+bool StateMachine::canCut() const
+{
+    const SMDesign* design = designPageIfBuilt();
+    return (design != nullptr) && isDesignPageCurrent() && design->canCutSelection();
+}
+
+bool StateMachine::canCopy() const
+{
+    const SMDesign* design = designPageIfBuilt();
+    return (design != nullptr) && isDesignPageCurrent() && design->canCopySelection();
+}
+
+bool StateMachine::canPaste() const
+{
+    const SMDesign* design = designPageIfBuilt();
+    return (design != nullptr) && isDesignPageCurrent() && design->canPasteClipboard();
+}
+
+bool StateMachine::canFind() const
+{
+    return true;
+}
+
 void StateMachine::find()
 {
     // Resolve the seed from the page in front before switching tabs: a selected entry makes Ctrl+F
@@ -232,6 +258,18 @@ void StateMachine::find()
         design->beginSearch(name, target, id);
     else
         design->beginSearch();
+}
+
+void StateMachine::findNext()
+{
+    if (SMDesign* design = designPageIfBuilt())
+        design->advanceSearch(1);
+}
+
+void StateMachine::findPrevious()
+{
+    if (SMDesign* design = designPageIfBuilt())
+        design->advanceSearch(-1);
 }
 
 bool StateMachine::currentSearchSeed(SMReferences::eTarget& target, uint32_t& id, QString& name)

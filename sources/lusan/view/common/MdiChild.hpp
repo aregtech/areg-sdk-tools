@@ -184,17 +184,37 @@ public:
     virtual void copy();
     virtual void paste();
 
+    /**
+     * \brief   Whether the active view can currently cut, copy, or paste.
+     *          Defaults to false; views that support clipboard operations override them.
+     **/
+    virtual bool canCut() const;
+    virtual bool canCopy() const;
+    virtual bool canPaste() const;
+
     virtual void undo();
     virtual void redo();
 
     /**
-     * \brief   Document-wide search (Ctrl+F) and where-used (Shift+F12), forwarded from the
-     *          main window's Edit menu to the active child. The empty defaults keep documents
-     *          without a search/reference facility (SI, log viewers) inert; StateMachine
-     *          routes them to the currently selected inner page.
+     * \brief   Document-wide search (Ctrl+F, F3, Shift+F3) and where-used (Shift+F12), forwarded
+     *          from the main window's Edit menu to the active child. The empty defaults keep
+     *          documents without a search/reference facility inert; StateMachine and LogViewerBase
+     *          override the search methods.
      **/
+    virtual bool canFind() const;
     virtual void find();
+    virtual void findNext();
+    virtual void findPrevious();
     virtual void findUsages();
+
+    /**
+     * \brief   Problem stepping (F8, Shift+F8) for views that carry their own diagnostics
+     *          (such as log viewers stepping errors/warnings). Documents with a validation model
+     *          keep the false default and are stepped through the Validation output panel.
+     **/
+    virtual bool canStepProblem() const;
+    virtual void nextProblem();
+    virtual void previousProblem();
 
     /**
      * \brief   Go to Declaration (F12), forwarded from the main window's Edit menu to the active
@@ -335,6 +355,12 @@ signals:
      **/
     void signalCanUndoChanged(bool canUndo);
     void signalCanRedoChanged(bool canRedo);
+
+    /**
+     * \brief   Emitted when Cut/Copy/Paste availability changed in the active child, so
+     *          MdiMainWindow can refresh the global Edit actions immediately.
+     **/
+    void signalEditActionsChanged();
 
 /************************************************************************
  * MdiChild overrides

@@ -36,6 +36,7 @@
 #include <QStatusBar>
 #include <QFontMetrics>
 #include <QHeaderView>
+#include <QMenu>
 #include <QTreeWidget>
 #include <QStringList>
 #include <QTimer>
@@ -151,20 +152,35 @@ void DocValidationPanel::buildUi()
     connect(mList, &QTreeWidget::itemDoubleClicked, this, &DocValidationPanel::onItemActivated);
 
     // Findings are quoted into reports and issue trackers, so a selected row copies whole.
+    // Ctrl+C is owned by MdiMainWindow's global Edit > Copy, which routes to copySelection().
     mList->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    mList->setContextMenuPolicy(Qt::ActionsContextMenu);
-    QAction* copy = new QAction(tr("Copy"), mList);
-    copy->setShortcut(QKeySequence::Copy);
-    copy->setShortcutContext(Qt::WidgetWithChildrenShortcut);
-    connect(copy, &QAction::triggered, this, &DocValidationPanel::copySelection);
-    mList->addAction(copy);
+    mList->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(mList, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos)
+    {
+        QMenu menu(mList);
+        QAction* copy = menu.addAction(tr("Copy"));
+        copy->setShortcut(QKeySequence::Copy);
+        copy->setEnabled(canCopySelection());
+        connect(copy, &QAction::triggered, this, &DocValidationPanel::copySelection);
+        menu.exec(mList->viewport()->mapToGlobal(pos));
+    });
 
     // A tree of documents: the roots carry the document names, so only the leaves indent.
     mList->setRootIsDecorated(true);
 }
 
+bool DocValidationPanel::canCopySelection() const
+{
+    return (mList != nullptr) && (mList->selectedItems().isEmpty() == false);
+}
+
 void DocValidationPanel::copySelection() const
 {
+    if (mList == nullptr)
+    {
+        return;
+    }
+
     QStringList lines;
     for (const QTreeWidgetItem* item : mList->selectedItems())
     {

@@ -78,13 +78,20 @@ public:
     void cut() override;
     void copy() override;
     void paste() override;
+    bool canCut() const override;
+    bool canCopy() const override;
+    bool canPaste() const override;
 
     /**
-     * \brief   Find (Ctrl+F) and where-used (Shift+F12), forwarded from the main window's
-     *          Edit menu. Find reveals the Design page's search field; where-used pops the
-     *          references of the currently selected entry on whichever page is in front.
+     * \brief   Find (Ctrl+F), Find Next/Previous (F3/Shift+F3), and where-used (Shift+F12),
+     *          forwarded from the main window's Edit menu. Find reveals the Design page's search
+     *          field; where-used pops the references of the currently selected entry on whichever
+     *          page is in front.
      **/
+    bool canFind() const override;
     void find() override;
+    void findNext() override;
+    void findPrevious() override;
     void findUsages() override;
 
     /**

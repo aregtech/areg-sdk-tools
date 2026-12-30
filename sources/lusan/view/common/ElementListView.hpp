@@ -174,6 +174,12 @@ public:
      **/
     void setLogValue(QTreeWidgetItem& row, uint32_t id, bool isLogged);
 
+    //!< True when the list has a current row that can be copied to the clipboard.
+    bool canCopyCurrentRow(void) const;
+
+    //!< Puts the cell texts of the current row on the clipboard, separated by tabs.
+    void copyCurrentRow(void) const;
+
 //////////////////////////////////////////////////////////////////////////
 // Signals
 //////////////////////////////////////////////////////////////////////////
@@ -279,9 +285,6 @@ private:
 
     //!< Enables the move buttons as far as the order shown allows.
     void updateMoveButtons(void);
-
-    //!< Puts the cell texts of the current row on the clipboard, separated by tabs.
-    void copyCurrentRow(void) const;
 
 //////////////////////////////////////////////////////////////////////////
 // Member variables

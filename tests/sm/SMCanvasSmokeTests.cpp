@@ -3278,8 +3278,8 @@ int main(int argc, char* argv[])
         QApplication::processEvents();
 
         // Findings live in the output window's Validation tab, not in a page dock. The page
-        // owns no validation widget at all; F8 / Shift+F8 and the canvas View entry can only
-        // ask the window for it, which is what keeps one findings list for the whole app.
+        // owns no validation widget and no duplicate F8 / Shift+F8 shortcuts (MdiMainWindow's
+        // Edit > Next/Previous Problem owns those keys for every document and log window).
         CHECK(page.findChild<QDockWidget*>(QStringLiteral("SMValidationDock")) == nullptr);
         CHECK(page.findChild<QWidget*>(QStringLiteral("docValidation")) == nullptr);
 
@@ -3291,8 +3291,8 @@ int main(int argc, char* argv[])
             hasPrevIssue = hasPrevIssue || (shortcut->key() == QKeySequence(Qt::SHIFT | Qt::Key_F8));
         }
 
-        CHECK(hasNextIssue);
-        CHECK(hasPrevIssue);
+        CHECK(hasNextIssue == false);
+        CHECK(hasPrevIssue == false);
 
         // The Design menu built with no document open is a hand-written copy of toolGroups().
         // Drift there is invisible in the running app (the two are never on screen together),

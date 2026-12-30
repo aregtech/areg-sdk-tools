@@ -355,6 +355,15 @@ public:
     void redo() override;
     bool canUndo() const override;
     bool canRedo() const override;
+    void copy() override;
+    bool canCopy() const override;
+    bool canFind() const override;
+    void find() override;
+    void findNext() override;
+    void findPrevious() override;
+    bool canStepProblem() const override;
+    void nextProblem() override;
+    void previousProblem() override;
 
     /**
      * \brief   Marks every row the table draws that belongs to the process, thread, scope or
@@ -694,6 +703,9 @@ private:
      * \param   isBackward  True to search toward the first row.
      **/
     void _searchPhrase(bool newSearch, bool isBackward);
+
+    //!< Steps the active search forward or in reverse, starting from the current row if off-hit.
+    void _stepSearch(bool reverse);
 
     /**
      * \brief   Draws the counter inside the search field, and the line that names the filters

@@ -79,7 +79,6 @@
 #include <QRegularExpressionValidator>
 #include <QScrollBar>
 #include <QSettings>
-#include <QShortcut>
 #include <QSize>
 #include <QStringList>
 #include <QStyle>
@@ -1091,15 +1090,6 @@ void SMDesign::buildDesignPanels()
     addDockWidget(Qt::RightDockWidgetArea, mOutlineDock);
 
     splitDockWidget(mPropertiesDock, mOutlineDock, Qt::Vertical);
-
-    QShortcut* nextIssue = new QShortcut(QKeySequence(Qt::Key_F8), this);
-    QShortcut* prevIssue = new QShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F8), this);
-    // Every MDI child shares one window, so these answer only while the focus is inside this
-    // one. A window wide binding would reach the key from any other open document.
-    nextIssue->setContext(Qt::ShortcutContext::WidgetWithChildrenShortcut);
-    prevIssue->setContext(Qt::ShortcutContext::WidgetWithChildrenShortcut);
-    connect(nextIssue, &QShortcut::activated, this, [this]() { emit signalShowValidation(1); });
-    connect(prevIssue, &QShortcut::activated, this, [this]() { emit signalShowValidation(-1); });
 }
 
 QList<SMDesign::ToolGroup> SMDesign::toolGroups() const
@@ -2122,6 +2112,42 @@ void SMDesign::pasteClipboard()
     }
 }
 
+bool SMDesign::canCopySelection() const
+{
+    const StateMachineData& data = mModel.getData();
+    for (uint32_t id : mModel.getSelectionModel().getSelection())
+    {
+        const SMStateEntry* state = data.findStateById(id);
+        if ((state != nullptr) && (state->getKind() != SMStateEntry::eStateKind::Start))
+        {
+            return true;
+        }
+
+        if (data.getLayout().findNote(id) != nullptr)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool SMDesign::canCutSelection() const
+{
+    return (mModel.isReadOnly() == false) && canCopySelection();
+}
+
+bool SMDesign::canPasteClipboard() const
+{
+    if (mModel.isReadOnly())
+    {
+        return false;
+    }
+
+    const QMimeData* mime = QGuiApplication::clipboard()->mimeData();
+    return (mime != nullptr) && mime->hasFormat(QString::fromLatin1(SMClipboard::MIME_TYPE));
+}
+
 void SMDesign::duplicateSelection()
 {
     const QString xml = SMClipboard::serialize(mModel.getData(), mModel.getSelectionModel().getSelection());
@@ -3113,7 +3139,7 @@ void SMDesign::onSearchTextChanged()
     updateSearchStatus();
 }
 
-void SMDesign::advanceSearch()
+void SMDesign::advanceSearch(int step /*= 1*/)
 {
     if (mSearchEdit->text().trimmed().isEmpty())
     {
@@ -3127,7 +3153,16 @@ void SMDesign::advanceSearch()
         return;
     }
 
-    mSearchIndex = (mSearchIndex + 1) % mSearchHits.size();
+    const int count = static_cast<int>(mSearchHits.size());
+    if (mSearchIndex < 0)
+    {
+        mSearchIndex = (step < 0) ? (count - 1) : 0;
+    }
+    else
+    {
+        mSearchIndex = (mSearchIndex + ((step < 0) ? -1 : 1) + count) % count;
+    }
+
     focusSearchHit(mSearchIndex);
     updateSearchStatus();
 }

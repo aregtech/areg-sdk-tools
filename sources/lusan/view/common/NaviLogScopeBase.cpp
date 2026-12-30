@@ -430,14 +430,6 @@ void NaviLogScopeBase::setupScopeSearch(void)
         mFilterEdit->setFocus();
         mFilterEdit->selectAll();
     });
-
-    QShortcut* nextHit = new QShortcut(QKeySequence(Qt::Key::Key_F3), this);
-    nextHit->setContext(Qt::ShortcutContext::WidgetWithChildrenShortcut);
-    connect(nextHit, &QShortcut::activated, this, [this]() { findScope(1); });
-
-    QShortcut* prevHit = new QShortcut(QKeySequence(Qt::Modifier::SHIFT | Qt::Key::Key_F3), this);
-    prevHit->setContext(Qt::ShortcutContext::WidgetWithChildrenShortcut);
-    connect(prevHit, &QShortcut::activated, this, [this]() { findScope(-1); });
 }
 
 void NaviLogScopeBase::setupShowColumn(void)
@@ -673,17 +665,32 @@ void NaviLogScopeBase::updateMatchMark(void)
 
 bool NaviLogScopeBase::event(QEvent* event)
 {
-    // The main window owns the same key, so the focused panel accepts it before the shortcuts are looked up.
-    if (((event->type() == QEvent::Type::ShortcutOverride) || (event->type() == QEvent::Type::KeyPress))
-        && static_cast<QKeyEvent*>(event)->matches(QKeySequence::StandardKey::Find))
+    // The main window owns the same keys, so the focused panel accepts them before the shortcuts are looked up.
+    if ((event->type() == QEvent::Type::ShortcutOverride) || (event->type() == QEvent::Type::KeyPress))
     {
-        event->accept();
-        if (event->type() == QEvent::Type::KeyPress)
+        QKeyEvent* keyEvent = static_cast<QKeyEvent*>(event);
+        if (keyEvent->matches(QKeySequence::StandardKey::Find))
         {
-            showScopeFind(true);
-        }
+            event->accept();
+            if (event->type() == QEvent::Type::KeyPress)
+            {
+                showScopeFind(true);
+            }
 
-        return true;
+            return true;
+        }
+        else if ((keyEvent->key() == Qt::Key::Key_F3)
+                 && ((keyEvent->modifiers() == Qt::KeyboardModifier::NoModifier)
+                     || (keyEvent->modifiers() == Qt::KeyboardModifier::ShiftModifier)))
+        {
+            event->accept();
+            if (event->type() == QEvent::Type::KeyPress)
+            {
+                findScope((keyEvent->modifiers() & Qt::KeyboardModifier::ShiftModifier) != 0 ? -1 : 1);
+            }
+
+            return true;
+        }
     }
 
     return NaviToolbarWindow::event(event);
@@ -1187,6 +1194,21 @@ void NaviLogScopeBase::copyScopePath(const QModelIndex& node) const
     }
 }
 
+bool NaviLogScopeBase::canCopySelection() const
+{
+    const QTreeView* tree = ctrlTable();
+    return (tree != nullptr) && tree->currentIndex().isValid();
+}
+
+void NaviLogScopeBase::copySelection() const
+{
+    const QTreeView* tree = ctrlTable();
+    if (tree != nullptr)
+    {
+        copyScopePath(tree->currentIndex());
+    }
+}
+
 void NaviLogScopeBase::buildScopeMenu(QMenu& menu, const QModelIndex& node, const ScopeNodeBase& entry)
 {
     const ScopeNodeBase::sPrioRollup rollup{ entry.priorityRollup() };
@@ -1513,8 +1535,10 @@ void NaviLogScopeBase::setupScopeActions(void)
                             , tr("&Hide this")     , QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_H));
     mActShowAll  = addAction( NELusanCommon::iconScopeRestoreAll(NELusanCommon::SizeBig)
                             , tr("Show &all")      , QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A));
-    mActCopyPath = addAction( QIcon()
-                            , tr("&Copy scope path"), QKeySequence(Qt::CTRL | Qt::Key_C));
+
+    // Ctrl+C is owned by MdiMainWindow's global Edit > Copy, which routes to copySelection().
+    mActCopyPath = new QAction(QIcon(), tr("&Copy scope path"), this);
+    mActCopyPath->setShortcut(QKeySequence::Copy);
 
     connect(mActShowOnly, &QAction::triggered, this, [this]() { applyScopeVisibility(ctrlTable()->currentIndex(), eScopeMenu::MenuShowOnlyThis); });
     connect(mActHide    , &QAction::triggered, this, [this]() { applyScopeVisibility(ctrlTable()->currentIndex(), eScopeMenu::MenuHideThis); });
