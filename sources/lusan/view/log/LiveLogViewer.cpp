@@ -31,6 +31,7 @@
 
 #include <algorithm>
 
+#include <QApplication>
 #include <QHeaderView>
 #include <QLocale>
 #include <QScrollBar>
@@ -61,6 +62,13 @@ LiveLogViewer::LiveLogViewer(MdiMainWindow *wndMain, QWidget *parent)
     mFollowTimer->setSingleShot(true);
     mFollowTimer->setInterval(LiveLogViewer::FOLLOW_SCROLL_MS);
     connect(mFollowTimer, &QTimer::timeout, this, [this]() {
+                // The row a menu was opened for stays under it.
+                if (QApplication::activePopupWidget() != nullptr)
+                {
+                    mFollowTimer->start();
+                    return;
+                }
+
                 if ((mReleased == false) && getSessionBar()->isFollowing())
                 {
                     scrollFollowing();
@@ -117,7 +125,7 @@ void LiveLogViewer::logServiceConnected(bool isConnected, const QString& address
     {
         Q_ASSERT(mMdiSubWindow != nullptr);
         getSessionBar()->setDatabasePath(dbPath);
-        mMdiSubWindow->setWindowTitle(logModel->getLogFileName());
+        updateWindowTitle();
         ctrlPause()->setEnabled(true);
         ctrlStop()->setEnabled(true);
         updateToolbuttons(false, false);
@@ -139,7 +147,7 @@ void LiveLogViewer::logDatabaseCreated(const QString& dbPath)
     mLogModel->openDatabase(dbPath, true);
     if (mMdiSubWindow != nullptr)
     {
-        mMdiSubWindow->setWindowTitle(mLogModel->getLogFileName());
+        updateWindowTitle();
         getSessionBar()->setDatabasePath(dbPath);
     }
 }
@@ -166,10 +174,25 @@ void LiveLogViewer::detachLiveLog()
     Q_ASSERT(mLogModel != nullptr);
     if (mMdiSubWindow != nullptr)
     {
-        mMdiSubWindow->setWindowTitle(mLogModel->getLogFileName());
+        updateWindowTitle();
         ctrlPause()->setEnabled(false);
         ctrlStop()->setEnabled(false);
         updateToolbuttons(false, false);
+    }
+}
+
+QString LiveLogViewer::userFriendlyCurrentFile()
+{
+    const QString fileName{ mLogModel != nullptr ? mLogModel->getLogFileName() : QString() };
+    return (fileName.isEmpty() ? tr("Live Logs") : tr("Live Logs - %1").arg(fileName));
+}
+
+void LiveLogViewer::updateWindowTitle()
+{
+    if (mMdiSubWindow != nullptr)
+    {
+        mMdiSubWindow->setWindowTitle(userFriendlyCurrentFile());
+        mMainWindow->setTabBarTooltip(mMdiSubWindow, mLogModel != nullptr ? mLogModel->getLogFilePath() : QString());
     }
 }
 
@@ -365,8 +388,8 @@ void LiveLogViewer::setupSignals(bool doSetup)
                         moveToTop(false);
                     }
                 });
-        connect(ctrlPause()     , &QToolButton::clicked         , this, &LiveLogViewer::onPauseClicked);
-        connect(ctrlStop()      , &QToolButton::clicked         , this, &LiveLogViewer::onStopClicked);
+        connect(ctrlPause()     , &QToolButton::toggled         , this, &LiveLogViewer::onPauseClicked);
+        connect(ctrlStop()      , &QToolButton::toggled         , this, &LiveLogViewer::onStopClicked);
         connect(ctrlClear()     , &QToolButton::clicked         , this, &LiveLogViewer::onClearClicked);
         connect(getSessionBar() , &LogSessionBar::signalDisconnectRequested, this, [this]() {
                     mMainWindow->getNaviLiveScopes().disconnectLogging();
@@ -380,8 +403,8 @@ void LiveLogViewer::setupSignals(bool doSetup)
         disconnect(getSessionBar(), &LogSessionBar::signalFollowingChanged, this, &LiveLogViewer::_followingChanged);
         disconnect(getSessionBar(), &LogSessionBar::signalNoticeAction, this, nullptr);
         disconnect(getSessionBar()->ctrlMoveTop(), &QToolButton::clicked, this, nullptr);
-        disconnect(ctrlPause()  , &QToolButton::clicked         , this, &LiveLogViewer::onPauseClicked);
-        disconnect(ctrlStop()   , &QToolButton::clicked         , this, &LiveLogViewer::onStopClicked);
+        disconnect(ctrlPause()  , &QToolButton::toggled         , this, &LiveLogViewer::onPauseClicked);
+        disconnect(ctrlStop()   , &QToolButton::toggled         , this, &LiveLogViewer::onStopClicked);
         disconnect(ctrlClear()  , &QToolButton::clicked         , this, &LiveLogViewer::onClearClicked);
         disconnect(getSessionBar(), &LogSessionBar::signalDisconnectRequested, this, nullptr);
     }

@@ -777,7 +777,10 @@ namespace NELusanCommon
     inline QIcon iconGotoDefinition(const QSize & size = QSize{ 32, 32 });
 
     //<! Loads go up icon and sets the specified size
-    inline QIcon iconGoUp(const QSize & size = QSize{ 32, 32 });
+    inline QIcon iconSearchBackward(const QSize & size = QSize{ 32, 32 });
+
+    //!< Loads the clear the search text icon and sets the specified size
+    inline QIcon iconSearchClear(const QSize & size = QSize{ 32, 32 });
 
     //!< Loads pause button icon and sets the specified size
     inline QIcon iconPause(const QSize & size = QSize{ 32, 32 });
@@ -1099,9 +1102,14 @@ inline QIcon NELusanCommon::iconGotoDefinition(const QSize & size)
     return loadIcon(":/icons/goto-declaration", size);
 }
 
-inline QIcon NELusanCommon::iconGoUp(const QSize & size)
+inline QIcon NELusanCommon::iconSearchBackward(const QSize & size)
 {
-    return loadIcon(":/icons/arrow-up", size);
+    return loadIcon(":/icons/search-backward", size);
+}
+
+inline QIcon NELusanCommon::iconSearchClear(const QSize & size)
+{
+    return loadIcon(":/icons/search-clear", size);
 }
 
 inline QIcon NELusanCommon::iconPause(const QSize & size)

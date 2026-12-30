@@ -172,7 +172,7 @@ public:
      * \brief   Gets a user-friendly version of the current file name.
      * \return  The user-friendly file name.
      **/
-    QString userFriendlyCurrentFile();
+    virtual QString userFriendlyCurrentFile();
 
     /**
      * \brief   Gets the current file name.

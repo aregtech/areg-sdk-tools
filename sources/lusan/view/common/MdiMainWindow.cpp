@@ -597,6 +597,7 @@ void MdiMainWindow::onFileNewLiveLog()
         mLiveLogWnd = mMdiArea.addSubWindow(mLogViewer);
         mLiveLogWnd->setWindowIcon(NELusanCommon::iconLiveLogWindow(NELusanCommon::SizeSmall));
         mLogViewer->setMdiSubwindow(mLiveLogWnd);
+        mLogViewer->updateWindowTitle();
         mLiveLogWnd->showMaximized();
         mLogViewer->show();
     }
@@ -1802,7 +1803,7 @@ OfflineLogViewer* MdiMainWindow::createOfflineLogViewer(const QString& filePath,
     QMdiSubWindow* mdiSub = mMdiArea.addSubWindow(child);
     child->setMdiSubwindow(mdiSub);
     mdiSub->setWindowIcon(NELusanCommon::iconOfflineLogWindow(NELusanCommon::SizeSmall));
-    mdiSub->setWindowFilePath(filePath);    
+    child->setCurrentFile(child->currentFile());
     mdiSub->showMaximized();
     mNaviDock.showPanel(NavigationDock::NaviOfflineLogs);
     mOutputDock.showLogging();

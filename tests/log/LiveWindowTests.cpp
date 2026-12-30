@@ -27,6 +27,7 @@
 #include "lusan/view/log/LogEmptyState.hpp"
 #include "lusan/view/log/LogSessionBar.hpp"
 #include "lusan/view/log/LogTableView.hpp"
+#include "lusan/view/log/OfflineLogViewer.hpp"
 #include "tests/common/TestFolder.hpp"
 #include "tests/common/UiTestEnv.hpp"
 
@@ -38,9 +39,15 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QKeyEvent>
+#include <QLineEdit>
 #include <QLocale>
+#include <QMdiSubWindow>
+#include <QMouseEvent>
 #include <QScrollBar>
 #include <QStandardPaths>
+#include <QStringList>
 #include <QToolButton>
 #include <QWheelEvent>
 
@@ -254,6 +261,27 @@ namespace
         return (row >= 0 ? table.rowIdAt(row) : 0u);
     }
 
+    //!< Clicks the row with the left mouse button.
+    void clickRow(LogTableView& table, int row, Qt::KeyboardModifiers keys = Qt::KeyboardModifier::NoModifier)
+    {
+        const QPointF pos{ table.visualRect(table.model()->index(row, 1)).center() };
+        const QPointF global{ table.viewport()->mapToGlobal(pos) };
+        QMouseEvent press(QEvent::Type::MouseButtonPress, pos, global, Qt::MouseButton::LeftButton, Qt::MouseButton::LeftButton, keys);
+        QApplication::sendEvent(table.viewport(), &press);
+        QMouseEvent release(QEvent::Type::MouseButtonRelease, pos, global, Qt::MouseButton::LeftButton, Qt::MouseButton::NoButton, keys);
+        QApplication::sendEvent(table.viewport(), &release);
+        QApplication::processEvents();
+    }
+
+    //!< True if the last row of the table is in view and is the only selected one.
+    bool holdsLastRow(const LogTableView& table)
+    {
+        const int last{ table.model()->rowCount() - 1 };
+        const QModelIndexList rows{ table.selectionModel()->selectedRows() };
+        return (rows.size() == 1) && (rows.first().row() == last) && (table.currentIndex().row() == last)
+                && table.viewport()->rect().contains(table.visualRect(rows.first()).center());
+    }
+
     //!< The id of the current log row.
     uint32_t currentId(QTableView& table)
     {
@@ -343,6 +371,27 @@ int main(int argc, char* argv[])
         LiveLogsModel* model{ static_cast<LiveLogsModel*>(live->getLoggingModel()) };
         LogTableView* table{ static_cast<LogTableView*>(live->getLoggingTable()) };
         LogSessionBar* bar{ live->getSessionBar() };
+        std::printf("[names] a screen reader and a test tool find every button of the bar by its name\n");
+        {
+            QStringList names;
+            for (const QToolButton* button : bar->findChildren<QToolButton*>())
+            {
+                // The parts Qt makes inside other controls carry its own names.
+                if (button->objectName().startsWith(QStringLiteral("qt_")) || (qobject_cast<QLineEdit*>(button->parentWidget()) != nullptr))
+                    continue;
+
+                // A button that shows a text is read by that text.
+                CHECK((button->toolButtonStyle() != Qt::ToolButtonStyle::ToolButtonIconOnly) || (button->accessibleName().isEmpty() == false));
+                if (button->objectName().isEmpty() == false)
+                {
+                    names.append(button->objectName());
+                }
+            }
+
+            CHECK(names.contains(QStringLiteral("logPause")) && names.contains(QStringLiteral("logStop")) && names.contains(QStringLiteral("logClear")));
+            CHECK(names.removeDuplicates() == 0);
+        }
+
         NoteRows notes(QList<uint32_t>{ 5u, 95000u });
         model->addChildRows(notes);
 
@@ -498,8 +547,103 @@ int main(int argc, char* argv[])
         }
 
         model->removeChildRows(notes);
+
+        std::printf("[last row] a click on the last row follows the logs and stays on the last row\n");
+        {
+            uint32_t tip{ collector.lastId() };
+            const auto more = [&](uint32_t count) {
+                    tip += count;
+                    CHECK(collector.send(model, tip));
+                    LusanTest::letPass(100);
+                };
+
+            bar->setFollowing(true);
+            table->clearSelection();
+            more(3u);
+            CHECK(bar->isFollowing() && (table->selectionModel()->hasSelection() == false));
+
+            clickRow(*table, table->model()->rowCount() - 1);
+            CHECK(bar->isFollowing() && (currentId(*table) == tip));
+            more(5u);
+            CHECK(bar->isFollowing() && holdsLastRow(*table) && (currentId(*table) == tip));
+
+            // Any other row stops it, and stays selected.
+            clickRow(*table, table->model()->rowCount() - 3);
+            const uint32_t picked{ currentId(*table) };
+            CHECK((bar->isFollowing() == false) && model->isParked() && (picked == tip - 2u));
+            more(4u);
+            CHECK((bar->isFollowing() == false) && (currentId(*table) == picked));
+
+            // The last row that is shown takes the table to the newest log.
+            clickRow(*table, table->model()->rowCount() - 1);
+            CHECK(bar->isFollowing() && holdsLastRow(*table) && (currentId(*table) == tip));
+
+            // The selected row is clicked again after the table was scrolled away and back.
+            bar->setFollowing(false);
+            clickRow(*table, table->model()->rowCount() - 1);
+            CHECK(bar->isFollowing());
+
+            // Several rows are a selection to work with.
+            clickRow(*table, table->model()->rowCount() - 4, Qt::KeyboardModifier::ControlModifier);
+            CHECK((bar->isFollowing() == false) && (table->selectionModel()->selectedRows().size() == 2));
+
+            // Down to the last row with the keyboard is the same as a click.
+            clickRow(*table, table->model()->rowCount() - 2);
+            CHECK(bar->isFollowing() == false);
+            QKeyEvent down(QEvent::Type::KeyPress, Qt::Key::Key_Down, Qt::KeyboardModifier::NoModifier);
+            QApplication::sendEvent(table, &down);
+            QApplication::processEvents();
+            CHECK(bar->isFollowing() && holdsLastRow(*table));
+
+            // The cleared window goes on with the last row, and a row the window was asked to show stays.
+            bar->ctrlClear()->click();
+            more(6u);
+            CHECK(bar->isFollowing() && holdsLastRow(*table) && (currentId(*table) == tip));
+            CHECK(live->showLogRow(tip));
+            QApplication::processEvents();
+            CHECK((bar->isFollowing() == false) && (currentId(*table) == tip));
+        }
+
         live->close();
         QApplication::processEvents();
+
+        std::printf("[titles] a tab tells live from offline and names the log file\n");
+        {
+            const QString file{ QFileInfo(path).fileName() };
+            const auto titleOf = [&window](const char* viewer) {
+                    for (const QMdiSubWindow* tab : window.findChildren<QMdiSubWindow*>())
+                    {
+                        if ((tab->widget() != nullptr) && tab->widget()->inherits(viewer))
+                            return tab->windowTitle();
+                    }
+
+                    return QString();
+                };
+
+            LiveLogsModel* logs{ window.setupLiveLogging() };
+            QApplication::processEvents();
+            CHECK(titleOf("LiveLogViewer").contains(QStringLiteral("Live")));
+            window.logDatabaseCreated(path);
+            CHECK(collector.send(logs, collector.lastId() + 5u));
+            CHECK(titleOf("LiveLogViewer").contains(QStringLiteral("Live")) && titleOf("LiveLogViewer").contains(file));
+
+            // The collector is gone: the logs stay in an offline window.
+            window.logCollecttorConnected(false, QString(), 0u, logs->getDatabasePath());
+            QApplication::processEvents();
+            CHECK(titleOf("LiveLogViewer").isEmpty());
+            CHECK(titleOf("OfflineLogViewer").contains(QStringLiteral("Offline")) && titleOf("OfflineLogViewer").contains(file));
+
+            LogSessionBar* offline{ window.findChild<OfflineLogViewer*>() != nullptr ? window.findChild<OfflineLogViewer*>()->getSessionBar() : nullptr };
+            CHECK(offline != nullptr);
+            if (offline != nullptr)
+            {
+                offline->ctrlReload()->click();
+                CHECK(titleOf("OfflineLogViewer").contains(file));
+                offline->ctrlClose()->click();
+                QApplication::processEvents();
+                CHECK(titleOf("OfflineLogViewer").contains(QStringLiteral("Offline")) && (titleOf("OfflineLogViewer").contains(file) == false));
+            }
+        }
     }
 
     std::printf("\n%d checks, %d failures\n", gChecks, gFailures);

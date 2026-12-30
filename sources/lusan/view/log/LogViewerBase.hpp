@@ -33,6 +33,7 @@
 #include "areg/base/areg_global.h"
 
 #include <QMap>
+#include <QPersistentModelIndex>
 #include <QPointer>
 
 /************************************************************************
@@ -521,7 +522,8 @@ protected:
     void filterToPhrase(const NELusanCommon::FilterString& phrase);
 
     /**
-     * \brief   Moves the table to its last row without turning the follow toggle off.
+     * \brief   Moves the table to its last row without turning the follow toggle off. While the
+     *          table follows, a selection moves to the last row as well.
      *          Every scroll the application makes itself goes through this method; a scroll
      *          the user makes is what switches following off.
      **/
@@ -624,11 +626,26 @@ private:
     void _refitRowSelection();
 
     /**
-     * \brief   Listens to the table's selection, so that a row the user picks releases the
-     *          follow toggle. Setting a model on a view builds a new selection model, so
+     * \brief   Listens to the table's selection, so that the last row the user picks sets the
+     *          follow toggle and any other row releases it. Setting a model on a view builds a new selection model, so
      *          this runs again after every such call.
      **/
     void _bindSelection();
+
+    /**
+     * \brief   Follows the newest log if the selection is the last row alone, stops otherwise.
+     **/
+    void _followSelection();
+
+    /**
+     * \brief   Stops following, so that a row the window was asked to show stays, also the last one.
+     **/
+    void _keepShownRow();
+
+    /**
+     * \brief   Selects the last row of the table, if a row was selected or the last one was picked.
+     **/
+    void _selectLastRow();
 
     /**
      * \brief   Draws the row counters of the session bar.
@@ -887,6 +904,8 @@ protected:
     bool                        mSkewShown; //!< True once the clock notice was raised, so it is raised once per session.
     bool                        mFollowScroll; //!< True while the application scrolls the table itself.
     bool                        mFollowSelect; //!< True while the application selects a row itself.
+    bool                        mLastPicked;//!< True while the selection stays on the last row.
+    QPersistentModelIndex       mLastRow;   //!< The last row when the table was moved to its end.
     bool                        mWordWrap;  //!< True while a long message is broken over several lines.
     bool                        mMeasuring; //!< True while the row heights are being given, so the work does not repeat.
     int                         mFittedWidth; //!< The width the window last gave the message column to fill the row, -1 if none.

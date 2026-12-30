@@ -142,6 +142,7 @@ void LogSessionBar::_buildMainRow(void)
     connect(mIdentityMenu, &QMenu::aboutToShow, this, &LogSessionBar::_fillIdentityMenu);
 
     mIdentity = new QToolButton(owner);
+    mIdentity->setObjectName(QStringLiteral("logConnection"));
     mIdentity->setAutoRaise(true);
     mIdentity->setToolButtonStyle(Qt::ToolButtonStyle::ToolButtonTextBesideIcon);
     mIdentity->setPopupMode(QToolButton::ToolButtonPopupMode::InstantPopup);
@@ -155,17 +156,22 @@ void LogSessionBar::_buildMainRow(void)
     if (mMode == eSessionMode::ModeLive)
     {
         mPause = _addButton(NELusanCommon::iconPause(NELusanCommon::SizeBig), tr("Pause logging"));
+        mPause->setObjectName(QStringLiteral("logPause"));
         mPause->setCheckable(true);
         mStop  = _addButton(NELusanCommon::iconStop(NELusanCommon::SizeBig), tr("Stop logging"));
+        mStop->setObjectName(QStringLiteral("logStop"));
         mStop->setCheckable(true);
         mClear = _addButton(NELusanCommon::iconClear(NELusanCommon::SizeBig), tr("Clear this window"));
+        mClear->setObjectName(QStringLiteral("logClear"));
 
         mShrinkable << mClear << mStop << mPause;
     }
     else
     {
         mReload = _addButton(NELusanCommon::iconRefresh(NELusanCommon::SizeBig), tr("Read the archive again and drop every filter"));
+        mReload->setObjectName(QStringLiteral("logReload"));
         mClose  = _addButton(NELusanCommon::iconClose(NELusanCommon::SizeBig), tr("Close the archive"));
+        mClose->setObjectName(QStringLiteral("logClose"));
 
         mSpan = new QLabel(owner);
         mSpan->setObjectName(QStringLiteral("logSessionSpan"));
@@ -181,7 +187,9 @@ void LogSessionBar::_buildMainRow(void)
     // The same ladder the scope panel carries, acting on the view instead of the target. It
     // is drawn on its own ground so the two are never taken for one another.
     mPriority = new LogPriorityBar(owner);
+    mPriority->setObjectName(QStringLiteral("logShownPriorities"));
     mPriority->setRole(LogPriorityBar::eBarRole::RoleView);
+    mPriority->setAccessibleName(tr("Shown priorities"));
     mPriority->setFixedHeight(NaviToolbarWindow::toolButtonHeight());
     mPriority->setCellWidth(NaviToolbarWindow::toolButtonWidth());
     mPriority->setLevel(LogPriorityBar::eLogLevel::LevelDebug);
@@ -206,14 +214,17 @@ void LogSessionBar::_buildMainRow(void)
     // everything that decides which rows and which fields the table draws.
     mFilters = _addButton(NELusanCommon::iconFilterMenu(NELusanCommon::SizeBig)
                          , tr("What this window filters by"));
+    mFilters->setObjectName(QStringLiteral("logFilters"));
     mFilters->setWhatsThis(tr("Lists every column that can be narrowed and what each one keeps, also the columns the table does not show."));
 
     mColumns = _addButton(NELusanCommon::iconColumns(NELusanCommon::SizeBig)
                          , tr("The columns the table shows"));
+    mColumns->setObjectName(QStringLiteral("logColumns"));
     mColumns->setWhatsThis(tr("Checks the columns to show and drags them into the order to show them. The panel stays open while the table follows."));
 
     mWordWrap = _addButton(NELusanCommon::iconWordWrap(NELusanCommon::SizeBig)
                           , tr("Break a long message over several lines"));
+    mWordWrap->setObjectName(QStringLiteral("logWordWrap"));
     mWordWrap->setCheckable(true);
     mWordWrap->setWhatsThis(tr("A message longer than its column is written over several lines instead of being cut. The number of lines is set in the display options."));
     connect(mWordWrap, &QToolButton::toggled, this, [this](bool checked) { emit signalWordWrapToggled(checked); });
@@ -231,6 +242,7 @@ void LogSessionBar::_buildMainRow(void)
     mSearch = new SearchLineEdit(owner);
     mSearch->initialize(tools);
     mSearch->setPlaceholderText(tr("search a phrase in logs"));
+    mSearch->setAccessibleName(tr("Search in logs"));
     mSearch->setToolTip(tr("Moves to the next row that carries the phrase. It removes no row."));
     // The field spends part of its width on the marks it draws inside itself; the rest is the
     // room to type in, and that is the number worth naming.
@@ -247,18 +259,21 @@ void LogSessionBar::_buildMainRow(void)
     // pressing this keeps only the rows that carry the phrase, and says so with a chip.
     mFilterMatches = _addButton(NELusanCommon::iconFilter(NELusanCommon::SizeBig)
                                , tr("Keep only the rows that carry this phrase"));
+    mFilterMatches->setObjectName(QStringLiteral("logFilterMatches"));
     mFilterMatches->setEnabled(false);
     mFilterMatches->setWhatsThis(tr("Turns the typed phrase into a filter on the message column. The filter appears as a chip and one click drops it again."));
 
     // The whole set of matches at once, for picking one instead of stepping to it.
     mHitList = _addButton(NELusanCommon::iconSearchUsages(NELusanCommon::SizeBig)
                          , tr("List every row that carries this phrase"));
+    mHitList->setObjectName(QStringLiteral("logHitList"));
     mHitList->setEnabled(false);
     mHitList->setWhatsThis(tr("Opens the matches as a list. Choosing one moves the table to it."));
 
     // Which rows the search walks. The label names the state it is in, and the pressed look
     // marks the one that is not the default, so a glance answers both.
     mSearchScope = new QToolButton(owner);
+    mSearchScope->setObjectName(QStringLiteral("logSearchScope"));
     mSearchScope->setToolButtonStyle(Qt::ToolButtonStyle::ToolButtonTextOnly);
     mSearchScope->setAutoRaise(true);
     mSearchScope->setCheckable(true);
@@ -283,12 +298,14 @@ void LogSessionBar::_buildMainRow(void)
 
     mMoveTop    = _addButton(NELusanCommon::iconScrollTop(NELusanCommon::SizeBig)
                             , tr("Move to top"));
+    mMoveTop->setObjectName(QStringLiteral("logMoveTop"));
     mMoveTop->setWhatsThis(tr("Moves the table to its first row, where the logging started."));
 
     mMoveBottom = _addButton(NELusanCommon::iconScrollBottom(NELusanCommon::SizeBig)
                             , mMode == eSessionMode::ModeLive
                               ? tr("Move to bottom and keep following the new logs")
                               : tr("Move to bottom"));
+    mMoveBottom->setObjectName(QStringLiteral("logMoveBottom"));
 
     if (mMode == eSessionMode::ModeLive)
     {
@@ -355,6 +372,7 @@ QWidget* LogSessionBar::_buildNoticeLine(LogSessionBar::eNotice which)
     dismiss->setIconSize(QSize(NaviToolbarWindow::NAVI_TOOL_ICON, NaviToolbarWindow::NAVI_TOOL_ICON));
     dismiss->setAutoRaise(true);
     dismiss->setToolTip(tr("Hide this notice"));
+    dismiss->setAccessibleName(dismiss->toolTip());
     dismiss->setVisible(news == false);
     layout->addWidget(dismiss);
     connect(dismiss, &QToolButton::clicked, this, [this, which]() { hideNotice(which); });
@@ -381,6 +399,7 @@ QToolButton* LogSessionBar::_addButton(const QIcon& icon, const QString& toolTip
     button->setIcon(icon);
     button->setToolTip(toolTip);
     button->setStatusTip(toolTip);
+    button->setAccessibleName(toolTip);
     button->setAutoRaise(true);
     mMainLayout->addWidget(button);
     mButtons.append(button);

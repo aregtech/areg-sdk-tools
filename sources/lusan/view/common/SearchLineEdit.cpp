@@ -137,7 +137,7 @@ void SearchLineEdit::initialize(const QList<SearchLineEdit::eToolButton>& addBut
             break;
 
         case SearchLineEdit::eToolButton::ToolButtonBackward:
-            mBtnBackward = _addOption( NELusanCommon::iconGoUp(NELusanCommon::SizeBig)
+            mBtnBackward = _addOption( NELusanCommon::iconSearchBackward(NELusanCommon::SizeBig)
                                      , tr("Walk the matches backwards (Shift+F3)")
                                      , QStringLiteral("buttonSearchBackward"));
             connect(mBtnBackward, &QToolButton::toggled, this, [this](bool checked) {
@@ -151,7 +151,7 @@ void SearchLineEdit::initialize(const QList<SearchLineEdit::eToolButton>& addBut
         }
     }
 
-    mBtnClear = _addOption(NELusanCommon::iconClose(NELusanCommon::SizeBig), tr("Clear the search text"), QStringLiteral("buttonSearchClear"));
+    mBtnClear = _addOption(NELusanCommon::iconSearchClear(NELusanCommon::SizeBig), tr("Clear the search text"), QStringLiteral("buttonSearchClear"));
     mBtnClear->setCheckable(false);
     mBtnClear->setVisible(false);
     connect(mBtnClear, &QToolButton::clicked, this, [this]() { clear(); setFocus(); });

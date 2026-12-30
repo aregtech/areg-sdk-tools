@@ -158,6 +158,13 @@ lusan_add_test(log_child_rows_tests TARGET lusan_log_child_rows_tests LABEL ui S
 # The live log window while it does not follow the newest logs: rows kept, new logs counted, rows read from the log file.
 lusan_add_test(live_window_tests TARGET lusan_live_window_tests LABEL ui SOURCE log/LiveWindowTests.cpp)
 
+# A live log session with a real log collector: pause, stop, restart and the loss of the collector.
+if (TARGET logcollector)
+    lusan_add_test(live_session_tests TARGET lusan_live_session_tests LABEL ui SOURCE log/LiveSessionTests.cpp
+                   ARGS $<TARGET_FILE:logcollector>)
+    add_dependencies(lusan_live_session_tests logcollector)
+endif()
+
 # The markers a log file carries: the flag of a marked row and the markers in the tooltip.
 lusan_add_test(log_marker_tests TARGET lusan_log_marker_tests LABEL ui SOURCE log/LogMarkerTests.cpp)
 

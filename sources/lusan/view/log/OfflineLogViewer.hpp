@@ -61,6 +61,11 @@ public:
 /************************************************************************
  * MdiChild overrides
  ************************************************************************/
+    /**
+     * \brief   Returns the title of the window: that the logs are offline, and the name of the log file.
+     **/
+    QString userFriendlyCurrentFile() override;
+
 protected:
 
     /**

@@ -476,7 +476,8 @@ void NaviLiveLogsScopes::onLogServiceConnected(bool isConnected, const QString& 
 
 void NaviLiveLogsScopes::onLogObserverStarted(bool isStarted)
 {
-    if ((isStarted == false) && (isConnecting() == false))
+    // A paused or stopped logging also reports that it is not started, the connection stays.
+    if ((isStarted == false) && (isConnecting() == false) && (LogObserver::isConnected() == false))
     {
         onConnectClicked(false);
     }
