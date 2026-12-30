@@ -38,6 +38,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QMap>
 #include <QPointer>
 #include <QProcess>
@@ -88,6 +89,19 @@ namespace
         const QString path{ QDir(LusanTest::testFolder()).filePath(name) };
         QFile copy(path);
         return (copy.open(QIODevice::WriteOnly) && (copy.write(content) == content.size()) ? path : QString());
+    }
+
+    //!< Checks that the live session writes an existing log file in the given folder.
+    void checkLogFile(const QString& file, const QString& folder)
+    {
+        const QFileInfo info(file);
+        const bool isWritten{ info.isFile() && (QDir::cleanPath(info.absolutePath()) == QDir::cleanPath(folder)) };
+        check(isWritten, "the log file is in the configured folder");
+        if (isWritten == false)
+        {
+            std::printf("         log file: '%s'\n         folder  : '%s'\n", qPrintable(file), qPrintable(folder));
+            std::fflush(stdout);
+        }
     }
 
     //!< Handles the events which are already on the way, also the ones other threads still deliver.
@@ -176,7 +190,7 @@ int main(int argc, char* argv[])
             const QPointer<LiveLogViewer> live{ window.getLiveLogViewer() };
             CHECK(LogObserver::getConnectedPort() == port);
             const QString file{ LogObserver::getActiveDatabase() };
-            CHECK(QDir::fromNativeSeparators(file).startsWith(QDir::fromNativeSeparators(QString::fromUtf8(logs))));
+            checkLogFile(file, QString::fromUtf8(logs));
 
             std::printf("[pause] the session stays connected and keeps its log file\n");
             live->getSessionBar()->ctrlPause()->click();
@@ -229,6 +243,20 @@ int main(int argc, char* argv[])
                     CHECK(log_observer_is_started());
                 }
             }
+        }
+
+        if (connected)
+        {
+            std::printf("[settings] the next session uses the folder set after the last one\n");
+            connectButton->click();
+            CHECK(LusanTest::waitFor([&]() { return (window.getLiveLogViewer() == nullptr) && (LogObserver::getComponent() == nullptr); }));
+            settle();
+
+            const QString changed{ QDir(LusanTest::testFolder()).filePath(QStringLiteral("changed")) };
+            LogCollectorClient::getInstance().set_config_logger_database_location(changed.toStdString());
+            connectButton->click();
+            CHECK(LusanTest::waitFor(isLive));
+            checkLogFile(LogObserver::getActiveDatabase(), changed);
         }
 
         std::printf("[lost] a session paused by the user still ends when the collector ends\n");

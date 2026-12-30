@@ -95,28 +95,9 @@ public:
     const QString & getLogCollectorAddress() const;
 
     /**
-     * \brief   Sets the IP-address of the log collector to connect.
-     * \param   address     The IP-address of the log collector service to connect.
-     **/
-    void setLogCollectorAddress(const QString & address);
-
-    /**
      * \brief   Returns the TCP/IP port number of the log collector to connect.
      **/
     uint16_t getLogCollectorPort() const;
-
-    /**
-     * \brief   Sets the TCP/IP port number of the log collector to connect.
-     * \param   port    The port number of the log collector service to connect.
-     **/
-    void setLogCollectorPort(uint16_t port);
-
-    /**
-     * \brief   Sets the IP-address and the TCP port number of the log collector service to connect.
-     * \param   address     The IP-address of the log collector service to connect.
-     * \param   port        The TCP port number of the log collector service to connect.
-     **/
-    void setLogCollectorConnection(const QString& address, uint16_t port);
 
     /**
      * \brief   Disconnects the log collector service and releases the log observer, if any is
@@ -255,9 +236,10 @@ private:
     void retryConnect();
 
     /**
-     * \brief   Returns the absolute path of the database the live session writes into.
+     * \brief   Connects to the log collector service of the configuration and writes the logs into
+     *          the configured log file. The settings are read again for every connection.
      **/
-    QString databasePath() const;
+    void connectObserver();
 
     /**
      * \brief   Blocks the basic signals.

@@ -21,6 +21,7 @@
 
 #include "lusan/app/LusanApplication.hpp"
 
+#include "lusan/common/LogCollectorClient.hpp"
 #include "lusan/data/log/LogObserver.hpp"
 
 #include "lusan/model/log/LiveLogsModel.hpp"
@@ -39,7 +40,6 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QTreeView>
-#include <filesystem>
 
 namespace
 {
@@ -215,25 +215,9 @@ const QString& NaviLiveLogsScopes::getLogCollectorAddress() const
     return mAddress;
 }
 
-void NaviLiveLogsScopes::setLogCollectorAddress(const QString& address)
-{
-    mAddress = address;
-}
-
 uint16_t NaviLiveLogsScopes::getLogCollectorPort() const
 {
     return mPort;
-}
-
-void NaviLiveLogsScopes::setLogCollectorPort(uint16_t port)
-{
-    mPort = port;
-}
-
-void NaviLiveLogsScopes::setLogCollectorConnection(const QString& address, uint16_t port)
-{
-    mAddress = address;
-    mPort = port;
 }
 
 void NaviLiveLogsScopes::disconnectLogging(void)
@@ -341,15 +325,23 @@ void NaviLiveLogsScopes::retryConnect()
     if (LogObserver::isConnected())
         return;
 
-    LogObserver::connect(mAddress, mPort, databasePath());
+    connectObserver();
 }
 
-QString NaviLiveLogsScopes::databasePath() const
+void NaviLiveLogsScopes::connectObserver()
 {
-    std::error_code err;
-    std::filesystem::path dbPath(mLogLocation.toStdString());
-    dbPath /= mInitLogFile.toStdString();
-    return QString(std::filesystem::absolute(dbPath, err).c_str());
+    const LogCollectorClient& client{ LogCollectorClient::getInstance() };
+    mAddress    = QString::fromStdString(client.config_logger_address());
+    mPort       = client.config_logger_port();
+    mInitLogFile= QString::fromStdString(client.config_logger_database_name());
+    mLogLocation= QString::fromStdString(client.config_logger_database_location());
+    if (isConnecting())
+    {
+        updateConnectStatus();
+    }
+
+    // Without a path the observer opens the log file of the configuration.
+    LogObserver::connect(mAddress, mPort, QString());
 }
 
 void NaviLiveLogsScopes::setupSignals()
@@ -498,7 +490,7 @@ void NaviLiveLogsScopes::onLogObserverInstance(bool isStarted, const QString& ad
     if (isStarted)
     {
         mScopesModel->setupModel();
-        LogObserver::connect(mAddress, mPort, databasePath());
+        connectObserver();
         setupLogSignals(true);
         enableButtons(QModelIndex());
     }
