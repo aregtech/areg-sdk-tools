@@ -16,7 +16,7 @@
  *  \brief       Lusan tests, a live log session with a real log collector: pause, resume, stop,
  *               restart and the loss of the collector. The collector of the test has its own port.
  *
- *  Usage:  lusan_live_session_tests <path of logcollector>
+ *  Usage:  lusan_live_session_tests <path of logcollector> <path of lusan.init>
  *
  ************************************************************************/
 
@@ -62,12 +62,11 @@ namespace
         }
     }
 
-    //!< Writes a copy of the delivered configuration, where the given keys have the given values.
+    //!< Writes a copy of the configuration under the given name, where the given keys have the given values.
     //!< Returns the path of the copy, or an empty string if it is not written.
-    QString writeConfig(const char* delivered, const QMap<QByteArray, QByteArray>& values)
+    QString writeConfig(const QString& original, const QString& name, const QMap<QByteArray, QByteArray>& values)
     {
-        const QString name{ QString::fromLatin1(delivered) };
-        QFile source(QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("config/") + name));
+        QFile source(original);
         if (source.open(QIODevice::ReadOnly) == false)
             return QString();
 
@@ -106,9 +105,9 @@ int main(int argc, char* argv[])
     QStandardPaths::setTestModeEnabled(true);
     LusanApplication app(argc, argv);
 
-    if (argc < 2)
+    if (argc < 3)
     {
-        std::printf("Usage: lusan_live_session_tests <path of logcollector>\n");
+        std::printf("Usage: lusan_live_session_tests <path of logcollector> <path of lusan.init>\n");
         return 2;
     }
 
@@ -120,9 +119,14 @@ int main(int argc, char* argv[])
     observer.insert("log::*::db::engine"  , "sqlite3");
     observer.insert("log::*::db::name"    , "log_%time%.sqlog");
     observer.insert("log::*::db::location", logs);
-    const QString collectorConfig{ writeConfig("areg.init", network) };
-    const QString lusanConfig{ writeConfig("lusan.init", observer) };
-    CHECK((collectorConfig.isEmpty() == false) && (lusanConfig.isEmpty() == false));
+    const QString original{ QString::fromLocal8Bit(argv[2]) };
+    const QString collectorConfig{ writeConfig(original, QStringLiteral("collector.init"), network) };
+    const QString lusanConfig{ writeConfig(original, QStringLiteral("lusan.init"), observer) };
+    if (collectorConfig.isEmpty() || lusanConfig.isEmpty())
+    {
+        std::printf("  [FAIL] the configuration of the test is not written\n");
+        return 1;
+    }
 
     QProcess collector;
     collector.setProcessChannelMode(QProcess::ProcessChannelMode::MergedChannels);

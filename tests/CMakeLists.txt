@@ -161,7 +161,7 @@ lusan_add_test(live_window_tests TARGET lusan_live_window_tests LABEL ui SOURCE 
 # A live log session with a real log collector: pause, stop, restart and the loss of the collector.
 if (TARGET logcollector)
     lusan_add_test(live_session_tests TARGET lusan_live_session_tests LABEL ui SOURCE log/LiveSessionTests.cpp
-                   ARGS $<TARGET_FILE:logcollector>)
+                   ARGS $<TARGET_FILE:logcollector> "${LUSAN_ROOT}/sources/lusan/res/lusan.init")
     add_dependencies(lusan_live_session_tests logcollector)
 endif()
 
