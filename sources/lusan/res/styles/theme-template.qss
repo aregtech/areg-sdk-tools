@@ -445,15 +445,15 @@ QToolBar
 }
 
 /* The main window toolbars carry icon-only buttons, so the row is kept as short as the icon
-   and its hover frame need. Only these three bars are matched, by the name they are given. */
-QToolBar#lusanMainToolBar
+   and its hover frame need. Only these three bars are matched, by the property they are given. */
+QToolBar[lusanMainToolBar="true"]
 {
     padding: 0px 3px;
     min-height: 28px;
     max-height: 28px;
 }
 
-QToolBar#lusanMainToolBar QToolButton
+QToolBar[lusanMainToolBar="true"] QToolButton
 {
     padding: 1px 4px;
 }

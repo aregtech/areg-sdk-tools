@@ -525,10 +525,21 @@ private slots:
     void onEditGotoDef();
 
     /**
-     * \brief   Refreshes the check marks of the View menu's Navigation and Design submenus
+     * \brief   Refreshes the check marks of the View menu's Navigation and Design Page submenus
      *          from the live dock / tab visibility and the current widget placement.
      **/
     void onShowMenuNavigation();
+
+    /**
+     * \brief   Rebuilds the View menu's Output submenu with the Output Window toggle and one
+     *          entry per tab currently in the Output dock.
+     **/
+    void onShowMenuOutput();
+
+    /**
+     * \brief   Closes every open MDI sub-window except the currently active one.
+     **/
+    void onFileCloseOthers();
 
     /**
      * \brief   Applies (and persists) the FSM toolbar's toolbutton display style chosen in
@@ -875,7 +886,9 @@ private:
     QMenu*          mEditMenu;      //!< The edit menu.
     QMenu*          mViewMenu;      //!< The view menu.
     QMenu*          mNavigationMenu;//!< The View menu's Navigation submenu (dock/tab visibility).
-    QMenu*          mViewDesignMenu;//!< The View menu's Design submenu (in-page toolbar/panels).
+    QMenu*          mOutputMenu;    //!< The View menu's Output submenu (Output Window + dynamic tabs).
+    QMenu*          mViewDesignMenu;//!< The View menu's Design Page submenu (in-page toolbar/panels).
+    QMenu*          mToolbarsMenu;  //!< The View menu's Toolbars submenu (main toolbar visibility).
     QMenu*          mWorkspacesMenu;//!< The File menu's Workspaces submenu.
     QMenu*          mThemeMenu;     //!< The theme selection submenu of the view menu.
     QMenu*          mDesignMenu;    //!< The design top level menu.
@@ -902,6 +915,7 @@ private:
     QAction         mActFileSave;
     QAction         mActFileSaveAs;
     QAction         mActFileClose;
+    QAction         mActFileCloseOthers;
     QAction         mActFileCloseAll;
     QAction         mActFileExit;
     QAction*        mFileSeparator;
@@ -919,9 +933,6 @@ private:
 
     //!< Actions for View sub-menus.
     QAction         mActViewNavigator;
-    QAction         mActViewWokspace;
-    QAction         mActViewLogs;
-    QAction         mActOffViewLogs;
     QAction         mActViewOutput;
 
     //!< View > Navigation submenu: dock and tab visibility (checkable). Created in _createMenus.
@@ -936,18 +947,15 @@ private:
     QAction*        mActNavProperties;  //!< Places the Properties panel in the Navigation Window.
     QAction*        mActNavOutline;     //!< Places the Outline panel in the Navigation Window.
 
-    //!< View > Design submenu: the in-page design widgets (checkable). Created in _createMenus.
+    //!< View > Design Page submenu: the in-page design widgets (checkable). Created in _createMenus.
     QAction*        mActDsgToolbar;     //!< Places the drawing toolbar in the Design page.
     QAction*        mActDsgProperties;  //!< Places the Properties panel in the Design page.
     QAction*        mActDsgOutline;     //!< Places the Outline panel in the Design page.
-    QAction*        mActDsgValidation;  //!< Shows the Design page's Validation results dock.
 
     //!< Actions for Tools sub-menus.
     QAction         mActToolsOptions;
 
     //!< Actions for Window sub-menus.
-    QAction         mActWindowsTile;
-    QAction         mActWindowsCascade;
     QAction         mActWindowsNext;
     QAction         mActWindowsPrev;
     QAction         mActWindowMenuSeparator;
