@@ -361,6 +361,9 @@ namespace
         QAction* actNavWs{ findAction(navActs, QStringLiteral("Wor&kspace Explorer")) };
         QAction* actNavLive{ findAction(navActs, QStringLiteral("&Live Logs")) };
         QAction* actNavOff{ findAction(navActs, QStringLiteral("&Offline Logs")) };
+        QAction* actNavToolbar{ findAction(navActs, QStringLiteral("&Design Toolbar")) };
+        QAction* actNavProps{ findAction(navActs, QStringLiteral("State Machine &Properties")) };
+        QAction* actNavOutline{ findAction(navActs, QStringLiteral("State Machine &Outline")) };
         check(hasKey(actNavWs, NavigationDock::panelShortcut(NavigationDock::NaviWorkspace)) && actNavWs->icon().isNull(), "Navigation Workspace Explorer has Alt+1 and no icon");
         check(hasKey(actNavLive, NavigationDock::panelShortcut(NavigationDock::NaviLiveLogs)) && actNavLive->icon().isNull(), "Navigation Live Logs has Alt+2 and no icon");
         check(hasKey(actNavOff, NavigationDock::panelShortcut(NavigationDock::NaviOfflineLogs)) && actNavOff->icon().isNull(), "Navigation Offline Logs has Alt+3 and no icon");
@@ -445,6 +448,28 @@ namespace
             emit rail->signalItemVisibilityToggled(static_cast<int>(NavigationDock::NaviLiveLogs), false);
             QApplication::processEvents();
             check(opens(actNavLive, NavigationDock::NaviLiveLogs), "Alt+2 opens Live Logs hidden in the rail menu");
+
+            if ((actNavToolbar != nullptr) && (actNavProps != nullptr) && (actNavOutline != nullptr))
+            {
+                const MdiMainWindow::eDesignPlace origToolbar{ window.designWidgetPlacement(MdiMainWindow::eDesignWidget::Toolbar) };
+                const MdiMainWindow::eDesignPlace origProps{ window.designWidgetPlacement(MdiMainWindow::eDesignWidget::Properties) };
+                const MdiMainWindow::eDesignPlace origOutline{ window.designWidgetPlacement(MdiMainWindow::eDesignWidget::Outline) };
+
+                check(opens(actNavToolbar, NavigationDock::NaviDesignToolbar), "Alt+4 opens Design Toolbar");
+                check(opens(actNavProps, NavigationDock::NaviDesignProperties), "Alt+5 opens State Machine Properties");
+                check(opens(actNavOutline, NavigationDock::NaviDesignOutline), "Alt+6 opens State Machine Outline");
+                check(opens(actNavProps, NavigationDock::NaviDesignProperties), "Alt+5 switches to State Machine Properties");
+                check(opens(actNavProps, NavigationDock::NaviDesignProperties), "a second Alt+5 keeps State Machine Properties open");
+
+                emit rail->signalItemVisibilityToggled(static_cast<int>(NavigationDock::NaviDesignProperties), false);
+                QApplication::processEvents();
+                check(opens(actNavProps, NavigationDock::NaviDesignProperties), "Alt+5 opens State Machine Properties hidden in the rail menu");
+
+                window.setDesignWidgetPlacement(MdiMainWindow::eDesignWidget::Toolbar, origToolbar);
+                window.setDesignWidgetPlacement(MdiMainWindow::eDesignWidget::Properties, origProps);
+                window.setDesignWidgetPlacement(MdiMainWindow::eDesignWidget::Outline, origOutline);
+                QApplication::processEvents();
+            }
         }
         if ((outputMenu != nullptr) && (outDock != nullptr))
         {

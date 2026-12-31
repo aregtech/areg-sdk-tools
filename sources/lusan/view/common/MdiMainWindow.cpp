@@ -2139,26 +2139,9 @@ void MdiMainWindow::_createMenus()
 
     mNavigationMenu->addSeparator();
 
-    mActNavToolbar = mNavigationMenu->addAction(tr("&Design Toolbar"));
-    mActNavToolbar->setCheckable(true);
-    mActNavToolbar->setShortcut(NavigationDock::panelShortcut(NavigationDock::NaviDesignToolbar));
-    connect(mActNavToolbar, &QAction::toggled, this, [this](bool on) {
-        setDesignWidgetPlacement(eDesignWidget::Toolbar, on ? eDesignPlace::InNavigation : eDesignPlace::Hidden);
-    });
-
-    mActNavProperties = mNavigationMenu->addAction(tr("State Machine &Properties"));
-    mActNavProperties->setCheckable(true);
-    mActNavProperties->setShortcut(NavigationDock::panelShortcut(NavigationDock::NaviDesignProperties));
-    connect(mActNavProperties, &QAction::toggled, this, [this](bool on) {
-        setDesignWidgetPlacement(eDesignWidget::Properties, on ? eDesignPlace::InNavigation : eDesignPlace::Hidden);
-    });
-
-    mActNavOutline = mNavigationMenu->addAction(tr("State Machine &Outline"));
-    mActNavOutline->setCheckable(true);
-    mActNavOutline->setShortcut(NavigationDock::panelShortcut(NavigationDock::NaviDesignOutline));
-    connect(mActNavOutline, &QAction::toggled, this, [this](bool on) {
-        setDesignWidgetPlacement(eDesignWidget::Outline, on ? eDesignPlace::InNavigation : eDesignPlace::Hidden);
-    });
+    mActNavToolbar    = addNavPanel(tr("&Design Toolbar"),           NavigationDock::NaviDesignToolbar);
+    mActNavProperties = addNavPanel(tr("State Machine &Properties"), NavigationDock::NaviDesignProperties);
+    mActNavOutline    = addNavPanel(tr("State Machine &Outline"),    NavigationDock::NaviDesignOutline);
 
     mNavigationMenu->addSeparator();
 
