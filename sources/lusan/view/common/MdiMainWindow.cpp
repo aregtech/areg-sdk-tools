@@ -1956,7 +1956,7 @@ void MdiMainWindow::_createActions()
     mActFileSaveAs.setStatusTip(tr("Save the document under a new name"));
     connect(&mActFileSaveAs, &QAction::triggered, this, &MdiMainWindow::onFileSaveAs);
 
-    initAction(mActFileClose, QIcon(), tr("Cl&ose"));
+    initAction(mActFileClose, QIcon(), tr("Clos&e"));
     mActFileClose.setShortcuts({ QKeySequence(Qt::CTRL | Qt::Key_W), QKeySequence(Qt::CTRL | Qt::Key_F4) });
     mActFileClose.setStatusTip(tr("Close the active window"));
     connect(&mActFileClose, &QAction::triggered, &mMdiArea, &QMdiArea::closeActiveSubWindow);
@@ -2126,20 +2126,9 @@ void MdiMainWindow::_createMenus()
         QAction* act = mNavigationMenu->addAction(text);
         act->setCheckable(true);
         act->setShortcut(NavigationDock::panelShortcut(navi));
-        connect(act, &QAction::toggled, this, [this, act, navi](bool on) {
-            if (on || ((mNaviDockWidget != nullptr) && mNaviDockWidget->isClosed()))
-            {
-                if (on == false)
-                {
-                    QSignalBlocker block(act);
-                    act->setChecked(true);
-                }
-                showNaviPanel(navi);
-            }
-            else
-            {
-                mNaviDock.setPanelVisible(navi, false);
-            }
+        connect(act, &QAction::triggered, this, [this, navi]() {
+            showNaviPanel(navi);
+            onShowMenuNavigation();
         });
         return act;
     };
@@ -2225,7 +2214,7 @@ void MdiMainWindow::_createMenus()
     LusanExtensions::populateMenu(NELusanExt::eAnchor::ViewPanels, *mViewMenu, *this);
     mViewMenu->addSeparator();
 
-    mToolbarsMenu = mViewMenu->addMenu(tr("&Toolbars"));
+    mToolbarsMenu = mViewMenu->addMenu(tr("Tool&bars"));
 
     // Toolbutton Mode: how the FSM drawing toolbar renders its buttons (default Icon Only).
     QSettings toolbarSettings(QCoreApplication::organizationName(), QCoreApplication::applicationName());

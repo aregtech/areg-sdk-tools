@@ -342,7 +342,7 @@ namespace
         const QList<QAction*> fileActs{ fileMenu != nullptr ? fileMenu->actions() : QList<QAction*>{} };
         QAction* actSave{ findAction(fileActs, QStringLiteral("&Save")) };
         QAction* actSaveAs{ findAction(fileActs, QStringLiteral("Save &As...")) };
-        QAction* actClose{ findAction(fileActs, QStringLiteral("Cl&ose")) };
+        QAction* actClose{ findAction(fileActs, QStringLiteral("Clos&e")) };
         QAction* actNewWs{ findAction(fileActs, QStringLiteral("New &Workspace")) };
         check(hasKey(findAction(fileActs, QStringLiteral("New Service &Interface")), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_I)), "New SI uses Ctrl+Shift+I");
         check(hasKey(findAction(fileActs, QStringLiteral("New &Data Types")), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_T)), "New DT uses Ctrl+Shift+T");
@@ -367,7 +367,7 @@ namespace
         check(OutputDock::TabNameLogging == QStringLiteral("Scope Analysis"), "OutputDock logging tab is named Scope Analysis");
         QMenu* outputMenu{ subMenu(viewActs, QStringLiteral("&Output")) };
         QMenu* dsgPageMenu{ subMenu(viewActs, QStringLiteral("Design &Page")) };
-        QMenu* toolbarsMenu{ subMenu(viewActs, QStringLiteral("&Toolbars")) };
+        QMenu* toolbarsMenu{ subMenu(viewActs, QStringLiteral("Tool&bars")) };
         check((dsgPageMenu != nullptr) && (subMenu(viewActs, QStringLiteral("&Design")) == nullptr) && (findAction(dsgPageMenu->actions(), QStringLiteral("&Validation Results")) == nullptr), "View > Design Page renamed and drops Validation Results");
         check((toolbarsMenu != nullptr) && (toolbarsMenu->actions().size() == 3), "View > Toolbars has three toolbar toggles");
         QMenu* toolsMenu{ subMenu(topActs, QStringLiteral("&Tools")) };
@@ -380,11 +380,11 @@ namespace
             emit windowMenu->aboutToShow();
             const QList<QAction*> winActs{ windowMenu->actions() };
             actCloseOthers = findAction(winActs, QStringLiteral("Close &Others"));
-            check((findAction(winActs, QStringLiteral("Cl&ose")) == actClose) && (actCloseOthers != nullptr) && (actCloseOthers->isEnabled() == false), "Window shares Close and starts Close Others disabled");
+            check((findAction(winActs, QStringLiteral("Clos&e")) == actClose) && (actCloseOthers != nullptr) && (actCloseOthers->isEnabled() == false), "Window shares Close and starts Close Others disabled");
             check((findAction(winActs, QStringLiteral("Close &All")) != nullptr) && (findAction(winActs, QStringLiteral("&Tile")) == nullptr) && (findAction(winActs, QStringLiteral("&Cascade")) == nullptr), "Window keeps Close All and drops Tile/Cascade");
         }
 
-        // Main toolbars, checkable dock toggles, Alt+2 reopen, and View > Output tab activation.
+        // Main toolbars, checkable dock toggles, Alt+1/2/3 open/reopen, and View > Output tab activation.
         const QList<QToolBar*> bars{ window.findChildren<QToolBar*>(QString(), Qt::FindDirectChildrenOnly) };
         QSet<QString> barNames;
         QToolBar* viewBar{ nullptr };
@@ -421,6 +421,30 @@ namespace
             naviDock->toggleView(false); QApplication::processEvents();
             actNavLive->trigger(); QApplication::processEvents();
             check((naviDock->isClosed() == false) && actNavLive->isChecked(), "Alt+2 reopens closed Navigation dock");
+        }
+        // The key of a panel opens it and never hides it, whatever is shown at the moment.
+        NavigationDock* navi{ window.findChild<NavigationDock*>() };
+        NaviTabRail* rail{ navi != nullptr ? navi->findChild<NaviTabRail*>() : nullptr };
+        if ((navi != nullptr) && (rail != nullptr) && (actNavWs != nullptr) && (actNavLive != nullptr) && (actNavOff != nullptr))
+        {
+            const auto opens = [navi](QAction* act, NavigationDock::eNaviWindow panel) {
+                act->trigger();
+                QApplication::processEvents();
+                return navi->isPanelVisible(panel) && (navi->currentPanel() == panel) && act->isChecked();
+            };
+
+            navi->showPanel(NavigationDock::NaviLiveLogs);
+            navi->showPanel(NavigationDock::NaviOfflineLogs);
+            navi->showPanel(NavigationDock::NaviWorkspace);
+            emit navMenu->aboutToShow();
+            check(opens(actNavOff, NavigationDock::NaviOfflineLogs), "Alt+3 opens Offline Logs");
+            check(opens(actNavWs, NavigationDock::NaviWorkspace), "Alt+1 opens Workspace Explorer");
+            check(opens(actNavLive, NavigationDock::NaviLiveLogs), "Alt+2 opens Live Logs");
+            check(opens(actNavLive, NavigationDock::NaviLiveLogs), "a second Alt+2 keeps Live Logs open");
+
+            emit rail->signalItemVisibilityToggled(static_cast<int>(NavigationDock::NaviLiveLogs), false);
+            QApplication::processEvents();
+            check(opens(actNavLive, NavigationDock::NaviLiveLogs), "Alt+2 opens Live Logs hidden in the rail menu");
         }
         if ((outputMenu != nullptr) && (outDock != nullptr))
         {
