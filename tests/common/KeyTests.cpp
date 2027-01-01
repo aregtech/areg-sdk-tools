@@ -28,8 +28,11 @@
 #include "lusan/model/sm/StateMachineModel.hpp"
 #include "lusan/view/common/DataTypeListView.hpp"
 #include "lusan/view/common/DataTypePage.hpp"
+#include "lusan/view/common/DocValidationPanel.hpp"
 #include "lusan/view/common/MdiChild.hpp"
 #include "lusan/view/common/MdiMainWindow.hpp"
+#include "lusan/view/common/NaviFileSystem.hpp"
+#include "lusan/view/common/NavigationDock.hpp"
 #include "lusan/view/common/NaviOfflineLogsScopes.hpp"
 #include "lusan/view/sm/SMSectionChrome.hpp"
 
@@ -40,17 +43,23 @@
 #include "areg/logging/LoggingDefs.hpp"
 #include "areglogger/db/LogSqliteDatabase.hpp"
 
+#include <DockManager.h>
+#include <DockWidget.h>
+
 #include <QClipboard>
+#include <QComboBox>
 #include <QLineEdit>
 #include <QMdiArea>
 #include <QMdiSubWindow>
 #include <QMenu>
 #include <QMenuBar>
 #include <QSettings>
+#include <QSpinBox>
 #include <QStandardPaths>
 #include <QTableView>
 #include <QTemporaryDir>
 #include <QToolButton>
+#include <QTreeView>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -334,6 +343,107 @@ namespace
             check(LusanTest::overlappingKeys(window, window.getNaviOfflineScopes()).isEmpty(), "no overlapping keys on NaviOfflineLogsScopes");
             check(LusanTest::pressKey(window.getNaviOfflineScopes(), Qt::Key_F3, Qt::NoModifier), "scope panel takes F3");
             check(LusanTest::pressKey(window.getNaviOfflineScopes(), Qt::Key_F3, Qt::ShiftModifier), "scope panel takes Shift+F3");
+
+            // Regression 1: focus in an unrelated panel (Workspace Explorer) must not act on the active document.
+            window.showNaviPanel(NavigationDock::NaviWorkspace);
+            QApplication::processEvents();
+            if (QTreeView* wsTree = window.getNaviFileSystem().findChild<QTreeView*>())
+            {
+                wsTree->setFocus();
+                QApplication::processEvents();
+                check(!actCut->isEnabled() && !actCopy->isEnabled() && !actPaste->isEnabled(), "focus in Workspace tree disables document Cut/Copy/Paste");
+                QApplication::clipboard()->clear();
+                actCopy->trigger();
+                QApplication::processEvents();
+                check(QApplication::clipboard()->text().isEmpty(), "Copy in Workspace tree does not copy active log message");
+            }
+        }
+
+        // Regression 2: editable QComboBox and QSpinBox route Cut/Copy/Paste to their inner QLineEdit.
+        QApplication::clipboard()->clear();
+        QComboBox combo(&window);
+        combo.setEditable(true);
+        combo.setEditText(QStringLiteral("150%"));
+        combo.show();
+        combo.setFocus();
+        combo.lineEdit()->selectAll();
+        QApplication::processEvents();
+        check(actCut->isEnabled() && actCopy->isEnabled(), "selected editable QComboBox enables Cut and Copy");
+        actCut->trigger();
+        QApplication::processEvents();
+        check((QApplication::clipboard()->text() == QStringLiteral("150%")) && combo.currentText().isEmpty(), "Edit > Cut cuts from editable QComboBox");
+        combo.hide();
+
+        QApplication::clipboard()->clear();
+        QSpinBox spin(&window);
+        spin.setRange(0, 999);
+        spin.setValue(42);
+        spin.show();
+        spin.setFocus();
+        spin.selectAll();
+        QApplication::processEvents();
+        check(actCut->isEnabled() && actCopy->isEnabled(), "selected QSpinBox enables Cut and Copy");
+        actCopy->trigger();
+        QApplication::processEvents();
+        check(QApplication::clipboard()->text() == QStringLiteral("42"), "Edit > Copy copies from QSpinBox");
+        actCut->trigger();
+        QApplication::processEvents();
+        QLineEdit* spinEdit{ spin.findChild<QLineEdit*>() };
+        check((spinEdit != nullptr) && spinEdit->text().isEmpty(), "Edit > Cut cuts from QSpinBox");
+        spin.hide();
+
+        // Regression 3: Copy uses ApplicationShortcut and works in undocked Navigation & Output panels.
+        check(actCopy->shortcutContext() == Qt::ApplicationShortcut, "Edit > Copy uses ApplicationShortcut for undocked panels");
+        ads::CDockManager* docks{ window.findChild<ads::CDockManager*>() };
+        ads::CDockWidget* naviDock{ docks != nullptr ? docks->findDockWidget(QStringLiteral("NavigationDock")) : nullptr };
+        ads::CDockWidget* outDock{ docks != nullptr ? docks->findDockWidget(QStringLiteral("OutputDock")) : nullptr };
+        if (naviDock != nullptr)
+        {
+            window.showNaviPanel(NavigationDock::NaviOfflineLogs);
+            naviDock->setFloating();
+            QApplication::processEvents();
+            QTreeView* scopeTree{ window.getNaviOfflineScopes().findChild<QTreeView*>() };
+            check(scopeTree != nullptr, "offline scopes panel has tree view");
+            if (scopeTree != nullptr)
+            {
+                check(LusanTest::waitFor([&]() { return scopeTree->model() && (scopeTree->model()->rowCount() >= 1); }), "offline scopes tree populates");
+                QModelIndex idx{ scopeTree->model()->index(0, 0) };
+                while (scopeTree->model()->rowCount(idx) > 0)
+                {
+                    scopeTree->expand(idx);
+                    idx = scopeTree->model()->index(0, 0, idx);
+                }
+                scopeTree->setFocus();
+                scopeTree->setCurrentIndex(idx);
+                QApplication::processEvents();
+                check(actCopy->isEnabled(), "Copy enables in undocked Offline Scopes panel");
+                QApplication::clipboard()->clear();
+                actCopy->trigger();
+                QApplication::processEvents();
+                check(QApplication::clipboard()->text().isEmpty() == false, "Edit > Copy copies scope path in undocked Navigation dock");
+            }
+        }
+        if (outDock != nullptr)
+        {
+            window.showValidationOutput(0);
+            outDock->setFloating();
+            QApplication::processEvents();
+            DocValidationPanel* valPanel{ outDock->findChild<DocValidationPanel*>() };
+            QTreeWidget* valTree{ valPanel != nullptr ? valPanel->findChild<QTreeWidget*>() : nullptr };
+            check(valTree != nullptr, "Validation panel has tree widget");
+            if (valTree != nullptr)
+            {
+                QTreeWidgetItem* item{ new QTreeWidgetItem(valTree, QStringList{ QStringLiteral("sample finding") }) };
+                valTree->setFocus();
+                valTree->setCurrentItem(item);
+                item->setSelected(true);
+                QApplication::processEvents();
+                check(actCopy->isEnabled(), "Copy enables in undocked Validation panel");
+                QApplication::clipboard()->clear();
+                actCopy->trigger();
+                QApplication::processEvents();
+                check(QApplication::clipboard()->text().contains(QStringLiteral("sample finding")), "Edit > Copy copies finding in undocked Output dock");
+            }
         }
 
         for (QMdiSubWindow* sub : area->subWindowList())
