@@ -2,7 +2,7 @@
 #############################################################################
 #  This file is part of the Lusan project, an official component of the Areg SDK.
 #
-#  (c) 2023-2026 Aregtech (Artak Avetyan).
+#  Copyright (c) 2023-2027 Aregtech (Artak Avetyan).
 #  file        tools/make-icons.py
 #  brief       Rasterizes lusan.svg into the multi-resolution application
 #              icon assets (PNG set, Windows .ico, macOS .icns).

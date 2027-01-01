@@ -65,7 +65,7 @@ Example of an optional header:
  *  For detailed licensing terms, please refer to the LICENSE file included
  *  with this distribution or contact us at info[at]areg.tech.
  *
- *  \copyright  (c) 2023-2026 Your Name or Aregtech (Artak Avetyan).
+ *  \copyright  (c) 2023-2027 Your Name or Aregtech (Artak Avetyan).
  *  \file       lusan/data/sm/SMAttributeData.cpp
  *  \ingroup    Lusan - GUI Tool for Areg SDK
  *  \author     Your Full Name or GitHub ID

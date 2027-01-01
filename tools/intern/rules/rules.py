@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# (c) copyright 2026, Artak Avetyan (Aregtech)
+# Copyright (c) 2026-2027 Aregtech (Artak Avetyan).
 #
 # tools/intern/rules/rules.py -- the rule registry is the source, the constants are output.
 #
