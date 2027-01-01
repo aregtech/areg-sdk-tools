@@ -231,14 +231,14 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Download archives
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           pattern: lusan-*-x64
           path: dist
           merge-multiple: true
 
       - name: Download macOS archive
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: lusan-macos
           path: dist
