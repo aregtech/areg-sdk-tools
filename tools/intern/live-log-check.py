@@ -11,7 +11,7 @@
 #               [--lusan-log <file or folder>] [--seconds 5] [--keep <folder>]
 #
 # Exit code: 0 all checks passed, 1 a check failed, 2 the check could not start.
-# (c) 2023-2026 Aregtech (Artak Avetyan).
+# Copyright (c) 2023-2027 Aregtech (Artak Avetyan).
 # ###########################################################################
 
 import argparse
