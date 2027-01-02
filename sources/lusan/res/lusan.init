@@ -201,7 +201,6 @@ config::*::queue::drop              = false                 # Dispatcher full-ri
 # Global Logging Settings
 # ---------------------------------------------------------------------------
 log::*::version             = 2.0.0                         # Logging configuration version
-log::*::target              = remote | file | debug | db    # Enabled log targets (multiple targets supported)
 log::*::enable              = true                          # Master logging enable/disable switch
 log::*::enable::remote      = true                          # Remote logging enable/disable flag
 log::*::enable::file        = false                         # File logging enable/disable flag
