@@ -22,6 +22,7 @@
 #include "lusan/common/NELusanCommon.hpp"
 #include "lusan/model/dt/DTValidator.hpp"
 #include "lusan/view/common/DataTypePage.hpp"
+#include "lusan/view/common/ElementListView.hpp"
 #include "lusan/view/common/IEditCommit.hpp"
 #include "lusan/view/common/IncludePage.hpp"
 #include "lusan/view/common/OverviewPage.hpp"
@@ -168,6 +169,17 @@ bool DataTypeDocument::openSucceeded(void) const
 QTabWidget* DataTypeDocument::pageTabWidget(void)
 {
     return &mTabWidget;
+}
+
+bool DataTypeDocument::populateDesignMenu(QMenu& menu)
+{
+    QWidget* page = mTabWidget.currentWidget();
+    ElementListView* list = (page != nullptr) ? page->findChild<ElementListView*>() : nullptr;
+    if (list == nullptr)
+        return false;
+
+    list->populateDesignMenu(menu);
+    return true;
 }
 
 QString DataTypeDocument::newDocumentName(void)

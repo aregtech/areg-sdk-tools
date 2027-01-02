@@ -159,6 +159,9 @@ public:
      **/
     QTreeWidgetItem* itemAt(const QModelIndex& index) const;
 
+    //!< Adds Refresh Includes after the base list's edit commands in the Design menu.
+    void populateDesignMenu(QMenu& menu) override;
+
 protected:
     void changeEvent(QEvent* event) override;
 

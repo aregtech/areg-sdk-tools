@@ -29,6 +29,7 @@
 class IEDocumentModel;
 class MdiMainWindow;
 class QMdiSubWindow;
+class QMenu;
 class QTabWidget;
 
 /**
@@ -238,6 +239,13 @@ public:
      **/
     virtual void setToolbarVisible(bool visible);
     virtual bool isToolbarVisible() const;
+
+    /**
+     * \brief   Fills the main window's Design menu with commands for the active page.
+     *          Returns false when this window (or its current page) has no Design commands,
+     *          letting the main window show the disabled placeholder entries instead.
+     **/
+    virtual bool populateDesignMenu(QMenu& menu);
 
     /**
      * \brief   The document behind the window, for the surfaces that work on any editable

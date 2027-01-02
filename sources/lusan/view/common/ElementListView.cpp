@@ -290,21 +290,62 @@ bool ElementListView::eventFilter(QObject* watched, QEvent* event)
 // The row context menu
 //////////////////////////////////////////////////////////////////////////
 
-void ElementListView::addButtonEntry(QMenu& menu, QToolButton* button, const QString& text)
+void ElementListView::addButtonEntry(QMenu& menu, QToolButton* button, const QString& text, bool withShortcut /*= true*/)
 {
     if (button == nullptr)
         return;
 
     QAction* action = menu.addAction(button->icon(), text);
-    const int key{ mButtonKeys.key(button, 0) };
-    if (key != 0)
+    if (withShortcut)
     {
-        action->setShortcut(QKeySequence(key));
+        const int key{ mButtonKeys.key(button, 0) };
+        if (key != 0)
+        {
+            action->setShortcut(QKeySequence(key));
+        }
     }
 
     action->setEnabled(button->isEnabled());
     action->setToolTip(button->toolTip());
     QObject::connect(action, &QAction::triggered, button, [button]() { button->click(); });
+}
+
+void ElementListView::addEditEntries(QMenu& menu, bool withShortcuts)
+{
+    const QString& entry = mListConfig.entryName;
+    const QString& child = mListConfig.childName;
+    const QString addText    { withShortcuts ? tr("Add %1").arg(entry)          : tr("&Add %1").arg(entry) };
+    const QString insertText { withShortcuts ? tr("Insert %1 Above").arg(entry) : tr("&Insert %1 Above").arg(entry) };
+    const QString deleteText { withShortcuts ? tr("Delete %1").arg(entry)       : tr("&Delete %1").arg(entry) };
+    const QString moveUpText { withShortcuts ? tr("Move Up")                    : tr("Move &Up") };
+    const QString moveDnText { withShortcuts ? tr("Move Down")                  : tr("Move Do&wn") };
+
+    // The kinds the Add split button offers are the same choice here, as a sub-menu.
+    if ((mButtonAdd != nullptr) && (mButtonAdd->menu() != nullptr))
+    {
+        QMenu* kinds = menu.addMenu(mButtonAdd->icon(), addText);
+        kinds->setEnabled(mButtonAdd->isEnabled());
+        kinds->addActions(mButtonAdd->menu()->actions());
+    }
+    else
+    {
+        addButtonEntry(menu, mButtonAdd, addText, withShortcuts);
+    }
+
+    addButtonEntry(menu, mButtonInsert, insertText, withShortcuts);
+    addButtonEntry(menu, mButtonRemove, deleteText, withShortcuts);
+
+    if (hasChildRows())
+    {
+        menu.addSeparator();
+        addButtonEntry(menu, mButtonAddChild   , tr("Add %1").arg(child)         , withShortcuts);
+        addButtonEntry(menu, mButtonInsertChild, tr("Insert %1 Above").arg(child), withShortcuts);
+        addButtonEntry(menu, mButtonRemoveChild, tr("Delete %1").arg(child)      , withShortcuts);
+    }
+
+    menu.addSeparator();
+    addButtonEntry(menu, mButtonMoveUp  , moveUpText, withShortcuts);
+    addButtonEntry(menu, mButtonMoveDown, moveDnText, withShortcuts);
 }
 
 void ElementListView::buildContextMenu(QMenu& menu)
@@ -313,37 +354,15 @@ void ElementListView::buildContextMenu(QMenu& menu)
     fillContextMenu(menu);
 }
 
+void ElementListView::populateDesignMenu(QMenu& menu)
+{
+    menu.setToolTipsVisible(true);
+    addEditEntries(menu, false);
+}
+
 void ElementListView::fillContextMenu(QMenu& menu)
 {
-    const QString& entry = mListConfig.entryName;
-    const QString& child = mListConfig.childName;
-
-    // The kinds the Add split button offers are the same choice here, as a sub-menu.
-    if ((mButtonAdd != nullptr) && (mButtonAdd->menu() != nullptr))
-    {
-        QMenu* kinds = menu.addMenu(mButtonAdd->icon(), tr("Add %1").arg(entry));
-        kinds->setEnabled(mButtonAdd->isEnabled());
-        kinds->addActions(mButtonAdd->menu()->actions());
-    }
-    else
-    {
-        addButtonEntry(menu, mButtonAdd, tr("Add %1").arg(entry));
-    }
-
-    addButtonEntry(menu, mButtonInsert, tr("Insert %1 Above").arg(entry));
-    addButtonEntry(menu, mButtonRemove, tr("Delete %1").arg(entry));
-
-    if (hasChildRows())
-    {
-        menu.addSeparator();
-        addButtonEntry(menu, mButtonAddChild   , tr("Add %1").arg(child));
-        addButtonEntry(menu, mButtonInsertChild, tr("Insert %1 Above").arg(child));
-        addButtonEntry(menu, mButtonRemoveChild, tr("Delete %1").arg(child));
-    }
-
-    menu.addSeparator();
-    addButtonEntry(menu, mButtonMoveUp  , tr("Move Up"));
-    addButtonEntry(menu, mButtonMoveDown, tr("Move Down"));
+    addEditEntries(menu, true);
 
     QMenu* sort = menu.addMenu(tr("Sort"));
     QActionGroup* orders = new QActionGroup(sort);

@@ -352,3 +352,12 @@ QToolButton* IncludeListView::ctrlButtonUpdate() const
     return mButtonUpdate;
 }
 
+void IncludeListView::populateDesignMenu(QMenu& menu)
+{
+    ElementListView::populateDesignMenu(menu);
+    if (mButtonUpdate != nullptr)
+    {
+        menu.addSeparator();
+        addButtonEntry(menu, mButtonUpdate, tr("&Refresh Includes"), false);
+    }
+}

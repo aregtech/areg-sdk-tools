@@ -686,6 +686,11 @@ bool MdiChild::isToolbarVisible() const
     return true;
 }
 
+bool MdiChild::populateDesignMenu(QMenu& /*menu*/)
+{
+    return false;
+}
+
 IEDocumentModel* MdiChild::documentModel()
 {
     return nullptr;

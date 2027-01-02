@@ -1,4 +1,4 @@
-﻿/************************************************************************
+/************************************************************************
  *  This file is part of the Lusan project, an official component of the Areg SDK.
  *  Lusan is a graphical user interface (GUI) tool designed to support the development,
  *  debugging, and testing of applications built with the Areg Framework.
@@ -24,6 +24,7 @@
 #include "lusan/view/common/AttributePage.hpp"
 #include "lusan/view/common/ConstantPage.hpp"
 #include "lusan/view/common/DataTypePage.hpp"
+#include "lusan/view/common/ElementListView.hpp"
 #include "lusan/view/common/IncludePage.hpp"
 #include "lusan/view/common/MethodPage.hpp"
 #include "lusan/view/si/SIOverview.hpp"
@@ -174,6 +175,17 @@ bool ServiceInterface::openSucceeded() const
 QTabWidget* ServiceInterface::pageTabWidget()
 {
     return &mTabWidget;
+}
+
+bool ServiceInterface::populateDesignMenu(QMenu& menu)
+{
+    QWidget* page = mTabWidget.currentWidget();
+    ElementListView* list = (page != nullptr) ? page->findChild<ElementListView*>() : nullptr;
+    if (list == nullptr)
+        return false;
+
+    list->populateDesignMenu(menu);
+    return true;
 }
 
 QString ServiceInterface::newDocumentName()

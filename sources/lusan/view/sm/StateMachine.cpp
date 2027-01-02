@@ -272,6 +272,16 @@ void StateMachine::findPrevious()
         design->advanceSearch(-1);
 }
 
+bool StateMachine::populateDesignMenu(QMenu& menu)
+{
+    SMDesign* design = designPageIfBuilt();
+    if (design == nullptr)
+        return false;
+
+    design->populateDesignMenu(menu);
+    return true;
+}
+
 bool StateMachine::currentSearchSeed(SMReferences::eTarget& target, uint32_t& id, QString& name)
 {
     const int index = mTabWidget.currentIndex();
