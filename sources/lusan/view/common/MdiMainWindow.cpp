@@ -63,6 +63,7 @@
 #include <QComboBox>
 #include <QDesktopServices>
 #include <QDir>
+#include <QDockWidget>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileIconProvider>
@@ -134,20 +135,29 @@ namespace
         return widget;
     }
 
-    QWidget* effectiveFocusWidget(const QWidget* window)
+    QWidget* effectiveFocusWidget(const QWidget* window, QWidget* lastFocused)
     {
         QWidget* focused = QApplication::focusWidget();
-        return unwrapFocusWidget(isInside(focused, window) ? focused : window->focusWidget());
+        if (isInside(focused, window) == false)
+            focused = window->focusWidget();
+
+        // The menu bar holds the focus while a menu is opened from the keyboard.
+        return unwrapFocusWidget(qobject_cast<QMenuBar*>(focused) != nullptr ? lastFocused : focused);
     }
 
-    bool isDocumentFocus(QWidget* focused, const QMdiArea* mdiArea, const MdiChild* active)
+    bool isDocumentFocus(const QWidget* focused, const QMdiArea* mdiArea)
     {
-        if (focused == nullptr)
-            return false;
+        for (const QWidget* cur = focused; cur != nullptr; cur = cur->parentWidget())
+        {
+            if ((cur == mdiArea) || (qobject_cast<const NaviDesignPanel*>(cur) != nullptr))
+                return true;
 
-        return isInside(focused, mdiArea)
-            || isInside(focused, active)
-            || (ancestorWidget<NaviDesignPanel>(focused) != nullptr);
+            // A floating panel of the document belongs to it, any other separate window does not.
+            if (cur->isWindow() && (qobject_cast<const QDockWidget*>(cur) == nullptr))
+                return false;
+        }
+
+        return false;
     }
 
     template <typename TextEditT>
@@ -179,7 +189,7 @@ namespace
         if (DocValidationPanel* v = ancestorWidget<DocValidationPanel>(focused)) return { false, v->canCopySelection(),  false };
         if (ScopeOutputViewer* v = ancestorWidget<ScopeOutputViewer>(focused))   return { false, v->canCopySelection(),  false };
         if (NaviLogScopeBase* v = ancestorWidget<NaviLogScopeBase>(focused))     return { false, v->canCopySelection(),  false };
-        if ((active != nullptr) && !active->isClosing() && isDocumentFocus(focused, mdiArea, active))
+        if ((active != nullptr) && !active->isClosing() && isDocumentFocus(focused, mdiArea))
             return { active->canCut(), active->canCopy(), active->canPaste() };
         return { };
     }
@@ -193,7 +203,7 @@ namespace
         if (DocValidationPanel* v = ancestorWidget<DocValidationPanel>(focused)) { if (op == eClipOp::Copy) v->copySelection();  return; }
         if (ScopeOutputViewer* v = ancestorWidget<ScopeOutputViewer>(focused))   { if (op == eClipOp::Copy) v->copySelection();  return; }
         if (NaviLogScopeBase* v = ancestorWidget<NaviLogScopeBase>(focused))     { if (op == eClipOp::Copy) v->copySelection();  return; }
-        if ((active != nullptr) && !active->isClosing() && isDocumentFocus(focused, mdiArea, active))
+        if ((active != nullptr) && !active->isClosing() && isDocumentFocus(focused, mdiArea))
         {
             if (op == eClipOp::Cut)       active->cut();
             else if (op == eClipOp::Copy) active->copy();
@@ -391,7 +401,14 @@ MdiMainWindow::MdiMainWindow()
     onShowMenuNavigation();
     if (qApp != nullptr)
         connect(qApp, &QApplication::focusChanged, this, [this](QWidget*, QWidget* now) {
-            watchFocusedWidget(isInside(now, this) ? now : nullptr, this, mFocusConns, [this]() { _updateEditActions(); });
+            if (qobject_cast<QMenuBar*>(now) != nullptr)
+                return;
+
+            const bool isOwn{ isInside(now, this) };
+            if (isOwn)
+                mLastFocused = now;
+
+            watchFocusedWidget(isOwn ? now : nullptr, this, mFocusConns, [this]() { _updateEditActions(); });
             _updateEditActions();
         });
     if (QClipboard* cb = QApplication::clipboard())
@@ -825,15 +842,15 @@ void MdiMainWindow::onFileExit()
 
 void MdiMainWindow::_updateEditActions()
 {
-    const sClipCaps caps{ clipCaps(effectiveFocusWidget(this), &mMdiArea, activeMdiChild()) };
+    const sClipCaps caps{ clipCaps(effectiveFocusWidget(this, mLastFocused), &mMdiArea, activeMdiChild()) };
     mActEditCut.setEnabled(caps.cut);
     mActEditCopy.setEnabled(caps.copy);
     mActEditPaste.setEnabled(caps.paste);
 }
 
-void MdiMainWindow::onEditCut()   { execClipOp(effectiveFocusWidget(this), &mMdiArea, activeMdiChild(), eClipOp::Cut); }
-void MdiMainWindow::onEditCopy()  { execClipOp(effectiveFocusWidget(this), &mMdiArea, activeMdiChild(), eClipOp::Copy); }
-void MdiMainWindow::onEditPaste() { execClipOp(effectiveFocusWidget(this), &mMdiArea, activeMdiChild(), eClipOp::Paste); }
+void MdiMainWindow::onEditCut()   { execClipOp(effectiveFocusWidget(this, mLastFocused), &mMdiArea, activeMdiChild(), eClipOp::Cut); }
+void MdiMainWindow::onEditCopy()  { execClipOp(effectiveFocusWidget(this, mLastFocused), &mMdiArea, activeMdiChild(), eClipOp::Copy); }
+void MdiMainWindow::onEditPaste() { execClipOp(effectiveFocusWidget(this, mLastFocused), &mMdiArea, activeMdiChild(), eClipOp::Paste); }
 
 void MdiMainWindow::onEditUndo()
 {

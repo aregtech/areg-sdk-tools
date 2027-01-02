@@ -23,6 +23,7 @@
 #include <QAction>
 #include <QHash>
 #include <QList>
+#include <QPointer>
 #include <QSize>
 
 #include "lusan/data/common/WorkspaceWatcher.hpp"
@@ -912,6 +913,7 @@ private:
     QMetaObject::Connection mCanRedoConn; //!< The active child's canRedo-changed connection.
     QMetaObject::Connection mEditActionsConn; //!< The active child's edit-actions-changed connection.
     QList<QMetaObject::Connection> mFocusConns; //!< Selection-change connections on the focused widget.
+    QPointer<QWidget> mLastFocused; //!< The widget of this window focused last, the menu bar excluded.
 
     QToolBar*       mFileToolBar;   //!< The file toolbar.
     QToolBar*       mEditToolBar;   //!< The edit toolbar.

@@ -22,12 +22,18 @@
 
 #include <QAbstractButton>
 #include <QAction>
+#include <QApplication>
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QMap>
 #include <QShortcut>
 #include <QStringList>
 #include <QWidget>
+
+// The entry of the Qt key handling that looks a key up in the shortcuts, the one Qt Test calls.
+QT_BEGIN_NAMESPACE
+Q_GUI_EXPORT bool qt_sendShortcutOverrideEvent(QObject* o, ulong timestamp, int k, Qt::KeyboardModifiers mods, const QString& text, bool autorep, ushort count);
+QT_END_NAMESPACE
 
 namespace LusanTest
 {
@@ -94,7 +100,9 @@ namespace LusanTest
         const QMap<QString, QStringList> ofPanel{ commandsByKey(panel, false) };
         for (const QAction* action : window.findChildren<QAction*>())
         {
-            if (action->isEnabled() && (action->shortcutContext() == Qt::WindowShortcut) && (action->associatedObjects().isEmpty() == false))
+            const Qt::ShortcutContext context{ action->shortcutContext() };
+            const bool isOfWindow{ (context == Qt::WindowShortcut) || (context == Qt::ApplicationShortcut) };
+            if (action->isEnabled() && isOfWindow && (action->associatedObjects().isEmpty() == false))
             {
                 for (const QKeySequence& key : action->shortcuts())
                 {
@@ -126,6 +134,22 @@ namespace LusanTest
 
         QCoreApplication::processEvents();
         return ask.isAccepted();
+    }
+
+    /**
+     * \brief   Types a key in the focused widget the way a user does: a shortcut that owns the key
+     *          runs, otherwise the widget gets it.
+     **/
+    inline void typeKey(Qt::Key key, Qt::KeyboardModifiers modifiers)
+    {
+        QWidget* focused{ QApplication::focusWidget() };
+        if ((focused != nullptr) && (qt_sendShortcutOverrideEvent(focused, 0, key, modifiers, QString(), false, 1) == false))
+        {
+            QKeyEvent press(QEvent::KeyPress, key, modifiers);
+            QCoreApplication::sendEvent(focused, &press);
+        }
+
+        QCoreApplication::processEvents();
     }
 }
 
