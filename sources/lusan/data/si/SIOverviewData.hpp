@@ -37,20 +37,20 @@ class SIOverviewData    : public OverviewDataSection
 public:
     /**
      * \enum    eCategory
-     * \brief   Represents the category of the service interface.
+     * \brief   The category of the service interface: how far the service reaches.
      **/
     enum class eCategory
     {
-          InterfaceUnknown  //!< Unknown interface category
-        , InterfacePrivate  //!< Private interface category
-        , InterfacePublic   //!< Public interface category
-        , InterfaceInternet //!< Internet interface category
+          InterfaceUnknown  //!< A value the format does not know.
+        , InterfacePrivate  //!< Inside one process, between its threads. Not visible to other processes.
+        , InterfacePublic   //!< Inside one process, between processes and between machines of one network.
+        , InterfaceInternet //!< Reserved, not supported.
     };
 
     /**
      * \brief   Converts string to eCategory value.
-     * \param   category    The string to convert.
-     * \return  Returns eCategory value.
+     * \param   category    The string to convert. Public and Private are read in lower case as well.
+     * \return  Returns eCategory value, InterfaceUnknown when the format does not know the string.
      **/
     static SIOverviewData::eCategory fromString(const QString& category);
 
@@ -64,6 +64,8 @@ public:
     static constexpr char const* STR_CATEGORY_UNKNOWN   { "Unknown" };  //!< The string value of eCategory::InterfaceUnknown
     static constexpr char const* STR_CATEGORY_PRIVATE   { "Private" };  //!< The string value of eCategory::InterfacePrivate
     static constexpr char const* STR_CATEGORY_PUBLIC    { "Public" };   //!< The string value of eCategory::InterfacePublic
+    static constexpr char const* STR_CATEGORY_PRIVATE_LOWER { "private" };    //!< The lower-case spelling of eCategory::InterfacePrivate
+    static constexpr char const* STR_CATEGORY_PUBLIC_LOWER  { "public" };     //!< The lower-case spelling of eCategory::InterfacePublic
     static constexpr char const* STR_CATEGORY_INTERNET  { "Internet" }; //!< The string value of eCategory::InterfaceInternet
 
 //////////////////////////////////////////////////////////////////////////
@@ -142,6 +144,17 @@ public:
     inline void setCategory(eCategory category);
 
     /**
+     * \brief   Gets the category as the document writes it. A value the format does not know is
+     *          returned as it was read.
+     **/
+    QString getCategoryText(void) const;
+
+    /**
+     * \brief   Returns true if the code of the service can be generated: the category is Public or Private.
+     **/
+    inline bool isCategorySupported(void) const;
+
+    /**
      * \brief   Validates the service interface data.
      * \param   dataTypes   The data type data to validate the service interface.
      **/
@@ -152,6 +165,7 @@ public:
 //////////////////////////////////////////////////////////////////////////
 private:
     eCategory       mCategory;      //!< The category of the service interface.
+    QString         mCategoryText;  //!< The value of an unknown category, as it was read.
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -166,6 +180,11 @@ inline SIOverviewData::eCategory SIOverviewData::getCategory(void) const
 inline void SIOverviewData::setCategory(eCategory category)
 {
     mCategory = category;
+}
+
+inline bool SIOverviewData::isCategorySupported(void) const
+{
+    return (mCategory == eCategory::InterfacePublic) || (mCategory == eCategory::InterfacePrivate);
 }
 
 #endif // LUSAN_DATA_SI_SIOVERVIEWDATA_HPP

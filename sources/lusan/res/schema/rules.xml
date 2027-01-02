@@ -387,7 +387,7 @@
         <Rule Number="45" Name="RULE_BAD_VALUE" Section="shared" Bands="error" Documents="dtml siml fsml">
             <Summary>A value the format cannot read where it stands. The element and the attribute are both allowed here; what they hold is not what the format says they may hold.</Summary>
             <Fix>The element or the attribute is allowed here, but what it holds is not. Write a value of the kind the format names for it.</Fix>
-            <Implemented Lusan="false" Codegen="true" CodegenName="RULE_BAD_VALUE"/>
+            <Implemented Lusan="true" Codegen="true" CodegenName="RULE_BAD_VALUE"/>
         </Rule>
 
         <Rule Number="52" Name="RULE_UNKNOWN_ATTRIBUTE" Section="shared" Bands="warning" Documents="dtml siml fsml">

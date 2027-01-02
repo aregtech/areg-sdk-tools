@@ -189,6 +189,12 @@ namespace
                        , vtr("The service interface has no version"), SIValidator::explainRule(DocRules::RULE_MISSING_VERSION, eSeverity::Error));
         }
 
+        if (overview.isCategorySupported() == false)
+        {
+            add(overview.getId(), eDocElementKind::Overview, eSeverity::Error, DocRules::RULE_BAD_VALUE
+               , vtr("The service category '%1' is not supported, select Public or Private").arg(overview.getCategoryText()));
+        }
+
         if (overview.getIsDeprecated())
         {
             mChecks.noteDeprecated(overview.getId(), eDocElementKind::Overview
@@ -589,6 +595,7 @@ eIssueField SIValidator::fieldOfRule(int rule)
 
     case DocRuleChecks::WARNING_RULE_BASE + DocRules::RULE_BAD_LITERAL:
     case DocRules::RULE_DUPLICATE_ENUM_VALUE:
+    case DocRules::RULE_BAD_VALUE:
         return eIssueField::Value;
 
     case DocRules::RULE_RESPONSE_LINK:
@@ -641,6 +648,8 @@ QString SIValidator::explainRule(int rule, DocIssue::eSeverity severity)
         return QCoreApplication::translate("SIValidator", "A caller waits for the named response. Declare it, or clear the connection so the request answers with nothing.");
     case DocRules::RULE_MISSING_VERSION:
         return QCoreApplication::translate("SIValidator", "The version is generated into the interface and tells a client which contract it was built against. Give the document one.");
+    case DocRules::RULE_BAD_VALUE:
+        return QCoreApplication::translate("SIValidator", "Select the service category on the Overview page: Private for a service inside one process, Public for a service that other processes or machines use.");
     case DocRules::RULE_DEFAULT_ORDER:
         return QCoreApplication::translate("SIValidator", "A caller may only leave out trailing arguments, so every parameter after a defaulted one needs a default too.");
     case DocRules::RULE_PARAM_TWO_TYPES:
