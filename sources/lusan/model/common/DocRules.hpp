@@ -387,6 +387,12 @@ namespace DocRules
     constexpr int RULE_SHARED_RESPONSE      { 37 };
 
     /**
+     * \brief   A value the format cannot read where it stands. The element and the attribute are
+     *          both allowed here; what they hold is not what the format says they may hold.
+     **/
+    constexpr int RULE_BAD_VALUE            { 45 };
+
+    /**
      * \brief   An attribute the format does not define on an element it does define. Nothing
      *          reads it, so it reaches no generated code, and it is dropped when the document is
      *          saved.
@@ -936,6 +942,11 @@ namespace DocRules
             "and never a warning."
           , "One response answers several requests. Legal and sometimes meant; split it only if a consumer "
             "must tell the two answers apart." }
+        , { RULE_BAD_VALUE           , BandError, DocDataType | DocInterface | DocStateMachine
+          , "A value the format cannot read where it stands. The element and the attribute are both allowed "
+            "here; what they hold is not what the format says they may hold."
+          , "The element or the attribute is allowed here, but what it holds is not. Write a value of the "
+            "kind the format names for it." }
         , { RULE_UNKNOWN_ATTRIBUTE   , BandWarning, DocDataType | DocInterface | DocStateMachine
           , "An attribute the format does not define on an element it does define. Nothing reads it, so it "
             "reaches no generated code, and it is dropped when the document is saved."

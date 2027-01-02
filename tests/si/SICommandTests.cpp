@@ -1034,6 +1034,79 @@ namespace
         }
     }
 
+    //!< The format knows the categories Public and Private, each also in lower case, and a document
+    //!< without a category is Private. Any other value is an error, and is kept until one is selected.
+    void testServiceCategoryValues()
+    {
+        using eCategory = SIOverviewData::eCategory;
+
+        auto readDocument = [](ServiceInterfaceData& doc, const QString& attribute)
+        {
+            QXmlStreamReader reader(QStringLiteral("<?xml version=\"1.0\" encoding=\"utf-8\"?>"
+                                                   "<ServiceInterface FormatVersion=\"1.1.0\">"
+                                                   "  <Overview ID=\"1\" Name=\"TestInterface\" Version=\"1.0.0\"%1/>"
+                                                   "</ServiceInterface>").arg(attribute));
+            CHECK(reader.readNextStartElement() && doc.readFromXml(reader));
+        };
+
+        struct Accepted { const char* attribute; eCategory category; const char* written; };
+        const Accepted accepted[]
+        {
+              { " Category=\"Public\"" , eCategory::InterfacePublic , "Category=\"Public\"" }
+            , { " Category=\"public\"" , eCategory::InterfacePublic , "Category=\"Public\"" }
+            , { " Category=\"Private\"", eCategory::InterfacePrivate, "Category=\"Private\"" }
+            , { " Category=\"private\"", eCategory::InterfacePrivate, "Category=\"Private\"" }
+            , { ""                     , eCategory::InterfacePrivate, "Category=\"Private\"" }
+        };
+
+        for (const Accepted& entry : accepted)
+        {
+            ServiceInterfaceData doc;
+            readDocument(doc, QString::fromLatin1(entry.attribute));
+            CHECK(doc.getOverviewData().getCategory() == entry.category);
+            CHECK(countRule(SIValidator::validate(doc), DocRules::RULE_BAD_VALUE) == 0);
+            CHECK(serialize(doc).contains(QString::fromLatin1(entry.written)));
+        }
+
+        for (const char* refused : { "Internet", "Unknown", "Local", "Banana", "PUBLIC", "" })
+        {
+            const QString value = QString::fromLatin1(refused);
+            const QString attribute = QStringLiteral("Category=\"%1\"").arg(value);
+            ServiceInterfaceData doc;
+            readDocument(doc, QLatin1Char(' ') + attribute);
+
+            const QList<DocIssue> issues = SIValidator::validate(doc);
+            CHECK(countRule(issues, DocRules::RULE_BAD_VALUE) == 1);
+            CHECK(namesIt(issues, DocRules::RULE_BAD_VALUE, QStringLiteral("'%1'").arg(value)));
+            for (const DocIssue& issue : issues)
+            {
+                if (issue.rule == DocRules::RULE_BAD_VALUE)
+                {
+                    CHECK(issue.severity == DocIssue::eSeverity::Error);
+                    CHECK(issue.kind == eDocElementKind::Overview);
+                    CHECK(issue.elementId == doc.getOverviewData().getId());
+                    CHECK(issue.detail.contains(QStringLiteral("Public")) && issue.detail.contains(QStringLiteral("Private")));
+                }
+            }
+
+            CHECK(serialize(doc).contains(attribute));
+
+            // Selecting a category resolves the error, and taking the selection back restores the value.
+            const eCategory before = doc.getOverviewData().getCategory();
+            for (eCategory selected : { eCategory::InterfacePublic, eCategory::InterfacePrivate })
+            {
+                CHECK(before != selected);
+                doc.getOverviewData().setCategory(selected);
+                CHECK(countRule(SIValidator::validate(doc), DocRules::RULE_BAD_VALUE) == 0);
+                doc.getOverviewData().setCategory(before);
+                CHECK(serialize(doc).contains(attribute));
+                CHECK(countRule(SIValidator::validate(doc), DocRules::RULE_BAD_VALUE) == 1);
+            }
+        }
+
+        CHECK(SIValidator::fieldOfRule(DocRules::RULE_BAD_VALUE) == eIssueField::Value);
+    }
+
     //!< Two entries of one kind with one message ID are an error naming both; a request and a
     //!< broadcast with one message ID, and two attributes of other IDs, are not.
     void testValidatorMessageIds()
@@ -1529,6 +1602,7 @@ int main(int /*argc*/, char* /*argv*/[])
     testTypeReferenceRefresh();
     testValidatorUnreferenced();
     testValidatorParamTwoTypes();
+    testServiceCategoryValues();
     testValidatorMessageIds();
     testValidatorUnusedImport();
     testValidatorDeclarations();

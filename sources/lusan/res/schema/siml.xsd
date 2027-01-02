@@ -70,14 +70,14 @@
 
     <xs:simpleType name="tCategory">
         <xs:annotation><xs:documentation>How far the service reaches. Private: inside one process.
-            Public: across processes on one machine. Internet: across machines. Unknown is the
-            value of a service whose category was never set, and it generates nothing.
+            Public: inside one process, across processes and machines. A document without a
+            category reads as Private. The lower-case spelling is read as well.
             A 1.0.0 document says isRemote="true" instead, which reads as Public.</xs:documentation></xs:annotation>
         <xs:restriction base="xs:string">
-            <xs:enumeration value="Unknown"/>
             <xs:enumeration value="Private"/>
             <xs:enumeration value="Public"/>
-            <xs:enumeration value="Internet"/>
+            <xs:enumeration value="private"/>
+            <xs:enumeration value="public"/>
         </xs:restriction>
     </xs:simpleType>
 
