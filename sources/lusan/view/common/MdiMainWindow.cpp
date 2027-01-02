@@ -1359,12 +1359,11 @@ void MdiMainWindow::onShowMenuDesign()
 {
     mDesignMenu->clear();
 
-    StateMachine* stateMachine = qobject_cast<StateMachine*>(activeMdiChild());
-    SMDesign* design = (stateMachine != nullptr) ? stateMachine->designPageIfBuilt() : nullptr;
-    if (design == nullptr)
+    MdiChild* active = activeMdiChild();
+    if ((active == nullptr) || (active->populateDesignMenu(*mDesignMenu) == false))
     {
-        // No Design page yet: show the full command set as grouped, disabled stand-ins so the user
-        // still sees what exists. They are parented to the menu, so the next clear() frees them.
+        // No active Design commands: show the full command set as grouped, disabled stand-ins so
+        // the user still sees what exists. They are parented to the menu, so the next clear() frees them.
         const QList<SMDesign::ToolGroup> groups = SMDesign::placeholderToolGroups(*mDesignMenu);
         const QString undoText = SMDesign::tr("Undo");
         const QString redoText = SMDesign::tr("Redo");
@@ -1381,11 +1380,6 @@ void MdiMainWindow::onShowMenuDesign()
                 subMenu->addAction(action);
             }
         }
-    }
-    else
-    {
-        // The page owns the menu order so it cannot drift from the drawing toolbar.
-        design->populateDesignMenu(*mDesignMenu);
     }
 
     LusanExtensions::populateMenu(NELusanExt::eAnchor::DesignEnd, *mDesignMenu, *this);

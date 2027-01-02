@@ -162,6 +162,14 @@ public:
      **/
     void buildContextMenu(QMenu& menu);
 
+    /**
+     * \brief   Fills the main window's Design menu with the list's edit commands (Add, Insert,
+     *          Delete, optional child commands, and Move Up/Down) without binding panel-only
+     *          shortcuts onto the top-level menu bar.
+     * \param   menu    The Design menu to fill.
+     **/
+    virtual void populateDesignMenu(QMenu& menu);
+
     //!< The column with the check boxes of the logged values, or -1 if the list has none.
     inline int logValueColumn(void) const;
 
@@ -248,13 +256,17 @@ protected:
     void addToolbarButton(QToolButton* button);
 
     /**
-     * \brief   Appends one menu entry mirroring a toolbar button: the icon, the key and the
+     * \brief   Appends one menu entry mirroring a toolbar button: the icon, optional key, and
      *          enabled state come from the button, and the entry clicks it.
-     * \param   menu    The menu to append to.
-     * \param   button  The button the entry stands for; a null button appends nothing.
-     * \param   text    The entry text.
+     * \param   menu          The menu to append to.
+     * \param   button        The button the entry stands for; a null button appends nothing.
+     * \param   text          The entry text.
+     * \param   withShortcut  True to copy the panel shortcut onto the action (popup menus only).
      **/
-    void addButtonEntry(QMenu& menu, QToolButton* button, const QString& text);
+    void addButtonEntry(QMenu& menu, QToolButton* button, const QString& text, bool withShortcut = true);
+
+    //!< Appends the Add / Insert / Delete / Child / Move entries shared by the context and Design menus.
+    void addEditEntries(QMenu& menu, bool withShortcuts);
 
 private slots:
     void onContextMenuRequested(const QPoint& pos);

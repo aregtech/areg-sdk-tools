@@ -1,4 +1,4 @@
-﻿#ifndef LUSAN_APPLICATION_SI_SERVICEINTERFACE_HPP
+#ifndef LUSAN_APPLICATION_SI_SERVICEINTERFACE_HPP
 #define LUSAN_APPLICATION_SI_SERVICEINTERFACE_HPP
 
 /************************************************************************
@@ -132,6 +132,7 @@ public:
 
     bool canUndo() const override;
     bool canRedo() const override;
+    bool populateDesignMenu(QMenu& menu) override;
 
     /**
      * \brief   The document facade, which the output window's Validation tab binds to.

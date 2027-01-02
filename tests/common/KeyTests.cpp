@@ -68,6 +68,7 @@
 #include <QMimeData>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QSet>
 #include <QSettings>
 #include <QSpinBox>
 #include <QStandardPaths>
@@ -630,6 +631,184 @@ namespace
             if (MdiChild* child = qobject_cast<MdiChild*>(sub->widget()))
                 child->setModified(false);
     }
+
+    void testDesignMenu(void)
+    {
+        std::printf("[design menu] contextual Design commands for Service Interface, Data Types and State Machine\n");
+        MdiMainWindow window;
+        window.show();
+        window.activateWindow();
+        QApplication::processEvents();
+
+        QMenu* designMenu{ nullptr };
+        for (QAction* top : window.menuBar()->actions())
+        {
+            if ((top->menu() != nullptr) && (top->text().remove(QChar('&')) == QStringLiteral("Design")))
+                designMenu = top->menu();
+        }
+        QMdiArea* area{ window.findChild<QMdiArea*>() };
+        check((designMenu != nullptr) && (area != nullptr), "the main window has Design menu and MDI area");
+        if ((designMenu == nullptr) || (area == nullptr))
+            return;
+
+        const auto openDesign = [designMenu]() {
+            emit designMenu->aboutToShow();
+            QApplication::processEvents();
+        };
+
+        const auto findEntry = [designMenu](const QString& prefix) -> QAction* {
+            for (QAction* act : designMenu->actions())
+            {
+                if (act->isSeparator() == false)
+                {
+                    QString text{ act->text() };
+                    text.remove(QChar('&'));
+                    if (text.startsWith(prefix))
+                        return act;
+                }
+            }
+            return nullptr;
+        };
+
+        const auto hasUniqueMnemonics = [designMenu]() -> bool {
+            QSet<QChar> used;
+            for (QAction* act : designMenu->actions())
+            {
+                if (act->isSeparator())
+                    continue;
+
+                const QString text{ act->text() };
+                for (int i = 0; i + 1 < text.size(); ++i)
+                {
+                    if (text.at(i) == QChar('&'))
+                    {
+                        if (text.at(i + 1) == QChar('&'))
+                        {
+                            ++i;
+                            continue;
+                        }
+                        const QChar key{ text.at(i + 1).toLower() };
+                        if (used.contains(key))
+                            return false;
+                        used.insert(key);
+                        break;
+                    }
+                }
+            }
+            return true;
+        };
+
+        // Without a document, Design shows disabled State Machine placeholder submenus.
+        openDesign();
+        check(findEntry(QStringLiteral("Design")) != nullptr, "empty window falls back to State Machine placeholder submenus");
+
+        // Service Interface (.siml): Overview falls back; Data Types & Includes populate contextual list actions.
+        check(QMetaObject::invokeMethod(&window, "onFileNewSI"), "Service Interface opens");
+        QApplication::processEvents();
+        MdiChild* siChild{ area->activeSubWindow() != nullptr ? qobject_cast<MdiChild*>(area->activeSubWindow()->widget()) : nullptr };
+        QTabWidget* siTabs{ siChild != nullptr ? siChild->findChild<QTabWidget*>() : nullptr };
+        check((siChild != nullptr) && (siTabs != nullptr) && (siTabs->count() >= 6), "Service Interface has its page tabs");
+        if ((siChild != nullptr) && (siTabs != nullptr))
+        {
+            siTabs->setCurrentIndex(0);
+            QApplication::processEvents();
+            openDesign();
+            check(findEntry(QStringLiteral("Design")) != nullptr, "Service Interface Overview falls back to placeholder submenus");
+
+            // Data Types page: Add, Insert Above, Delete, child entries, Move Up/Down; no Refresh Includes.
+            siTabs->setCurrentIndex(1);
+            QApplication::processEvents();
+            openDesign();
+            QAction* actAdd{ findEntry(QStringLiteral("Add ")) };
+            QAction* actInsert{ findEntry(QStringLiteral("Insert ")) };
+            QAction* actDelete{ findEntry(QStringLiteral("Delete ")) };
+            QAction* actUp{ findEntry(QStringLiteral("Move Up")) };
+            QAction* actDown{ findEntry(QStringLiteral("Move Down")) };
+            check((actAdd != nullptr) && (actInsert != nullptr) && (actDelete != nullptr) && (actUp != nullptr) && (actDown != nullptr)
+                  , "Service Interface Data Types fills Design with list edit actions");
+            check(findEntry(QStringLiteral("Refresh Includes")) == nullptr, "Data Types page does not show Refresh Includes");
+            check(hasUniqueMnemonics(), "Service Interface Data Types Design menu has unique mnemonics");
+            check(LusanTest::sharedKeys(window).isEmpty(), "contextual Design menu introduces no shared window keys");
+
+            ElementListView* dtList{ siTabs->currentWidget() != nullptr ? siTabs->currentWidget()->findChild<ElementListView*>() : nullptr };
+            check(dtList != nullptr, "Data Types page has an ElementListView");
+            if ((dtList != nullptr) && (actAdd != nullptr))
+            {
+                check(LusanTest::overlappingKeys(window, *dtList).isEmpty(), "contextual Design menu introduces no overlapping list keys");
+                const int before{ dtList->ctrlTableList()->topLevelItemCount() };
+                if (actAdd->menu() != nullptr && (actAdd->menu()->actions().isEmpty() == false))
+                    actAdd->menu()->actions().first()->trigger();
+                else
+                    actAdd->trigger();
+                QApplication::processEvents();
+                check(dtList->ctrlTableList()->topLevelItemCount() == before + 1, "triggering Design > Add appends a real row in Service Interface");
+            }
+
+            // Includes page: includes Add submenu and Refresh Includes.
+            siTabs->setCurrentIndex(5);
+            QApplication::processEvents();
+            openDesign();
+            QAction* actIncAdd{ findEntry(QStringLiteral("Add ")) };
+            QAction* actRefresh{ findEntry(QStringLiteral("Refresh Includes")) };
+            check((actIncAdd != nullptr) && (actIncAdd->menu() != nullptr) && (actIncAdd->menu()->actions().isEmpty() == false)
+                  , "Service Interface Includes exposes the Add kinds submenu");
+            check(actRefresh != nullptr, "Service Interface Includes exposes Refresh Includes");
+            check(hasUniqueMnemonics(), "Service Interface Includes Design menu has unique mnemonics");
+        }
+
+        // Data Type Document (.dtml): Data Types & Includes populate contextual list actions.
+        check(QMetaObject::invokeMethod(&window, "onFileNewDT"), "Data Type Document opens");
+        QApplication::processEvents();
+        MdiChild* dtChild{ area->activeSubWindow() != nullptr ? qobject_cast<MdiChild*>(area->activeSubWindow()->widget()) : nullptr };
+        QTabWidget* dtTabs{ dtChild != nullptr ? dtChild->findChild<QTabWidget*>() : nullptr };
+        check((dtChild != nullptr) && (dtTabs != nullptr) && (dtTabs->count() >= 3), "Data Type Document has its page tabs");
+        if ((dtChild != nullptr) && (dtTabs != nullptr))
+        {
+            dtTabs->setCurrentIndex(1);
+            QApplication::processEvents();
+            openDesign();
+            QAction* actAdd{ findEntry(QStringLiteral("Add ")) };
+            check((actAdd != nullptr) && (findEntry(QStringLiteral("Move Up")) != nullptr) && hasUniqueMnemonics()
+                  , "Data Type Document Data Types fills Design with list edit actions");
+            ElementListView* list{ dtTabs->currentWidget() != nullptr ? dtTabs->currentWidget()->findChild<ElementListView*>() : nullptr };
+            check(list != nullptr, "Data Type Document page has an ElementListView");
+            if ((list != nullptr) && (actAdd != nullptr))
+            {
+                const int before{ list->ctrlTableList()->topLevelItemCount() };
+                if (actAdd->menu() != nullptr && (actAdd->menu()->actions().isEmpty() == false))
+                    actAdd->menu()->actions().first()->trigger();
+                else
+                    actAdd->trigger();
+                QApplication::processEvents();
+                check(list->ctrlTableList()->topLevelItemCount() == before + 1, "triggering Design > Add appends a real row in Data Type Document");
+            }
+
+            dtTabs->setCurrentIndex(2);
+            QApplication::processEvents();
+            openDesign();
+            check((findEntry(QStringLiteral("Refresh Includes")) != nullptr) && hasUniqueMnemonics()
+                  , "Data Type Document Includes exposes Refresh Includes with unique mnemonics");
+        }
+
+        // State Machine (.fsml): keeps its categorized Design submenus unchanged.
+        check(QMetaObject::invokeMethod(&window, "onFileNewFSM"), "State Machine opens");
+        QApplication::processEvents();
+        MdiChild* smChild{ area->activeSubWindow() != nullptr ? qobject_cast<MdiChild*>(area->activeSubWindow()->widget()) : nullptr };
+        QTabWidget* smTabs{ smChild != nullptr ? smChild->findChild<QTabWidget*>() : nullptr };
+        check((smChild != nullptr) && (smTabs != nullptr), "State Machine has its page tabs");
+        if ((smChild != nullptr) && (smTabs != nullptr))
+        {
+            smTabs->setCurrentIndex(smTabs->count() - 1);
+            QApplication::processEvents();
+            openDesign();
+            check((findEntry(QStringLiteral("Design")) != nullptr) && (findEntry(QStringLiteral("Alignment")) != nullptr)
+                  , "State Machine keeps its categorized Design submenus");
+        }
+
+        for (QMdiSubWindow* sub : area->subWindowList())
+            if (MdiChild* child = qobject_cast<MdiChild*>(sub->widget()))
+                child->setModified(false);
+    }
 }
 
 int main(int argc, char* argv[])
@@ -645,6 +824,7 @@ int main(int argc, char* argv[])
     testMainWindow();
     testEditMenu();
     testDiagramClipboard();
+    testDesignMenu();
     testList();
     testSections();
 

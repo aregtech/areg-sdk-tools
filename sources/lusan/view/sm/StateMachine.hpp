@@ -103,6 +103,7 @@ public:
 
     void setToolbarVisible(bool visible) override;
     bool isToolbarVisible() const override;
+    bool populateDesignMenu(QMenu& menu) override;
 
     /**
      * \brief   Turns this window into a read-only view of the document, the form a submachine

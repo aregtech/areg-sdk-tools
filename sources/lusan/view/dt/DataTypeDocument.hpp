@@ -102,6 +102,7 @@ public:
     void redo(void) override;
     bool canUndo(void) const override;
     bool canRedo(void) const override;
+    bool populateDesignMenu(QMenu& menu) override;
 
     /**
      * \brief   The document facade the output window's Validation tab binds to.
