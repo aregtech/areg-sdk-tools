@@ -148,6 +148,12 @@ public:
      **/
     bool childRowsShown(void) const;
 
+    //!< Returns true if the table has at least one selected or current row to copy.
+    bool canCopySelection() const;
+
+    //!< Copies the message text of the selected rows to the clipboard.
+    void copySelection() const;
+
 //////////////////////////////////////////////////////////////////////////
 // Slots
 //////////////////////////////////////////////////////////////////////////

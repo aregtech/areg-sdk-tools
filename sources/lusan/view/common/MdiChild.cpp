@@ -599,6 +599,21 @@ void MdiChild::paste()
     // textCursor().insertText(QApplication::clipboard()->text());
 }
 
+bool MdiChild::canCut() const
+{
+    return false;
+}
+
+bool MdiChild::canCopy() const
+{
+    return false;
+}
+
+bool MdiChild::canPaste() const
+{
+    return false;
+}
+
 void MdiChild::undo()
 {
     // Implement undo functionality
@@ -611,9 +626,35 @@ void MdiChild::redo()
     // document()->redo();
 }
 
+bool MdiChild::canFind() const
+{
+    return false;
+}
+
 void MdiChild::find()
 {
-    // No search facility on the base document; overridden by StateMachine.
+    // No search facility on the base document; overridden by views that support search.
+}
+
+void MdiChild::findNext()
+{
+}
+
+void MdiChild::findPrevious()
+{
+}
+
+bool MdiChild::canStepProblem() const
+{
+    return false;
+}
+
+void MdiChild::nextProblem()
+{
+}
+
+void MdiChild::previousProblem()
+{
 }
 
 void MdiChild::findUsages()

@@ -483,9 +483,14 @@ void ElementListView::onContextMenuRequested(const QPoint& pos)
     }
 }
 
+bool ElementListView::canCopyCurrentRow(void) const
+{
+    return (mTable != nullptr) && (mTable->currentItem() != nullptr);
+}
+
 void ElementListView::copyCurrentRow(void) const
 {
-    QTreeWidgetItem* current = mTable->currentItem();
+    QTreeWidgetItem* current = (mTable != nullptr) ? mTable->currentItem() : nullptr;
     if (current == nullptr)
         return;
 

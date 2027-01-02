@@ -94,15 +94,14 @@ ScopeOutputViewer::ScopeOutputViewer(MdiMainWindow* wndMain, QWidget* parent)
 
     // The menu of the table names these keys, so the window answers them. Each one answers
     // only while the focus is inside this window: the log window carries the same keys.
-    QShortcut* keyCopyMsg{ new QShortcut(QKeySequence::Copy, this) };
+    // Ctrl+C is owned by MdiMainWindow's global Edit > Copy, which routes to copySelection().
     QShortcut* keyCopyRow{ new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_C), this) };
     QShortcut* keyHide   { new QShortcut(QKeySequence::Delete, this) };
-    for (QShortcut* key : { keyCopyMsg, keyCopyRow, keyHide })
+    for (QShortcut* key : { keyCopyRow, keyHide })
     {
         key->setContext(Qt::ShortcutContext::WidgetWithChildrenShortcut);
     }
 
-    connect(keyCopyMsg, &QShortcut::activated, this, [this]() { copyRows(selectedRows(), true);  });
     connect(keyCopyRow, &QShortcut::activated, this, [this]() { copyRows(selectedRows(), false); });
     connect(keyHide   , &QShortcut::activated, this, [this]() { hideRows(selectedRows());        });
 
@@ -832,6 +831,16 @@ bool ScopeOutputViewer::eventFilter(QObject* watched, QEvent* event)
     }
 
     return OutputWindow::eventFilter(watched, event);
+}
+
+bool ScopeOutputViewer::canCopySelection() const
+{
+    return (mFilter != nullptr) && (mLogModel != nullptr) && (selectedRows().isEmpty() == false);
+}
+
+void ScopeOutputViewer::copySelection() const
+{
+    copyRows(selectedRows(), true);
 }
 
 inline void ScopeOutputViewer::updateLogTable()

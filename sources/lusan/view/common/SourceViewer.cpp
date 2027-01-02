@@ -80,13 +80,21 @@ bool SourceViewer::saveFile(const QString& /*fileName*/)
     return false;
 }
 
+bool SourceViewer::canCopy() const
+{
+    return (mText != nullptr) && mText->textCursor().hasSelection();
+}
+
 void SourceViewer::cut()
 {
 }
 
 void SourceViewer::copy()
 {
-    mText->copy();
+    if (mText != nullptr)
+    {
+        mText->copy();
+    }
 }
 
 void SourceViewer::paste()
@@ -109,6 +117,7 @@ void SourceViewer::setupWidgets()
     // The caret is what tells the reader where they are while scrolling with the keyboard, and a
     // read-only QPlainTextEdit hides it by default.
     mText->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
+    connect(mText, &QPlainTextEdit::copyAvailable, this, &MdiChild::signalEditActionsChanged);
 
     layout->addWidget(mText);
 }

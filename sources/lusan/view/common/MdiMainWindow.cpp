@@ -35,13 +35,17 @@
 #include "lusan/view/dt/DataTypeDocument.hpp"
 #include "lusan/view/common/DataTypePage.hpp"
 #include "lusan/model/dt/DataTypeDocumentModel.hpp"
+#include "lusan/view/common/DocValidationPanel.hpp"
+#include "lusan/view/common/ElementListView.hpp"
 #include "lusan/view/common/NaviDesignPanel.hpp"
 #include "lusan/view/common/NaviFsmToolbar.hpp"
+#include "lusan/view/common/NaviLogScopeBase.hpp"
 #include "lusan/view/common/ProjectSettings.hpp"
 #include "lusan/view/common/OptionPageLogging.hpp"
 #include "lusan/view/common/SourceViewer.hpp"
 #include "lusan/view/log/LiveLogViewer.hpp"
 #include "lusan/view/log/OfflineLogViewer.hpp"
+#include "lusan/view/log/ScopeOutputViewer.hpp"
 
 #include "areg/base/SocketDefs.hpp"
 
@@ -50,26 +54,35 @@
 #include <DockManager.h>
 #include <DockWidget.h>
 
+#include <QAbstractItemView>
+#include <QAbstractSpinBox>
 #include <QAction>
 #include <QActionGroup>
+#include <QClipboard>
 #include <QCloseEvent>
+#include <QComboBox>
 #include <QDesktopServices>
 #include <QDir>
+#include <QDockWidget>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileIconProvider>
 #include <QFileInfo>
+#include <QItemSelectionModel>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMdiSubWindow>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QGuiApplication>
+#include <QPlainTextEdit>
 #include <QPointer>
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QStatusBar>
 #include <QSplitter>
+#include <QTextEdit>
 
 #include <QTimer>
 
@@ -82,6 +95,144 @@ namespace
 {
     //!< How long a watched document file must sit still before it is read as changed.
     constexpr int DocumentChangeSettleMs{ 250 };
+
+    enum class eClipOp { Cut, Copy, Paste };
+    struct sClipCaps { bool cut{ false }; bool copy{ false }; bool paste{ false }; };
+
+    template <typename WidgetT>
+    WidgetT* ancestorWidget(QWidget* widget)
+    {
+        for (QWidget* cur = widget; cur != nullptr; cur = cur->parentWidget())
+            if (WidgetT* hit = qobject_cast<WidgetT*>(cur))
+                return hit;
+        return nullptr;
+    }
+
+    bool isInside(const QWidget* widget, const QWidget* parent)
+    {
+        for (const QWidget* cur = widget; cur != nullptr; cur = cur->parentWidget())
+        {
+            if (cur == parent)
+                return true;
+        }
+
+        return false;
+    }
+
+    QWidget* unwrapFocusWidget(QWidget* widget)
+    {
+        if (QComboBox* combo = qobject_cast<QComboBox*>(widget))
+        {
+            if (combo->isEditable() && (combo->lineEdit() != nullptr))
+                return combo->lineEdit();
+        }
+        else if (QAbstractSpinBox* spin = qobject_cast<QAbstractSpinBox*>(widget))
+        {
+            if (QLineEdit* edit = spin->findChild<QLineEdit*>())
+                return edit;
+        }
+
+        return widget;
+    }
+
+    QWidget* effectiveFocusWidget(const QWidget* window, QWidget* lastFocused)
+    {
+        QWidget* focused = QApplication::focusWidget();
+        if (isInside(focused, window) == false)
+            focused = window->focusWidget();
+
+        // The menu bar holds the focus while a menu is opened from the keyboard.
+        return unwrapFocusWidget(qobject_cast<QMenuBar*>(focused) != nullptr ? lastFocused : focused);
+    }
+
+    bool isDocumentFocus(const QWidget* focused, const QMdiArea* mdiArea)
+    {
+        for (const QWidget* cur = focused; cur != nullptr; cur = cur->parentWidget())
+        {
+            if ((cur == mdiArea) || (qobject_cast<const NaviDesignPanel*>(cur) != nullptr))
+                return true;
+
+            // A floating panel of the document belongs to it, any other separate window does not.
+            if (cur->isWindow() && (qobject_cast<const QDockWidget*>(cur) == nullptr))
+                return false;
+        }
+
+        return false;
+    }
+
+    template <typename TextEditT>
+    sClipCaps textEditCaps(TextEditT* edit)
+    {
+        const bool writable = !edit->isReadOnly();
+        const bool hasSel   = edit->textCursor().hasSelection();
+        return { writable && hasSel, hasSel, writable && edit->canPaste() };
+    }
+
+    template <typename TextEditT>
+    void execTextEdit(TextEditT* edit, eClipOp op)
+    {
+        if (op == eClipOp::Copy)        edit->copy();
+        else if (!edit->isReadOnly())   (op == eClipOp::Cut) ? edit->cut() : edit->paste();
+    }
+
+    sClipCaps clipCaps(QWidget* focused, const QMdiArea* mdiArea, MdiChild* active)
+    {
+        if (QLineEdit* e = qobject_cast<QLineEdit*>(focused))
+        {
+            const QClipboard* cb = QApplication::clipboard();
+            const bool w = !e->isReadOnly(), s = e->hasSelectedText();
+            return { w && s, s, w && (cb != nullptr) && !cb->text().isEmpty() };
+        }
+        if (QPlainTextEdit* e = qobject_cast<QPlainTextEdit*>(focused))          return textEditCaps(e);
+        if (QTextEdit* e = qobject_cast<QTextEdit*>(focused))                    return textEditCaps(e);
+        if (ElementListView* v = ancestorWidget<ElementListView>(focused))       return { false, v->canCopyCurrentRow(), false };
+        if (DocValidationPanel* v = ancestorWidget<DocValidationPanel>(focused)) return { false, v->canCopySelection(),  false };
+        if (ScopeOutputViewer* v = ancestorWidget<ScopeOutputViewer>(focused))   return { false, v->canCopySelection(),  false };
+        if (NaviLogScopeBase* v = ancestorWidget<NaviLogScopeBase>(focused))     return { false, v->canCopySelection(),  false };
+        if ((active != nullptr) && !active->isClosing() && isDocumentFocus(focused, mdiArea))
+            return { active->canCut(), active->canCopy(), active->canPaste() };
+        return { };
+    }
+
+    void execClipOp(QWidget* focused, const QMdiArea* mdiArea, MdiChild* active, eClipOp op)
+    {
+        if (QLineEdit* e = qobject_cast<QLineEdit*>(focused))                    return execTextEdit(e, op);
+        if (QPlainTextEdit* e = qobject_cast<QPlainTextEdit*>(focused))          return execTextEdit(e, op);
+        if (QTextEdit* e = qobject_cast<QTextEdit*>(focused))                    return execTextEdit(e, op);
+        if (ElementListView* v = ancestorWidget<ElementListView>(focused))       { if (op == eClipOp::Copy) v->copyCurrentRow(); return; }
+        if (DocValidationPanel* v = ancestorWidget<DocValidationPanel>(focused)) { if (op == eClipOp::Copy) v->copySelection();  return; }
+        if (ScopeOutputViewer* v = ancestorWidget<ScopeOutputViewer>(focused))   { if (op == eClipOp::Copy) v->copySelection();  return; }
+        if (NaviLogScopeBase* v = ancestorWidget<NaviLogScopeBase>(focused))     { if (op == eClipOp::Copy) v->copySelection();  return; }
+        if ((active != nullptr) && !active->isClosing() && isDocumentFocus(focused, mdiArea))
+        {
+            if (op == eClipOp::Cut)       active->cut();
+            else if (op == eClipOp::Copy) active->copy();
+            else                          active->paste();
+        }
+    }
+
+    template <typename Fn>
+    void watchFocusedWidget(QWidget* focused, QObject* ctx, QList<QMetaObject::Connection>& conns, Fn onChanged)
+    {
+        for (const QMetaObject::Connection& conn : conns) QObject::disconnect(conn);
+        conns.clear();
+        focused = unwrapFocusWidget(focused);
+        if (QLineEdit* e = qobject_cast<QLineEdit*>(focused))
+        {
+            conns.append(QObject::connect(e, &QLineEdit::selectionChanged, ctx, onChanged));
+            conns.append(QObject::connect(e, &QLineEdit::textChanged,      ctx, onChanged));
+        }
+        else if (QPlainTextEdit* e = qobject_cast<QPlainTextEdit*>(focused))
+            conns.append(QObject::connect(e, &QPlainTextEdit::copyAvailable, ctx, onChanged));
+        else if (QTextEdit* e = qobject_cast<QTextEdit*>(focused))
+            conns.append(QObject::connect(e, &QTextEdit::copyAvailable, ctx, onChanged));
+        else if (QAbstractItemView* v = qobject_cast<QAbstractItemView*>(focused))
+            if (QItemSelectionModel* sel = v->selectionModel())
+            {
+                conns.append(QObject::connect(sel, &QItemSelectionModel::selectionChanged, ctx, onChanged));
+                conns.append(QObject::connect(sel, &QItemSelectionModel::currentChanged,   ctx, onChanged));
+            }
+    }
 
     inline QString recentFilesKey() { return QStringLiteral("recentFileList"); }
     inline QString fileKey() { return QStringLiteral("file"); }
@@ -207,6 +358,10 @@ MdiMainWindow::MdiMainWindow()
     , mActEditUndo  (this)
     , mActEditRedo  (this)
     , mActEditFind  (this)
+    , mActEditFindNext(this)
+    , mActEditFindPrev(this)
+    , mActEditNextProblem(this)
+    , mActEditPrevProblem(this)
     , mActEditWhereUsed(this)
     , mActEditGotoDef(this)
     , mActViewNavigator(this)
@@ -244,6 +399,20 @@ MdiMainWindow::MdiMainWindow()
     loadDesignPlacements(); // restore where the toolbar / Properties / Outline last lived
 
     onShowMenuNavigation();
+    if (qApp != nullptr)
+        connect(qApp, &QApplication::focusChanged, this, [this](QWidget*, QWidget* now) {
+            if (qobject_cast<QMenuBar*>(now) != nullptr)
+                return;
+
+            const bool isOwn{ isInside(now, this) };
+            if (isOwn)
+                mLastFocused = now;
+
+            watchFocusedWidget(isOwn ? now : nullptr, this, mFocusConns, [this]() { _updateEditActions(); });
+            _updateEditActions();
+        });
+    if (QClipboard* cb = QApplication::clipboard())
+        connect(cb, &QClipboard::dataChanged, this, &MdiMainWindow::_updateEditActions);
     onShowMenuWindow();
     onSubWindowActivated(nullptr);  // also runs the first syncDesignWidgets()
     readSettings();
@@ -256,6 +425,11 @@ MdiMainWindow::MdiMainWindow()
 
 MdiMainWindow::~MdiMainWindow()
 {
+    if (qApp != nullptr)                            disconnect(qApp, &QApplication::focusChanged, this, nullptr);
+    if (QClipboard* cb = QApplication::clipboard()) disconnect(cb, &QClipboard::dataChanged, this, nullptr);
+    for (const QMetaObject::Connection& conn : mFocusConns) disconnect(conn);
+    mFocusConns.clear();
+
     // The docks are destroyed before the MDI area, and the windows in it still use them.
     const QList<QMdiSubWindow*> windows{ mMdiArea.subWindowList() };
     qDeleteAll(windows);
@@ -666,32 +840,17 @@ void MdiMainWindow::onFileExit()
     QMainWindow::close();
 }
 
-void MdiMainWindow::onEditCut()
+void MdiMainWindow::_updateEditActions()
 {
-    MdiChild* active = activeMdiChild();
-    if (active != nullptr)
-    {
-        active->cut();
-    }
+    const sClipCaps caps{ clipCaps(effectiveFocusWidget(this, mLastFocused), &mMdiArea, activeMdiChild()) };
+    mActEditCut.setEnabled(caps.cut);
+    mActEditCopy.setEnabled(caps.copy);
+    mActEditPaste.setEnabled(caps.paste);
 }
 
-void MdiMainWindow::onEditCopy()
-{
-    MdiChild* active = activeMdiChild();
-    if (active != nullptr)
-    {
-        active->copy();
-    }
-}
-
-void MdiMainWindow::onEditPaste()
-{
-    MdiChild* active = activeMdiChild();
-    if (active != nullptr)
-    {
-        active->paste();
-    }
-}
+void MdiMainWindow::onEditCut()   { execClipOp(effectiveFocusWidget(this, mLastFocused), &mMdiArea, activeMdiChild(), eClipOp::Cut); }
+void MdiMainWindow::onEditCopy()  { execClipOp(effectiveFocusWidget(this, mLastFocused), &mMdiArea, activeMdiChild(), eClipOp::Copy); }
+void MdiMainWindow::onEditPaste() { execClipOp(effectiveFocusWidget(this, mLastFocused), &mMdiArea, activeMdiChild(), eClipOp::Paste); }
 
 void MdiMainWindow::onEditUndo()
 {
@@ -717,6 +876,27 @@ void MdiMainWindow::onEditFind()
     if (active != nullptr)
     {
         active->find();
+    }
+}
+
+void MdiMainWindow::onEditFindNext() { if (MdiChild* a = activeMdiChild()) a->findNext(); }
+void MdiMainWindow::onEditFindPrev() { if (MdiChild* a = activeMdiChild()) a->findPrevious(); }
+
+void MdiMainWindow::onEditNextProblem()
+{
+    if (MdiChild* active = activeMdiChild())
+    {
+        if (active->canStepProblem())              active->nextProblem();
+        else if (active->documentModel() != nullptr) showValidationOutput(1);
+    }
+}
+
+void MdiMainWindow::onEditPrevProblem()
+{
+    if (MdiChild* active = activeMdiChild())
+    {
+        if (active->canStepProblem())              active->previousProblem();
+        else if (active->documentModel() != nullptr) showValidationOutput(-1);
     }
 }
 
@@ -1618,17 +1798,22 @@ void MdiMainWindow::onSubWindowActivated(QMdiSubWindow* mdiSubWindow)
 {
     MdiChild * mdiActive = mdiSubWindow != nullptr ? qobject_cast<MdiChild *>(mdiSubWindow->widget()) : nullptr;
     bool hasMdiChild = (mdiActive != nullptr);
-    // Find and where-used are FSM-only; the base MdiChild has no search/reference facility.
+    // Where-used and Go to Declaration are FSM-only; Find and Problem stepping are per-view.
     const bool isStateMachine = (qobject_cast<StateMachine*>(mdiActive) != nullptr);
     const bool isLogWindow = hasMdiChild && mdiActive->isAnyLogViewerWindow();
+    const bool canFind = hasMdiChild && mdiActive->canFind();
+    const bool canStepProblem = hasMdiChild && (mdiActive->canStepProblem() || (mdiActive->documentModel() != nullptr));
     // A source viewer shows a file Lusan does not own and cannot change, so the commands that
     // would write to it are off rather than enabled and inert.
     const bool isWritable = hasMdiChild && (mdiActive->isSourceViewerWindow() == false) && (mdiActive->isToolViewWindow() == false);
     mActFileSave.setEnabled(isWritable && (isLogWindow == false));
     mActFileSaveAs.setEnabled(isWritable);
     mActFileSaveAs.setText(isLogWindow ? tr("Save a &Copy As...") : tr("Save &As..."));
-    mActEditPaste.setEnabled(isWritable);
-    mActEditFind.setEnabled(isStateMachine);
+    mActEditFind.setEnabled(canFind);
+    mActEditFindNext.setEnabled(canFind);
+    mActEditFindPrev.setEnabled(canFind);
+    mActEditNextProblem.setEnabled(canStepProblem);
+    mActEditPrevProblem.setEnabled(canStepProblem);
     mActEditWhereUsed.setEnabled(isStateMachine);
     mActEditGotoDef.setEnabled(isStateMachine);
     mActFileClose.setEnabled(hasMdiChild);
@@ -1638,20 +1823,18 @@ void MdiMainWindow::onSubWindowActivated(QMdiSubWindow* mdiSubWindow)
     mActWindowsPrev.setEnabled(hasMdiChild);
     mActWindowMenuSeparator.setVisible(hasMdiChild);
 
-    bool hasSelection = false;
-    mActEditCut.setEnabled(hasSelection);
-    mActEditCopy.setEnabled(hasSelection);
-
-    // Undo/Redo enablement follows the active child's own stack state; re-wire the live
-    // connection on every activation (inert for SI/log windows, which keep the base default).
+    // Undo/Redo and edit-action enablement follow the active child; re-wire live connections
+    // on every activation (inert for views that keep the base defaults).
     disconnect(mCanUndoConn);
     disconnect(mCanRedoConn);
+    disconnect(mEditActionsConn);
     mActEditUndo.setEnabled(hasMdiChild && mdiActive->canUndo());
     mActEditRedo.setEnabled(hasMdiChild && mdiActive->canRedo());
     if (hasMdiChild)
     {
         mCanUndoConn = connect(mdiActive, &MdiChild::signalCanUndoChanged, &mActEditUndo, &QAction::setEnabled);
         mCanRedoConn = connect(mdiActive, &MdiChild::signalCanRedoChanged, &mActEditRedo, &QAction::setEnabled);
+        mEditActionsConn = connect(mdiActive, &MdiChild::signalEditActionsChanged, this, &MdiMainWindow::_updateEditActions);
     }
 
     if (mdiActive != nullptr)
@@ -1659,6 +1842,7 @@ void MdiMainWindow::onSubWindowActivated(QMdiSubWindow* mdiSubWindow)
         mdiActive->onWindowActivated();
     }
 
+    _updateEditActions();
     _updateSchemaIndicator(mdiActive);
     syncDesignWidgets();
     emit signalMdiWindowActivated(mdiActive);
@@ -1978,16 +2162,20 @@ void MdiMainWindow::_createActions()
     initAction(mActEditCut, NELusanCommon::iconCut(NELusanCommon::SizeBig), tr("Cu&t"));
     mActEditCut.setShortcuts(QKeySequence::Cut);
     mActEditCut.setStatusTip(tr("Cut the current selection's contents to the clipboard"));
+    mActEditCut.setEnabled(false);
     connect(&mActEditCut, &QAction::triggered, this, &MdiMainWindow::onEditCut);
 
     initAction(mActEditCopy, NELusanCommon::iconCopy(NELusanCommon::SizeBig), tr("&Copy"));
     mActEditCopy.setShortcuts(QKeySequence::Copy);
+    mActEditCopy.setShortcutContext(Qt::ApplicationShortcut);
     mActEditCopy.setStatusTip(tr("Copy the current selection's contents to the clipboard"));
+    mActEditCopy.setEnabled(false);
     connect(&mActEditCopy, &QAction::triggered, this, &MdiMainWindow::onEditCopy);
 
     initAction(mActEditPaste, NELusanCommon::iconPaste(NELusanCommon::SizeBig), tr("&Paste"));
     mActEditPaste.setShortcuts(QKeySequence::Paste);
     mActEditPaste.setStatusTip(tr("Paste the clipboard's contents into the current selection"));
+    mActEditPaste.setEnabled(false);
     connect(&mActEditPaste, &QAction::triggered, this, &MdiMainWindow::onEditPaste);
 
     initAction(mActEditUndo, NELusanCommon::iconEditUndo(NELusanCommon::SizeBig), tr("&Undo"));
@@ -2004,9 +2192,33 @@ void MdiMainWindow::_createActions()
 
     initAction(mActEditFind, NELusanCommon::iconSearch(NELusanCommon::SizeBig), tr("&Find..."));
     mActEditFind.setShortcut(QKeySequence::Find);
-    mActEditFind.setStatusTip(tr("Find a state, transition, or registry entry by name or ID"));
+    mActEditFind.setStatusTip(tr("Find text or elements in the active window"));
     mActEditFind.setEnabled(false);
     connect(&mActEditFind, &QAction::triggered, this, &MdiMainWindow::onEditFind);
+
+    initAction(mActEditFindNext, NELusanCommon::iconStepNext(NELusanCommon::SizeBig), tr("Find &Next"));
+    mActEditFindNext.setShortcut(QKeySequence(Qt::Key_F3));
+    mActEditFindNext.setStatusTip(tr("Find the next match"));
+    mActEditFindNext.setEnabled(false);
+    connect(&mActEditFindNext, &QAction::triggered, this, &MdiMainWindow::onEditFindNext);
+
+    initAction(mActEditFindPrev, NELusanCommon::iconStepPrevious(NELusanCommon::SizeBig), tr("Find Pre&vious"));
+    mActEditFindPrev.setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F3));
+    mActEditFindPrev.setStatusTip(tr("Find the previous match"));
+    mActEditFindPrev.setEnabled(false);
+    connect(&mActEditFindPrev, &QAction::triggered, this, &MdiMainWindow::onEditFindPrev);
+
+    initAction(mActEditNextProblem, QIcon(), tr("Next Pr&oblem"));
+    mActEditNextProblem.setShortcut(QKeySequence(Qt::Key_F8));
+    mActEditNextProblem.setStatusTip(tr("Step to the next error or warning"));
+    mActEditNextProblem.setEnabled(false);
+    connect(&mActEditNextProblem, &QAction::triggered, this, &MdiMainWindow::onEditNextProblem);
+
+    initAction(mActEditPrevProblem, QIcon(), tr("Previous Pro&blem"));
+    mActEditPrevProblem.setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F8));
+    mActEditPrevProblem.setStatusTip(tr("Step to the previous error or warning"));
+    mActEditPrevProblem.setEnabled(false);
+    connect(&mActEditPrevProblem, &QAction::triggered, this, &MdiMainWindow::onEditPrevProblem);
 
     initAction(mActEditWhereUsed, NELusanCommon::iconSearchUsages(NELusanCommon::SizeBig), tr("Find &Usages"));
     mActEditWhereUsed.setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F12));
@@ -2094,6 +2306,7 @@ void MdiMainWindow::_createMenus()
     mFileMenu->addAction(&mActFileExit);
 
     mEditMenu = menuBar()->addMenu(tr("&Edit"));
+    connect(mEditMenu, &QMenu::aboutToShow, this, &MdiMainWindow::_updateEditActions);
     mEditMenu->addAction(&mActEditUndo);
     mEditMenu->addAction(&mActEditRedo);
     mEditMenu->addSeparator();
@@ -2102,6 +2315,12 @@ void MdiMainWindow::_createMenus()
     mEditMenu->addAction(&mActEditPaste);
     mEditMenu->addSeparator();
     mEditMenu->addAction(&mActEditFind);
+    mEditMenu->addAction(&mActEditFindNext);
+    mEditMenu->addAction(&mActEditFindPrev);
+    mEditMenu->addSeparator();
+    mEditMenu->addAction(&mActEditNextProblem);
+    mEditMenu->addAction(&mActEditPrevProblem);
+    mEditMenu->addSeparator();
     mEditMenu->addAction(&mActEditWhereUsed);
     mEditMenu->addAction(&mActEditGotoDef);
     LusanExtensions::populateMenu(NELusanExt::eAnchor::EditEnd, *mEditMenu, *this);

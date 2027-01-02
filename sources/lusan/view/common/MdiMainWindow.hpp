@@ -22,6 +22,8 @@
 #include <QMainWindow>
 #include <QAction>
 #include <QHash>
+#include <QList>
+#include <QPointer>
 #include <QSize>
 
 #include "lusan/data/common/WorkspaceWatcher.hpp"
@@ -518,9 +520,14 @@ private slots:
     void onEditRedo();
 
     /**
-     * \brief   Slot forwarding Find (Ctrl+F) and where-used (Shift+F12) to the active MDI child.
+     * \brief   Slots forwarding Find (Ctrl+F, F3, Shift+F3), problem stepping (F8, Shift+F8),
+     *          where-used (Shift+F12), and Go to Declaration (F12) to the active MDI child.
      **/
     void onEditFind();
+    void onEditFindNext();
+    void onEditFindPrev();
+    void onEditNextProblem();
+    void onEditPrevProblem();
     void onEditWhereUsed();
     void onEditGotoDef();
 
@@ -727,6 +734,11 @@ private:
     void _updateSchemaIndicator(MdiChild* active);
 
     /**
+     * \brief   Updates Cut, Copy, and Paste enablement from the focused control or active child.
+     **/
+    void _updateEditActions();
+
+    /**
      * \brief   Creates the dock windows for the main window.
      **/
     void _createDockWindows();
@@ -899,6 +911,9 @@ private:
     QActionGroup*   mThemeActions;  //!< The exclusive group of theme selection actions.
     QMetaObject::Connection mCanUndoConn; //!< The active child's canUndo-changed connection.
     QMetaObject::Connection mCanRedoConn; //!< The active child's canRedo-changed connection.
+    QMetaObject::Connection mEditActionsConn; //!< The active child's edit-actions-changed connection.
+    QList<QMetaObject::Connection> mFocusConns; //!< Selection-change connections on the focused widget.
+    QPointer<QWidget> mLastFocused; //!< The widget of this window focused last, the menu bar excluded.
 
     QToolBar*       mFileToolBar;   //!< The file toolbar.
     QToolBar*       mEditToolBar;   //!< The edit toolbar.
@@ -928,6 +943,10 @@ private:
     QAction         mActEditUndo;   //!< Undo, forwarded to the active child (inert for log windows).
     QAction         mActEditRedo;   //!< Redo, forwarded to the active child (inert for log windows).
     QAction         mActEditFind;   //!< Find (Ctrl+F), forwarded to the active child (inert for SI/log windows).
+    QAction         mActEditFindNext;    //!< Find Next (F3), forwarded to the active child.
+    QAction         mActEditFindPrev;    //!< Find Previous (Shift+F3), forwarded to the active child.
+    QAction         mActEditNextProblem; //!< Next Problem (F8), steps log or validation issues.
+    QAction         mActEditPrevProblem; //!< Previous Problem (Shift+F8), steps backward.
     QAction         mActEditWhereUsed;  //!< Find usages / where-used (Shift+F12), forwarded to the active child.
     QAction         mActEditGotoDef;    //!< Go to Declaration (F12), forwarded to the active child.
 

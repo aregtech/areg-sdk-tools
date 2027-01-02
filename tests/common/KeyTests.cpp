@@ -25,27 +25,62 @@
  ************************************************************************/
 
 #include "lusan/app/LusanApplication.hpp"
+#include "lusan/data/sm/SMClipboard.hpp"
+#include "lusan/data/sm/SMState.hpp"
+#include "lusan/data/sm/StateMachineData.hpp"
+#include "lusan/model/sm/SMSelectionModel.hpp"
+#include "lusan/model/sm/SMStateCommands.hpp"
 #include "lusan/model/sm/StateMachineModel.hpp"
 #include "lusan/view/common/DataTypeListView.hpp"
 #include "lusan/view/common/DataTypePage.hpp"
+#include "lusan/view/common/DocValidationPanel.hpp"
 #include "lusan/view/common/MdiChild.hpp"
 #include "lusan/view/common/MdiMainWindow.hpp"
+#include "lusan/view/common/NaviFileSystem.hpp"
+#include "lusan/view/common/NavigationDock.hpp"
 #include "lusan/view/common/NaviOfflineLogsScopes.hpp"
+#include "lusan/view/log/LogViewerBase.hpp"
+#include "lusan/view/log/ScopeOutputViewer.hpp"
+#include "lusan/view/sm/SMDesign.hpp"
+#include "lusan/view/sm/SMGraphicsView.hpp"
+#include "lusan/view/sm/SMGuardPopout.hpp"
 #include "lusan/view/sm/SMSectionChrome.hpp"
+#include "lusan/view/sm/StateMachine.hpp"
 
 #include "tests/common/KeyScan.hpp"
 #include "tests/common/UiTestEnv.hpp"
 
+#include "areg/base/DateTime.hpp"
+#include "areg/logging/LoggingDefs.hpp"
+#include "areglogger/db/LogSqliteDatabase.hpp"
+
+#include <DockManager.h>
+#include <DockWidget.h>
+
+#include <QClipboard>
+#include <QComboBox>
+#include <QDockWidget>
 #include <QLineEdit>
 #include <QMdiArea>
 #include <QMdiSubWindow>
+#include <QMenu>
+#include <QMenuBar>
+#include <QMimeData>
+#include <QPlainTextEdit>
+#include <QPushButton>
 #include <QSettings>
+#include <QSpinBox>
 #include <QStandardPaths>
+#include <QTabWidget>
+#include <QTableView>
+#include <QTemporaryDir>
 #include <QToolButton>
+#include <QTreeView>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
 #include <cstdio>
+#include <cstring>
 
 namespace
 {
@@ -204,6 +239,397 @@ namespace
         outside.setFocus();
         check(LusanTest::pressKey(outside, Qt::Key_1, Qt::AltModifier) == false, "the key is free again after the focus has left");
     }
+
+    bool writeSmallLogArchive(const QString& path)
+    {
+        constexpr ITEM_ID Process{ 256 };
+        areg::logger::LogSqliteDatabase db;
+        if (!db.connect(areg::String(path.toUtf8().constData()), areg::DatabaseRole::Recorder))
+            return false;
+        const areg::DateTime now{ areg::DateTime::now() };
+        areg::ConnectedInstance inst;
+        inst.ciSource = areg::MessageSource::SourceClient; inst.ciBitness = areg::InstanceBitness::Bitness64;
+        inst.ciCookie = Process; inst.ciTimestamp = 1; inst.ciInstance = "app"; inst.ciLocation = "app";
+        db.log_instance_connected(inst, now);
+        db.log_scope_activate("app_main_first", 11u, static_cast<uint32_t>(areg::LogPriority::PrioScopeLogs), Process, now);
+        areg::LogEntry e{ };
+        e.logMsgType = areg::LogMessageType::MessageText; e.logMessagePrio = areg::LogPriority::PrioInfo;
+        e.logDataType = areg::LogDataType::Remote; e.logCookie = Process; e.logModuleId = Process;
+        e.logThreadId = 2u; e.logScopeId = 11u; e.logTimestamp = 1000; e.logReceived = 1000;
+        e.logMessageLen = 9u; e.logModuleLen = 3u; e.logThreadLen = 6u;
+        std::memcpy(e.logMessage, "hello log", 10); std::memcpy(e.logModule, "app", 4); std::memcpy(e.logThread, "worker", 7);
+        db.log_message(e);
+        db.commit(true);
+        db.disconnect();
+        return true;
+    }
+
+    QAction* findMenuAction(QMenu& menu, const QKeySequence& key)
+    {
+        for (QAction* action : menu.actions())
+            if (action->shortcuts().contains(key))
+                return action;
+        return nullptr;
+    }
+
+    //!< Gives the focus to a widget of an undocked panel, presses Ctrl+C and returns the copied text.
+    QString copiedByKey(const QWidget& mainWindow, QWidget& widget)
+    {
+        widget.window()->activateWindow();
+        widget.setFocus();
+        QApplication::processEvents();
+        check((widget.window() != &mainWindow) && widget.hasFocus(), "the undocked panel has the focus");
+        QApplication::clipboard()->clear();
+        LusanTest::typeKey(Qt::Key_C, Qt::ControlModifier);
+        return QApplication::clipboard()->text();
+    }
+
+    void testDiagramClipboard(void)
+    {
+        std::printf("[diagram] Cut and Copy reach the selected states only from the document\n");
+        MdiMainWindow window;
+        window.show();
+        window.activateWindow();
+        check(QMetaObject::invokeMethod(&window, "onFileNewFSM"), "a state machine is created");
+        QApplication::processEvents();
+
+        StateMachine* machine{ window.findChild<StateMachine*>() };
+        QTabWidget* pages{ machine != nullptr ? machine->findChild<QTabWidget*>() : nullptr };
+        if (pages != nullptr)
+        {
+            // The diagram is the last page.
+            pages->setCurrentIndex(pages->count() - 1);
+            QApplication::processEvents();
+        }
+
+        SMDesign* design{ machine != nullptr ? machine->findChild<SMDesign*>() : nullptr };
+        QMenu* editMenu{ nullptr };
+        for (QAction* top : window.menuBar()->actions())
+            if ((top->menu() != nullptr) && (top->text().remove(QChar('&')) == QStringLiteral("Edit")))
+                editMenu = top->menu();
+        QTreeView* files{ window.getNaviFileSystem().findChild<QTreeView*>() };
+        check((design != nullptr) && design->isVisible() && (editMenu != nullptr) && (files != nullptr), "the window has the diagram, the Edit menu and the workspace tree");
+        if ((design == nullptr) || (editMenu == nullptr) || (files == nullptr))
+            return;
+
+        QAction* actCut  { findMenuAction(*editMenu, QKeySequence::Cut) };
+        QAction* actCopy { findMenuAction(*editMenu, QKeySequence::Copy) };
+        QAction* actPaste{ findMenuAction(*editMenu, QKeySequence::Paste) };
+        check(actCut && actCopy && actPaste, "Edit has Cut, Copy and Paste");
+        if (!actCut || !actCopy || !actPaste)
+            return;
+
+        StateMachineModel& model{ machine->getModel() };
+        StateMachineData& data{ model.getData() };
+        SMCreateStateCommand* create{ new SMCreateStateCommand(data, model.getNotifier(), data.getStates(), QStringLiteral("Ready")
+                                                             , SMStateEntry::eStateKind::Normal, QRectF(200, 200, 160, 80), QStringLiteral("add")) };
+        model.getUndoStack().push(create);
+        const uint32_t state{ create->getStateId() };
+        const auto isThere = [&data, state]() { return data.findStateById(state) != nullptr; };
+        const auto holdsStates = []() {
+                const QMimeData* mime{ QApplication::clipboard()->mimeData() };
+                return (mime != nullptr) && mime->hasFormat(QString::fromLatin1(SMClipboard::MIME_TYPE));
+            };
+        const auto focus = [](QWidget& widget) {
+                widget.window()->activateWindow();
+                widget.setFocus();
+                QApplication::processEvents();
+                check(QApplication::focusWidget() == &widget, "the widget has the focus");
+            };
+        const auto selectState = [&]() {
+                if (isThere() == false)
+                    model.getUndoStack().undo();
+
+                focus(design->getView());
+                model.getSelectionModel().setSelection(QList<uint32_t>{ state });
+                QApplication::clipboard()->setText(QStringLiteral("before"));
+                QApplication::processEvents();
+            };
+
+        selectState();
+        LusanTest::typeKey(Qt::Key_C, Qt::ControlModifier);
+        check(holdsStates(), "Ctrl+C in the diagram copies the state");
+        LusanTest::typeKey(Qt::Key_X, Qt::ControlModifier);
+        check(isThere() == false, "Ctrl+X in the diagram cuts the state");
+        model.getUndoStack().undo();
+        check(isThere(), "undo brings the state back");
+
+        // The workspace tree keeps its own copy of the file name.
+        selectState();
+        window.showNaviPanel(NavigationDock::NaviWorkspace);
+        files->setCurrentIndex(files->model()->index(0, 0));
+        focus(*files);
+        LusanTest::typeKey(Qt::Key_X, Qt::ControlModifier);
+        actCut->trigger();
+        check(isThere(), "Cut with the focus in the workspace tree keeps the state");
+        LusanTest::typeKey(Qt::Key_C, Qt::ControlModifier);
+        check(QApplication::clipboard()->text() == files->currentIndex().data().toString(), "Ctrl+C in the workspace tree copies the file name");
+
+        // The zoom box of the diagram.
+        selectState();
+        QComboBox* zoom{ design->findChild<QComboBox*>(QStringLiteral("smCanvasZoom")) };
+        check(zoom != nullptr, "the diagram has the zoom box");
+        if (zoom != nullptr)
+        {
+            const QString text{ zoom->currentText() };
+            focus(*zoom);
+            zoom->lineEdit()->selectAll();
+            actCut->trigger();
+            check(isThere() && (QApplication::clipboard()->text() == text), "Edit > Cut in the zoom box cuts its text and keeps the state");
+            zoom->setCurrentText(text);
+        }
+
+        // A panel of the document works the same when it floats.
+        selectState();
+        QDockWidget* outline{ design->findChild<QDockWidget*>(QStringLiteral("SMOutlineDock")) };
+        QTreeWidget* elements{ outline != nullptr ? outline->findChild<QTreeWidget*>() : nullptr };
+        check(elements != nullptr, "the diagram has the outline");
+        if (elements != nullptr)
+        {
+            outline->setFloating(true);
+            QApplication::processEvents();
+            check(outline->isWindow(), "the outline floats");
+            focus(*elements);
+            LusanTest::typeKey(Qt::Key_C, Qt::ControlModifier);
+            check(holdsStates(), "Ctrl+C in the floating outline copies the state");
+            outline->setFloating(false);
+        }
+
+        // The guard editor is a window of its own.
+        selectState();
+        SMGuardPopout* guard{ new SMGuardPopout(model, 0u, design) };
+        guard->show();
+        QPushButton* cancel{ guard->findChild<QPushButton*>(QStringLiteral("smGuardPopoutCancel")) };
+        check(cancel != nullptr, "the guard editor has a Cancel button");
+        if (cancel != nullptr)
+        {
+            focus(*cancel);
+            check(!actCut->isEnabled() && !actCopy->isEnabled(), "a button of the guard editor has nothing to cut or copy");
+            LusanTest::typeKey(Qt::Key_C, Qt::ControlModifier);
+            LusanTest::typeKey(Qt::Key_X, Qt::ControlModifier);
+            check(isThere() && (holdsStates() == false), "Ctrl+C and Ctrl+X in the guard editor leave the diagram alone");
+        }
+        guard->close();
+
+        // The menu bar takes the focus while a menu is opened from the keyboard.
+        selectState();
+        LusanTest::typeKey(Qt::Key_C, Qt::ControlModifier);
+        window.menuBar()->setFocus(Qt::MenuBarFocusReason);
+        editMenu->popup(window.mapToGlobal(QPoint(0, 0)));
+        QApplication::processEvents();
+        check(QApplication::focusWidget() == window.menuBar(), "the menu bar has the focus");
+        check(actCut->isEnabled() && actCopy->isEnabled() && actPaste->isEnabled(), "the menu opened from the keyboard offers Cut, Copy and Paste");
+        actCut->trigger();
+        check(isThere() == false, "Cut of the menu opened from the keyboard cuts the state");
+        editMenu->close();
+
+        QPlainTextEdit text(&window);
+        text.setPlainText(QStringLiteral("alpha"));
+        text.show();
+        selectState();
+        focus(text);
+        text.selectAll();
+        window.menuBar()->setFocus(Qt::MenuBarFocusReason);
+        editMenu->popup(window.mapToGlobal(QPoint(0, 0)));
+        QApplication::processEvents();
+        actCut->trigger();
+        check(text.toPlainText().isEmpty() && isThere(), "Cut of the menu opened from a text field cuts the text and keeps the state");
+        editMenu->close();
+        text.hide();
+
+        machine->setModified(false);
+    }
+
+    void testEditMenu(void)
+    {
+        std::printf("[edit menu] unified Edit actions, enablement, and clipboard routing\n");
+        MdiMainWindow window;
+        window.show();
+        window.activateWindow();
+        QApplication::processEvents();
+
+        QMenu* editMenu{ nullptr };
+        for (QAction* top : window.menuBar()->actions())
+            if ((top->menu() != nullptr) && (top->text().remove(QChar('&')) == QStringLiteral("Edit")))
+                editMenu = top->menu();
+        QMdiArea* area{ window.findChild<QMdiArea*>() };
+        check((editMenu != nullptr) && (area != nullptr), "the main window has Edit menu and MDI area");
+        if (!editMenu || !area)
+            return;
+
+        QAction* actCut      { findMenuAction(*editMenu, QKeySequence::Cut) };
+        QAction* actCopy     { findMenuAction(*editMenu, QKeySequence::Copy) };
+        QAction* actPaste    { findMenuAction(*editMenu, QKeySequence::Paste) };
+        QAction* actFind     { findMenuAction(*editMenu, QKeySequence::Find) };
+        QAction* actFindNext { findMenuAction(*editMenu, QKeySequence(Qt::Key_F3)) };
+        QAction* actFindPrev { findMenuAction(*editMenu, QKeySequence(Qt::SHIFT | Qt::Key_F3)) };
+        QAction* actNextProb { findMenuAction(*editMenu, QKeySequence(Qt::Key_F8)) };
+        QAction* actPrevProb { findMenuAction(*editMenu, QKeySequence(Qt::SHIFT | Qt::Key_F8)) };
+        check(actCut && actCopy && actPaste && actFind && actFindNext && actFindPrev && actNextProb && actPrevProb
+              , "Edit has Cut/Copy/Paste, Find/F3/Shift+F3, and F8/Shift+F8");
+        if (!actCut || !actCopy || !actPaste || !actFind || !actFindNext || !actFindPrev || !actNextProb || !actPrevProb)
+            return;
+
+        struct DocCase { const char* slot; bool canFind; };
+        for (const DocCase& dc : { DocCase{ "onFileNewSI", false }, DocCase{ "onFileNewDT", false }, DocCase{ "onFileNewFSM", true } })
+        {
+            check(QMetaObject::invokeMethod(&window, dc.slot), "document opens");
+            QApplication::processEvents();
+            check((actFind->isEnabled() == dc.canFind) && (actFindNext->isEnabled() == dc.canFind) && (actFindPrev->isEnabled() == dc.canFind)
+                  , "Find/Find Next/Find Previous match document capability");
+            check(actNextProb->isEnabled() && actPrevProb->isEnabled(), "document enables Next/Previous Problem");
+        }
+
+        // Focused QLineEdit: Cut/Copy/Paste follow selection and clipboard, and execute on the input.
+        QApplication::clipboard()->clear();
+        QLineEdit field(&window);
+        field.setText(QStringLiteral("alpha"));
+        field.show();
+        field.setFocus();
+        QApplication::processEvents();
+        check(!actCut->isEnabled() && !actCopy->isEnabled() && !actPaste->isEnabled(), "unselected QLineEdit with empty clipboard disables Cut/Copy/Paste");
+        field.selectAll();
+        QApplication::processEvents();
+        check(actCut->isEnabled() && actCopy->isEnabled(), "selected QLineEdit enables Cut and Copy");
+        actCopy->trigger();
+        QApplication::processEvents();
+        check((QApplication::clipboard()->text() == QStringLiteral("alpha")) && actPaste->isEnabled(), "Edit > Copy copies QLineEdit and enables Paste");
+        actCut->trigger();
+        QApplication::processEvents();
+        check(field.text().isEmpty(), "Edit > Cut cuts from focused QLineEdit");
+        actPaste->trigger();
+        QApplication::processEvents();
+        check(field.text() == QStringLiteral("alpha"), "Edit > Paste pastes into focused QLineEdit");
+        field.hide();
+
+        // OfflineLogViewer: Find + Problem enabled; Copy enabled, Cut/Paste disabled; no key overlaps.
+        QTemporaryDir dir;
+        const QString archive{ dir.filePath(QStringLiteral("edit-menu-test.sqlog")) };
+        check(writeSmallLogArchive(archive) && window.openFile(archive), "offline log viewer opens");
+        QApplication::processEvents();
+        MdiChild* logChild{ area->activeSubWindow() ? qobject_cast<MdiChild*>(area->activeSubWindow()->widget()) : nullptr };
+        QTableView* logTable{ logChild ? logChild->findChild<QTableView*>() : nullptr };
+        check(logChild && logChild->isOfflineLogViewerWindow() && logTable, "active window is an offline log viewer");
+        if (logTable != nullptr)
+        {
+            check(LusanTest::waitFor([&]() { return logTable->model() && (logTable->model()->rowCount() >= 1); }), "offline log viewer loads rows");
+            logTable->setFocus();
+            logTable->selectRow(0);
+            QApplication::processEvents();
+            check(actFind->isEnabled() && actFindNext->isEnabled() && actFindPrev->isEnabled(), "Log viewer enables Find/Find Next/Find Previous");
+            check(actNextProb->isEnabled() && actPrevProb->isEnabled(), "Log viewer enables Next/Previous Problem");
+            check(actCopy->isEnabled() && !actCut->isEnabled() && !actPaste->isEnabled(), "Log viewer enables Copy and disables Cut/Paste");
+            QApplication::clipboard()->clear();
+            actCopy->trigger();
+            QApplication::processEvents();
+            check(QApplication::clipboard()->text() == QStringLiteral("hello log"), "Edit > Copy copies selected log message");
+            check(LusanTest::sharedKeys(window).isEmpty(), "no shared window keys with FSM and Log windows open");
+            check(LusanTest::overlappingKeys(window, window.getNaviOfflineScopes()).isEmpty(), "no overlapping keys on NaviOfflineLogsScopes");
+            check(LusanTest::pressKey(window.getNaviOfflineScopes(), Qt::Key_F3, Qt::NoModifier), "scope panel takes F3");
+            check(LusanTest::pressKey(window.getNaviOfflineScopes(), Qt::Key_F3, Qt::ShiftModifier), "scope panel takes Shift+F3");
+
+            // The focus is in a panel that is no part of the document.
+            window.showNaviPanel(NavigationDock::NaviWorkspace);
+            QApplication::processEvents();
+            if (QTreeView* wsTree = window.getNaviFileSystem().findChild<QTreeView*>())
+            {
+                wsTree->setFocus();
+                QApplication::processEvents();
+                check(!actCut->isEnabled() && !actCopy->isEnabled() && !actPaste->isEnabled(), "focus in Workspace tree disables document Cut/Copy/Paste");
+                QApplication::clipboard()->clear();
+                actCopy->trigger();
+                QApplication::processEvents();
+                check(QApplication::clipboard()->text().isEmpty(), "Copy in Workspace tree does not copy active log message");
+            }
+        }
+
+        // An editable combo box and a spin box cut and copy the text of their field.
+        QApplication::clipboard()->clear();
+        QComboBox combo(&window);
+        combo.setEditable(true);
+        combo.setEditText(QStringLiteral("150%"));
+        combo.show();
+        combo.setFocus();
+        combo.lineEdit()->selectAll();
+        QApplication::processEvents();
+        check(actCut->isEnabled() && actCopy->isEnabled(), "selected editable QComboBox enables Cut and Copy");
+        actCut->trigger();
+        QApplication::processEvents();
+        check((QApplication::clipboard()->text() == QStringLiteral("150%")) && combo.currentText().isEmpty(), "Edit > Cut cuts from editable QComboBox");
+        combo.hide();
+
+        QApplication::clipboard()->clear();
+        QSpinBox spin(&window);
+        spin.setRange(0, 999);
+        spin.setValue(42);
+        spin.show();
+        spin.setFocus();
+        spin.selectAll();
+        QApplication::processEvents();
+        check(actCut->isEnabled() && actCopy->isEnabled(), "selected QSpinBox enables Cut and Copy");
+        actCopy->trigger();
+        QApplication::processEvents();
+        check(QApplication::clipboard()->text() == QStringLiteral("42"), "Edit > Copy copies from QSpinBox");
+        actCut->trigger();
+        QApplication::processEvents();
+        QLineEdit* spinEdit{ spin.findChild<QLineEdit*>() };
+        check((spinEdit != nullptr) && spinEdit->text().isEmpty(), "Edit > Cut cuts from QSpinBox");
+        spin.hide();
+
+        // Ctrl+C copies from a panel that is undocked into a window of its own.
+        ads::CDockManager* docks{ window.findChild<ads::CDockManager*>() };
+        ads::CDockWidget* naviDock{ docks != nullptr ? docks->findDockWidget(QStringLiteral("NavigationDock")) : nullptr };
+        ads::CDockWidget* outDock{ docks != nullptr ? docks->findDockWidget(QStringLiteral("OutputDock")) : nullptr };
+        LogViewerBase* logViewer{ qobject_cast<LogViewerBase*>(logChild) };
+        check((naviDock != nullptr) && (outDock != nullptr) && (logViewer != nullptr), "the window has both docks and the log");
+        if ((naviDock != nullptr) && (outDock != nullptr) && (logViewer != nullptr))
+        {
+            window.showNaviPanel(NavigationDock::NaviOfflineLogs);
+            naviDock->setFloating();
+            QTreeView* scopes{ window.getNaviOfflineScopes().findChild<QTreeView*>() };
+            check((scopes != nullptr) && LusanTest::waitFor([&]() { return scopes->model() && (scopes->model()->rowCount() >= 1); }), "the scope tree has entries");
+            if (scopes != nullptr)
+            {
+                QModelIndex scope{ scopes->model()->index(0, 0) };
+                while (scopes->model()->rowCount(scope) > 0)
+                {
+                    scopes->expand(scope);
+                    scope = scopes->model()->index(0, 0, scope);
+                }
+
+                scopes->setCurrentIndex(scope);
+                check(copiedByKey(window, *scopes) == QStringLiteral("app_main.first"), "Ctrl+C in the undocked scope tree copies the path of the scope");
+            }
+
+            ScopeOutputViewer& analysis{ window.getOutputScopeLogs() };
+            window.showOutputPage(analysis);
+            outDock->setFloating();
+            LoggingModelBase* logs{ logViewer->getLoggingModel() };
+            analysis.analyzeAt(logs, logs->index(0, 0), ScopeLogViewerFilter::eDataFilter::FilterProcess);
+            QTableView* rows{ analysis.findChild<QTableView*>() };
+            check((rows != nullptr) && (rows->model() != nullptr) && (rows->model()->rowCount() >= 1), "Scope Analysis has rows");
+            if (rows != nullptr)
+            {
+                rows->selectRow(0);
+                check(copiedByKey(window, *rows).trimmed() == QStringLiteral("hello log"), "Ctrl+C in the undocked Scope Analysis copies the message");
+            }
+
+            window.showValidationOutput(0);
+            DocValidationPanel* validation{ outDock->findChild<DocValidationPanel*>() };
+            check(validation != nullptr, "the output has the validation list");
+            if (validation != nullptr)
+            {
+                QTreeWidget& findings{ *validation->list() };
+                QTreeWidgetItem* finding{ new QTreeWidgetItem(&findings, QStringList{ QStringLiteral("Error"), QStringLiteral("sample finding") }) };
+                findings.setCurrentItem(finding);
+                check(copiedByKey(window, findings) == QStringLiteral("Error | sample finding"), "Ctrl+C in the undocked validation list copies the whole row");
+            }
+        }
+
+        for (QMdiSubWindow* sub : area->subWindowList())
+            if (MdiChild* child = qobject_cast<MdiChild*>(sub->widget()))
+                child->setModified(false);
+    }
 }
 
 int main(int argc, char* argv[])
@@ -217,6 +643,8 @@ int main(int argc, char* argv[])
     QSettings(QCoreApplication::organizationName(), QCoreApplication::applicationName()).clear();
 
     testMainWindow();
+    testEditMenu();
+    testDiagramClipboard();
     testList();
     testSections();
 

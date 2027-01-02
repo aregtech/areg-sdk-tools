@@ -242,6 +242,12 @@ public:
      **/
     void copyScopePath(const QModelIndex& node) const;
 
+    //!< Returns true if the scope tree has a current entry whose path can be copied.
+    bool canCopySelection() const;
+
+    //!< Puts the full path of the currently selected scope entry on the clipboard.
+    void copySelection() const;
+
     /**
      * \brief   Builds the scope context menu on the given node.
      * \param   menu    The menu to fill.

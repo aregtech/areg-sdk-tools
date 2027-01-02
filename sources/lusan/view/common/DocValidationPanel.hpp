@@ -102,6 +102,16 @@ public:
     //!< Selects and activates the previous finding (Shift+F8), wrapping at the start.
     void focusPreviousIssue();
 
+    //!< True when at least one row is selected and can be copied to the clipboard.
+    bool canCopySelection() const;
+
+    /**
+     * \brief   Puts the selected findings on the clipboard as whole rows, the columns separated
+     *          by `|`, so a finding can be pasted into a report or an issue tracker as it reads
+     *          in the panel.
+     **/
+    void copySelection() const;
+
     //!< The findings table widget (tests).
     inline QTreeWidget* list() const;
 
@@ -134,13 +144,6 @@ private:
     void scheduleRebuild();
     void rebuild();
     void step(int delta);
-
-    /**
-     * \brief   Puts the selected findings on the clipboard as whole rows, the columns separated
-     *          by `|`, so a finding can be pasted into a report or an issue tracker as it reads
-     *          in the panel.
-     **/
-    void copySelection() const;
 
     //!< Drops the documents whose model is gone, so a closed window leaves no findings behind.
     void purgeClosedDocuments();

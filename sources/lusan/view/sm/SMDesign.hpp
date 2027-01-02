@@ -189,6 +189,13 @@ public:
     void beginSearch(const QString& text, SMReferences::eTarget target, uint32_t id);
 
     /**
+     * \brief   Cycles to the next (step > 0) or previous (step < 0) canvas-search match,
+     *          recomputing matches first when the cache is empty.
+     * \param   step    Direction to step: +1 for next match, -1 for previous match.
+     **/
+    void advanceSearch(int step = 1);
+
+    /**
      * \brief   Navigates the canvas to the referencing state (\p isState) or transition and
      *          selects it. Drives where-used popup navigation from any page (the window brings
      *          the Design page forward first).
@@ -345,6 +352,15 @@ public:
      *          grid-step position offset. The pasted elements become the selection.
      **/
     void pasteClipboard();
+
+    //!< Returns true when the current selection holds at least one copyable canvas element.
+    bool canCopySelection() const;
+
+    //!< Returns true when the document is writable and the selection can be cut.
+    bool canCutSelection() const;
+
+    //!< Returns true when the document is writable and the clipboard holds an FSM payload.
+    bool canPasteClipboard() const;
 
     /**
      * \brief   Duplicates the selection in place (copy + paste in one step, without
@@ -866,12 +882,6 @@ private:
      *          canvas unchanged with a "No match" note.
      **/
     void onSearchTextChanged();
-
-    /**
-     * \brief   Cycles to the next match (Enter / repeated search), recomputing first when
-     *          the cache is empty.
-     **/
-    void advanceSearch();
 
     /**
      * \brief   Navigates to the match's level, selects it (reusing the highlight/selection
