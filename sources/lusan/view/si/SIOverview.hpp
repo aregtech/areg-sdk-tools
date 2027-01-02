@@ -28,6 +28,7 @@
  * Dependencies
  ************************************************************************/
 class SIOverviewModel;
+class QButtonGroup;
 class QRadioButton;
 
 /**
@@ -58,6 +59,11 @@ public:
      **/
     virtual void refreshAll(void) override;
 
+    /**
+     * \brief   Leads to the category when a finding blames its value.
+     **/
+    virtual void revealField(eIssueField field) override;
+
 //////////////////////////////////////////////////////////////////////////
 // Slots
 //////////////////////////////////////////////////////////////////////////
@@ -71,15 +77,20 @@ private slots:
 private:
     //!< Adds the category row under the name, where the interface has always shown it.
     void buildCategoryRow(void);
+    //!< Shows the message that asks for a category, or hides it when the document has a valid one.
+    void refreshCategoryError(void);
 
 //////////////////////////////////////////////////////////////////////////
 // Member variables
 //////////////////////////////////////////////////////////////////////////
 private:
-    SIOverviewModel&    mModel;     //!< The Overview of the interface being edited.
-    QRadioButton*       mPublic;
-    QRadioButton*       mPrivate;
-    QRadioButton*       mInternet;
+    SIOverviewModel&    mModel;         //!< The Overview of the interface being edited.
+    QRadioButton*       mPublic;        //!< The service is reachable from other processes and machines.
+    QRadioButton*       mPrivate;       //!< The service stays inside one process.
+    QRadioButton*       mInternet;      //!< Reserved and not supported, always hidden.
+    QButtonGroup*       mCategories;    //!< The category buttons, where only one is marked.
+    QGroupBox*          mCategoryBox;   //!< The group of the category row.
+    QLabel*             mCategoryError; //!< Names a category that is not supported and asks for a selection.
 };
 
 #endif // LUSAN_APPLICATION_SI_SIOVERVIEW_HPP

@@ -29,6 +29,16 @@ SIOverviewData::eCategory SIOverviewModel::getCategory(void) const
     return static_cast<const SIOverviewData&>(section()).getCategory();
 }
 
+QString SIOverviewModel::getCategoryText(void) const
+{
+    return static_cast<const SIOverviewData&>(section()).getCategoryText();
+}
+
+bool SIOverviewModel::isCategorySupported(void) const
+{
+    return static_cast<const SIOverviewData&>(section()).isCategorySupported();
+}
+
 void SIOverviewModel::setCategory(SIOverviewData::eCategory category)
 {
     if (category == getCategory())

@@ -111,8 +111,9 @@ public:
     /**
      * \brief   Puts the accent on the field a finding blames. The document is the page, so there
      *          is no element to select first; \a eIssueField::None leaves the page as it is.
+     *          A subclass that adds a row handles the field of that row.
      **/
-    void revealField(eIssueField field);
+    virtual void revealField(eIssueField field);
 
     /**
      * \brief   Fills every field from the model. A subclass fills its own row too, and calls this

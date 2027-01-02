@@ -29,21 +29,21 @@ namespace
 
 SIOverviewData::eCategory SIOverviewData::fromString(const QString& category)
 {
-    if (category.compare(STR_CATEGORY_PRIVATE, Qt::CaseSensitivity::CaseInsensitive) == 0)
+    if ((category == QLatin1String(STR_CATEGORY_PRIVATE)) || (category == QLatin1String(STR_CATEGORY_PRIVATE_LOWER)))
     {
         return eCategory::InterfacePrivate;
     }
-    else if (category.compare(STR_CATEGORY_PUBLIC, Qt::CaseSensitivity::CaseInsensitive) == 0)
+    else if ((category == QLatin1String(STR_CATEGORY_PUBLIC)) || (category == QLatin1String(STR_CATEGORY_PUBLIC_LOWER)))
     {
         return eCategory::InterfacePublic;
     }
-    else if (category.compare(STR_CATEGORY_INTERNET, Qt::CaseSensitivity::CaseInsensitive) == 0)
+    else if (category == QLatin1String(STR_CATEGORY_INTERNET))
     {
         return eCategory::InterfaceInternet;
     }
     else
     {
-        return eCategory::InterfacePrivate;
+        return eCategory::InterfaceUnknown;
     }
 }
 
@@ -58,7 +58,7 @@ const char* SIOverviewData::toString(SIOverviewData::eCategory category)
     case eCategory::InterfaceInternet:
         return STR_CATEGORY_INTERNET;
     default:
-        return STR_CATEGORY_PRIVATE;
+        return STR_CATEGORY_UNKNOWN;
     }
 }
 
@@ -98,6 +98,7 @@ void SIOverviewData::readOwnAttributes(const QXmlStreamAttributes& attributes)
                                     ? attributes.value(XmlSI::xmlSIAttributeCategory).toString()
                                     : QString(STR_CATEGORY_PRIVATE);
     mCategory = SIOverviewData::fromString(categoryStr);
+    mCategoryText = (mCategory == eCategory::InterfaceUnknown) ? categoryStr : QString();
 
     const ServiceInterfaceData* siData = static_cast<const ServiceInterfaceData*>(getParent());
     Q_ASSERT(siData != nullptr);
@@ -112,7 +113,12 @@ void SIOverviewData::readOwnAttributes(const QXmlStreamAttributes& attributes)
 
 void SIOverviewData::writeOwnAttributes(QXmlStreamWriter& xml) const
 {
-    xml.writeAttribute(XmlSI::xmlSIAttributeCategory, SIOverviewData::toString(mCategory));
+    xml.writeAttribute(XmlSI::xmlSIAttributeCategory, getCategoryText());
+}
+
+QString SIOverviewData::getCategoryText(void) const
+{
+    return (mCategory == eCategory::InterfaceUnknown) ? mCategoryText : QString::fromLatin1(SIOverviewData::toString(mCategory));
 }
 
 void SIOverviewData::validate(const DataTypeDataSection& /*dataTypes*/)

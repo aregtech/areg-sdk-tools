@@ -54,6 +54,16 @@ public:
      * \brief   Sets the category of the service interface.
      **/
     void setCategory(SIOverviewData::eCategory category);
+
+    /**
+     * \brief   Gets the category as the document writes it.
+     **/
+    QString getCategoryText(void) const;
+
+    /**
+     * \brief   Returns true if the category is Public or Private.
+     **/
+    bool isCategorySupported(void) const;
 };
 
 #endif  // LUSAN_MODEL_SI_SIOVERVIEWMODEL_HPP

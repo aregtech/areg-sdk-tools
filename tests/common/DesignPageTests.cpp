@@ -83,9 +83,11 @@
 #include <QIcon>
 #include <QImage>
 #include <QKeyEvent>
+#include <QLabel>
 #include <QLineEdit>
 #include <QPixmap>
 #include <QPlainTextEdit>
+#include <QRadioButton>
 #include <QScrollArea>
 #include <QToolButton>
 #include <QTemporaryDir>
@@ -1218,6 +1220,115 @@ namespace
         CHECK(static_cast<int>(types.getElements().size()) == typesBefore);
     }
 
+    //!< A service is private to one process or public for all processes and machines, nothing else is
+    //!< offered. A document with another category is not changed by opening it: the page asks for a selection.
+    void testServiceCategory(const QString& outDir)
+    {
+        using eCategory = SIOverviewData::eCategory;
+        std::printf("=== the service category of a service interface ===\n");
+
+        {
+            ServiceInterfaceModel model;
+            SIOverview* page = new SIOverview(model.getOverviewModel());
+            QWidget* window = showPage(page);
+            QRadioButton* publicButton   = page->findChild<QRadioButton*>(QStringLiteral("overviewCategoryPublic"));
+            QRadioButton* privateButton  = page->findChild<QRadioButton*>(QStringLiteral("overviewCategoryPrivate"));
+            QRadioButton* internetButton = page->findChild<QRadioButton*>(QStringLiteral("overviewCategoryInternet"));
+            CHECK((publicButton != nullptr) && (privateButton != nullptr) && (internetButton != nullptr));
+            if ((publicButton != nullptr) && (privateButton != nullptr) && (internetButton != nullptr))
+            {
+                CHECK(publicButton->isVisible() && publicButton->isEnabled());
+                CHECK(privateButton->isVisible() && privateButton->isEnabled());
+                CHECK(internetButton->isVisible() == false);
+                CHECK(privateButton->isChecked());
+                QLabel* error = page->findChild<QLabel*>(QStringLiteral("overviewCategoryError"));
+                CHECK((error != nullptr) && (error->isVisible() == false));
+
+                // Neither the mouse nor the arrow keys reach the reserved category.
+                internetButton->click();
+                CHECK(internetButton->isChecked() == false);
+                privateButton->setFocus();
+                for (int i = 0; i < 3; ++ i)
+                {
+                    QWidget* focused = QApplication::focusWidget();
+                    QKeyEvent press(QEvent::KeyPress, Qt::Key_Right, Qt::NoModifier);
+                    QApplication::sendEvent(focused != nullptr ? focused : privateButton, &press);
+                    CHECK(internetButton->isChecked() == false);
+                    CHECK(model.getOverviewModel().getCategory() != eCategory::InterfaceInternet);
+                }
+
+                publicButton->click();
+                CHECK(model.getOverviewModel().getCategory() == eCategory::InterfacePublic);
+                privateButton->click();
+                CHECK(model.getOverviewModel().getCategory() == eCategory::InterfacePrivate);
+            }
+
+            savePicture(page, outDir, QStringLiteral("si-overview-category"));
+            delete window;
+        }
+
+        for (const char* refused : { "Internet", "Local" })
+        {
+            const QString value = QString::fromLatin1(refused);
+            QTemporaryDir dir;
+            const QString path = dir.filePath(QStringLiteral("Refused.siml"));
+            CHECK(writeFixture(path, QStringLiteral("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                                                    "<ServiceInterface FormatVersion=\"1.1.0\">\n"
+                                                    "    <Overview ID=\"1\" Name=\"Refused\" Version=\"1.0.0\" Category=\"%1\"/>\n"
+                                                    "</ServiceInterface>\n").arg(value)));
+            ServiceInterfaceModel model(path);
+            CHECK(model.openSucceeded());
+
+            SIOverview* page = new SIOverview(model.getOverviewModel());
+            QWidget* window = showPage(page);
+            QRadioButton* publicButton  = page->findChild<QRadioButton*>(QStringLiteral("overviewCategoryPublic"));
+            QRadioButton* privateButton = page->findChild<QRadioButton*>(QStringLiteral("overviewCategoryPrivate"));
+            QLabel* error = page->findChild<QLabel*>(QStringLiteral("overviewCategoryError"));
+            CHECK((publicButton != nullptr) && (privateButton != nullptr) && (error != nullptr));
+            if ((publicButton != nullptr) && (privateButton != nullptr) && (error != nullptr))
+            {
+                const eCategory before = model.getOverviewModel().getCategory();
+                auto checkUnresolved = [&]()
+                {
+                    CHECK(model.getOverviewModel().getCategory() == before);
+                    CHECK(publicButton->isChecked() == false);
+                    CHECK(privateButton->isChecked() == false);
+                    CHECK(error->isVisible() && error->text().contains(value));
+                };
+
+                CHECK(model.getUndoStack().canUndo() == false);
+                checkUnresolved();
+                for (QRadioButton* button : page->findChildren<QRadioButton*>())
+                {
+                    CHECK((button->isVisible() == false) || (button->text() != QStringLiteral("Internet")));
+                }
+
+                savePicture(page, outDir, QStringLiteral("si-overview-category-") + value.toLower());
+
+                // A finding that names the value leads to the choice, and selects nothing by itself.
+                page->revealField(eIssueField::Value);
+                CHECK(QApplication::focusWidget() == publicButton);
+                checkUnresolved();
+
+                publicButton->click();
+                CHECK(model.getOverviewModel().getCategory() == eCategory::InterfacePublic);
+                CHECK(publicButton->isChecked());
+                CHECK(error->isVisible() == false);
+
+                model.getUndoStack().undo();
+                QApplication::processEvents();
+                checkUnresolved();
+
+                privateButton->click();
+                CHECK(model.getOverviewModel().getCategory() == eCategory::InterfacePrivate);
+                CHECK(privateButton->isChecked());
+                CHECK(error->isVisible() == false);
+            }
+
+            delete window;
+        }
+    }
+
     void testEditingGestures(const QString& outDir)
     {
         std::printf("=== the editing gestures over a service interface ===\n");
@@ -1530,6 +1641,7 @@ int main(int argc, char* argv[])
     QDir().mkpath(outDir);
 
     testServiceInterfacePages(outDir);
+    testServiceCategory(outDir);
     testStateMachinePages(documentPath, outDir);
     testDataTypeDocumentPages(outDir);
     testImportedTypesPage(outDir);

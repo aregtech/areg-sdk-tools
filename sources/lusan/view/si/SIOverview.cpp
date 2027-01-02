@@ -20,13 +20,17 @@
 #include "lusan/view/si/SIOverview.hpp"
 
 #include "lusan/model/si/SIOverviewModel.hpp"
+#include "lusan/view/common/WidgetHighlight.hpp"
 #include "lusan/view/si/ServiceInterface.hpp"
 
+#include <QButtonGroup>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QLabel>
 #include <QRadioButton>
 #include <QSignalBlocker>
+#include <QVBoxLayout>
 
 namespace
 {
@@ -66,6 +70,9 @@ SIOverview::SIOverview(SIOverviewModel& model, QWidget* parent /*= nullptr*/)
     , mPublic       (nullptr)
     , mPrivate      (nullptr)
     , mInternet     (nullptr)
+    , mCategories   (nullptr)
+    , mCategoryBox  (nullptr)
+    , mCategoryError(nullptr)
 {
     buildCategoryRow();
     refreshAll();
@@ -75,18 +82,36 @@ void SIOverview::buildCategoryRow(void)
 {
     QGroupBox* category = new QGroupBox(tr("Service Category:"), getDetailsGroup());
     category->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    QHBoxLayout* categoryLayout = new QHBoxLayout(category);
+    mCategoryBox = category;
+    QVBoxLayout* boxLayout = new QVBoxLayout(category);
+    QHBoxLayout* categoryLayout = new QHBoxLayout();
+    boxLayout->addLayout(categoryLayout);
     mPublic = new QRadioButton(tr("Public"), category);
     mPublic->setObjectName(QStringLiteral("overviewCategoryPublic"));
     mPrivate = new QRadioButton(tr("Private"), category);
     mPrivate->setObjectName(QStringLiteral("overviewCategoryPrivate"));
     mInternet = new QRadioButton(tr("Internet"), category);
     mInternet->setObjectName(QStringLiteral("overviewCategoryInternet"));
+    // The category is reserved and not supported yet, so it is neither shown nor selectable.
     mInternet->setEnabled(false);
+    mInternet->setVisible(false);
     categoryLayout->addWidget(mPublic);
     categoryLayout->addWidget(mPrivate);
     categoryLayout->addWidget(mInternet);
     categoryLayout->addStretch(1);
+
+    mCategories = new QButtonGroup(this);
+    mCategories->addButton(mPublic);
+    mCategories->addButton(mPrivate);
+    mCategories->addButton(mInternet);
+
+    mCategoryError = new QLabel(category);
+    mCategoryError->setObjectName(QStringLiteral("overviewCategoryError"));
+    mCategoryError->setStyleSheet(QStringLiteral("color: #c0392b;"));
+    mCategoryError->setTextFormat(Qt::PlainText);
+    mCategoryError->setWordWrap(true);
+    mCategoryError->setVisible(false);
+    boxLayout->addWidget(mCategoryError);
     getDetailsForm()->insertRow(CATEGORY_ROW, tr("Category:"), category);
 
     connect(mPublic , &QRadioButton::toggled, this, &SIOverview::onPublicToggled);
@@ -101,7 +126,6 @@ void SIOverview::refreshAll(void)
 
     const QSignalBlocker blockPublic(mPublic);
     const QSignalBlocker blockPrivate(mPrivate);
-    const QSignalBlocker blockInternet(mInternet);
 
     switch (mModel.getCategory())
     {
@@ -109,15 +133,41 @@ void SIOverview::refreshAll(void)
         mPublic->setChecked(true);
         break;
 
-    case SIOverviewData::eCategory::InterfaceInternet:
-        // Not offered yet, but a document that declares it must be shown as it is.
-        mInternet->setChecked(true);
+    case SIOverviewData::eCategory::InterfacePrivate:
+        mPrivate->setChecked(true);
         break;
 
     default:
-        mPrivate->setChecked(true);
+        // The document keeps its value, and no category is marked until one is selected.
+        mCategories->setExclusive(false);
+        mPublic->setChecked(false);
+        mPrivate->setChecked(false);
+        mCategories->setExclusive(true);
         break;
     }
+
+    refreshCategoryError();
+}
+
+void SIOverview::revealField(eIssueField field)
+{
+    if (field == eIssueField::Value)
+    {
+        WidgetHighlight::reveal(mCategoryBox);
+        mPublic->setFocus(Qt::OtherFocusReason);
+    }
+    else
+    {
+        OverviewPage::revealField(field);
+    }
+}
+
+void SIOverview::refreshCategoryError(void)
+{
+    const bool supported = mModel.isCategorySupported();
+    mCategoryError->setText(supported ? QString()
+                                      : tr("The category '%1' is not supported. Select Public or Private.").arg(mModel.getCategoryText()));
+    mCategoryError->setVisible(supported == false);
 }
 
 void SIOverview::onPublicToggled(bool checked)
@@ -128,6 +178,7 @@ void SIOverview::onPublicToggled(bool checked)
     setCommitting(true);
     mModel.setCategory(SIOverviewData::eCategory::InterfacePublic);
     setCommitting(false);
+    refreshCategoryError();
 }
 
 void SIOverview::onPrivateToggled(bool checked)
@@ -138,4 +189,5 @@ void SIOverview::onPrivateToggled(bool checked)
     setCommitting(true);
     mModel.setCategory(SIOverviewData::eCategory::InterfacePrivate);
     setCommitting(false);
+    refreshCategoryError();
 }
